@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>End-to-end tests · Service Dog Companion</title>
+  <link rel="stylesheet" href="tests.css">
+</head>
+<body>
+  <h1>End-to-end tests</h1>
+  <p>Drives the real app below using a temporary database that is deleted afterwards. Your real data is never touched. <a href="index.html">Unit and integration tests</a></p>
+  <div class="e2e-layout">
+    <div id="out"></div>
+    <iframe id="app-frame" title="App under test" style="width: 1024px"></iframe>
+  </div>
+  <script type="module" src="e2e.js"></script>
+</body>
+</html>

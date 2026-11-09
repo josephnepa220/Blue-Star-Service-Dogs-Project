@@ -1,0 +1,202 @@
+// @ts-check
+// Export and import of all app data as one JSON file. See docs/DATA_MODEL.md.
+import { STORE_NAMES } from './db.js';
+import { nowIso, isValidDate } from '../lib/dates.js';
+
+export const APP_ID = 'service-dog-companion';
+export const SCHEMA_VERSION = 1;
+export const MAX_EMBEDDED_BYTES = 100 * 1024 * 1024;
+
+/** @param {Blob} blob */
+export function blobToJson(blob) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const s = String(reader.result);
+      resolve({ __blob: true, type: blob.type, base64: s.slice(s.indexOf(',') + 1) });
+    };
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(blob);
+  });
+}
+
+/** @param {{type:string, base64:string}} obj */
+export function jsonToBlob(obj) {
+  const bin = atob(obj.base64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return new Blob([bytes], { type: obj.type || 'application/octet-stream' });
+}
+
+/** @param {any} v */
+const isBlobJson = (v) => v && typeof v === 'object' && v.__blob === true && typeof v.base64 === 'string';
+
+/**
+ * Collects every store into an export object.
+ * @param {import('./db.js').Database} db
+ * @param {{maxEmbeddedBytes?: number}} [opts]
+ */
+export async function buildExport(db, { maxEmbeddedBytes = MAX_EMBEDDED_BYTES } = {}) {
+  /** @type {Record<string, any[]>} */
+  const stores = {};
+  for (const name of STORE_NAMES) stores[name] = await db.getAll(name);
+
+  let budget = maxEmbeddedBytes;
+  const omittedVideoAssets = [];
+
+  const dogs = [];
+  for (const d of stores.dogs) {
+    if (d.photo instanceof Blob && d.photo.size <= budget) {
+      budget -= d.photo.size;
+      dogs.push({ ...d, photo: await blobToJson(d.photo) });
+    } else {
+      dogs.push({ ...d, photo: null });
+    }
+  }
+  stores.dogs = dogs;
+
+  const assets = [];
+  for (const a of stores.videoAssets) {
+    if (a.blob instanceof Blob && a.blob.size <= budget) {
+      budget -= a.blob.size;
+      assets.push({ ...a, blob: await blobToJson(a.blob) });
+    } else {
+      omittedVideoAssets.push({ id: a.id, fileName: a.fileName, sizeBytes: a.sizeBytes });
+    }
+  }
+  stores.videoAssets = assets;
+
+  return { app: APP_ID, schemaVersion: SCHEMA_VERSION, exportedAt: nowIso(), stores, omittedVideoAssets };
+}
+
+/** @param {string} dateStr */
+export function backupFileName(dateStr) {
+  return `service-dog-companion-backup-${dateStr}.json`;
+}
+
+/**
+ * Checks structure before anything is written.
+ * @param {any} data
+ * @returns {{ok:true, counts:Record<string,number>} | {ok:false, error:string}}
+ */
+export function validateBackup(data) {
+  if (!data || typeof data !== 'object' || data.app !== APP_ID) {
+    return { ok: false, error: "This file isn't a Service Dog Companion backup." };
+  }
+  if (!Number.isInteger(data.schemaVersion) || data.schemaVersion < 1) {
+    return { ok: false, error: 'This backup is missing its version number, so it cannot be read safely.' };
+  }
+  if (data.schemaVersion > SCHEMA_VERSION) {
+    return { ok: false, error: 'This backup was made by a newer version of the app. Update the app, then try again.' };
+  }
+  if (!data.stores || typeof data.stores !== 'object') {
+    return { ok: false, error: 'This backup has no data in it.' };
+  }
+  /** @type {Record<string,number>} */
+  const counts = {};
+  for (const name of STORE_NAMES) {
+    const list = data.stores[name] ?? [];
+    if (!Array.isArray(list)) return { ok: false, error: `The "${name}" section of the backup is damaged.` };
+    for (let i = 0; i < list.length; i++) {
+      const rec = list[i];
+      if (!rec || typeof rec !== 'object' || typeof rec.id !== 'string' || !rec.id) {
+        return { ok: false, error: `Record ${i + 1} in "${name}" is missing its ID.` };
+      }
+      if (name === 'careTasks' && (!isValidDate(rec.startDate) || typeof rec.dogId !== 'string' || typeof rec.title !== 'string')) {
+        return { ok: false, error: `Task ${i + 1} in the backup has a missing or invalid date, title, or dog.` };
+      }
+      if (name === 'trainingCommands' && (typeof rec.name !== 'string' || typeof rec.categoryId !== 'string')) {
+        return { ok: false, error: `Command ${i + 1} in the backup is missing its name or category.` };
+      }
+    }
+    counts[name] = list.length;
+  }
+  return { ok: true, counts };
+}
+
+/** Converts JSON blob placeholders back into Blobs. @param {Record<string, any[]>} stores */
+function reviveStores(stores) {
+  /** @type {Record<string, any[]>} */
+  const out = {};
+  for (const name of STORE_NAMES) {
+    out[name] = (stores[name] ?? []).map((rec) => {
+      const copy = { ...rec };
+      if (name === 'dogs') copy.photo = isBlobJson(rec.photo) ? jsonToBlob(rec.photo) : null;
+      if (name === 'videoAssets') copy.blob = isBlobJson(rec.blob) ? jsonToBlob(rec.blob) : null;
+      return copy;
+    }).filter((rec) => name !== 'videoAssets' || rec.blob);
+  }
+  return out;
+}
+
+/** @param {any} a @param {any} b true when a is newer than b */
+function isNewer(a, b) {
+  const ta = Date.parse(a?.updatedAt || '');
+  const tb = Date.parse(b?.updatedAt || '');
+  return Number.isFinite(ta) && (!Number.isFinite(tb) || ta > tb);
+}
+
+/**
+ * Counts what an import would change, without writing.
+ * @param {import('./db.js').Database} db @param {any} data @param {'replace'|'merge'} mode
+ */
+export async function previewImport(db, data, mode) {
+  const check = validateBackup(data);
+  if (!check.ok) throw new Error(check.error);
+  /** @type {Record<string,{incoming:number, added:number, updated:number}>} */
+  const summary = {};
+  for (const name of STORE_NAMES) {
+    const incoming = data.stores[name] ?? [];
+    if (mode === 'replace') {
+      summary[name] = { incoming: incoming.length, added: incoming.length, updated: 0 };
+      continue;
+    }
+    const existing = new Map((await db.getAll(name)).map((r) => [r.id, r]));
+    let added = 0;
+    let updated = 0;
+    for (const rec of incoming) {
+      const cur = existing.get(rec.id);
+      if (!cur) added++;
+      else if (name !== 'settings' && isNewer(rec, cur)) updated++;
+    }
+    summary[name] = { incoming: incoming.length, added, updated };
+  }
+  return summary;
+}
+
+/**
+ * Writes a backup into the database in one transaction.
+ * replace: clears everything first. merge: adds missing records and keeps the
+ * newer copy of records found in both; current settings are kept.
+ * @param {import('./db.js').Database} db @param {any} data @param {'replace'|'merge'} mode
+ */
+export async function importBackup(db, data, mode) {
+  const check = validateBackup(data);
+  if (!check.ok) throw new Error(check.error);
+  const stores = reviveStores(data.stores);
+  let added = 0;
+  let updated = 0;
+  await db.tx(STORE_NAMES, 'readwrite', async (t) => {
+    if (mode === 'replace') {
+      for (const name of STORE_NAMES) await t.clear(name);
+    }
+    for (const name of STORE_NAMES) {
+      for (const rec of stores[name]) {
+        if (mode === 'replace') {
+          await t.put(name, rec);
+          added++;
+          continue;
+        }
+        const cur = await t.get(name, rec.id);
+        if (!cur) {
+          await t.put(name, rec);
+          added++;
+        } else if (name !== 'settings' && isNewer(rec, cur)) {
+          await t.put(name, rec);
+          updated++;
+        }
+      }
+    }
+  });
+  return { added, updated, omittedVideoAssets: Array.isArray(data.omittedVideoAssets) ? data.omittedVideoAssets : [] };
+}

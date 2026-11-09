@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Screen-size preview · Service Dog Companion</title>
+  <style>
+    body { margin: 0; padding: 12px; background: #d9d4c9; font: 14px system-ui, sans-serif; }
+    .bar { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; align-items: center; }
+    iframe { border: 0; background: #fff; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2); transform-origin: 0 0; }
+    .wrap { overflow: hidden; }
+  </style>
+</head>
+<body>
+  <!-- Shows the app at a fixed device size, scaled to fit. Usage:
+       preview.html?w=375&h=812&db=sdc-demo#/tracker -->
+  <div class="bar"><strong>Preview</strong> <span id="info"></span></div>
+  <div class="wrap" id="wrap"><iframe id="f" title="App preview"></iframe></div>
+  <script>
+    const p = new URLSearchParams(location.search);
+    const w = Number(p.get('w') || 375);
+    const h = Number(p.get('h') || 812);
+    const db = p.get('db') || 'sdc-demo';
+    const f = document.getElementById('f');
+    f.width = w;
+    f.height = h;
+    f.src = `../index.html?db=${encodeURIComponent(db)}${location.hash}`;
+    function fit() {
+      const scale = Math.min(1, (innerWidth - 24) / w, (innerHeight - 60) / h);
+      f.style.transform = `scale(${scale})`;
+      const wrap = document.getElementById('wrap');
+      wrap.style.width = `${w * scale}px`;
+      wrap.style.height = `${h * scale}px`;
+      document.getElementById('info').textContent = `${w} × ${h} at ${Math.round(scale * 100)}%`;
+    }
+    addEventListener('resize', fit);
+    addEventListener('hashchange', () => { f.contentWindow.location.hash = location.hash; });
+    fit();
+  </script>
+</body>
+</html>

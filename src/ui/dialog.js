@@ -1,0 +1,124 @@
+// @ts-check
+// Modal dialogs built on the native <dialog> element (focus trapping and
+// Escape-to-close come from the browser).
+import { h, uid } from '../lib/dom.js';
+
+/**
+ * @typedef {{label:string, value:any, variant?:'primary'|'danger'|'secondary', submit?:boolean}} DialogAction
+ * @param {{title:string, body?:any, actions:DialogAction[], onAction?:(value:any, dialog:HTMLDialogElement)=>boolean|Promise<boolean>|void, className?:string}} opts
+ *   onAction may return false to keep the dialog open (e.g. validation failed).
+ * @returns {Promise<any>} resolves with the chosen value, or null when cancelled.
+ */
+export function openDialog({ title, body, actions, onAction, className }) {
+  return new Promise((resolve) => {
+    const titleId = uid('dlg');
+    /** @type {HTMLDialogElement} */
+    const dialog = h('dialog', { class: ['dialog', className], 'aria-labelledby': titleId });
+    let settled = false;
+    const finish = (/** @type {any} */ value) => {
+      if (settled) return;
+      settled = true;
+      if (dialog.open) dialog.close();
+      dialog.remove();
+      resolve(value);
+    };
+
+    const buttons = actions.map((a) =>
+      h('button', {
+        type: 'button',
+        class: `btn ${a.variant === 'danger' ? 'btn-danger' : a.variant === 'primary' ? 'btn-primary' : 'btn-secondary'}`,
+        onClick: async () => {
+          if (onAction) {
+            const keep = await onAction(a.value, dialog);
+            if (keep === false) return;
+          }
+          finish(a.value);
+        },
+      }, a.label),
+    );
+
+    const form = h('form', {
+      method: 'dialog',
+      class: 'dialog-inner',
+      onSubmit: (/** @type {Event} */ e) => {
+        e.preventDefault();
+        const primary = actions.findIndex((a) => a.submit || a.variant === 'primary');
+        if (primary >= 0) buttons[primary].click();
+      },
+    },
+      h('h2', { id: titleId, class: 'dialog-title' }, title),
+      body ? h('div', { class: 'dialog-body' }, body) : null,
+      h('div', { class: 'dialog-actions' }, buttons),
+    );
+    dialog.appendChild(form);
+    dialog.addEventListener('cancel', (e) => { e.preventDefault(); finish(null); });
+    dialog.addEventListener('click', (e) => { if (e.target === dialog) finish(null); });
+    document.body.appendChild(dialog);
+    dialog.showModal();
+    const first = /** @type {HTMLElement|null} */ (dialog.querySelector('[autofocus], input:not([type=hidden]), select, textarea, .choice'));
+    (first || buttons[buttons.length - 1])?.focus();
+  });
+}
+
+/**
+ * Yes/no confirmation. With requireText, the user must type that word.
+ * @param {{title:string, message:string, confirmLabel?:string, cancelLabel?:string, danger?:boolean, requireText?:string}} opts
+ */
+export async function confirmDialog({ title, message, confirmLabel = 'Confirm', cancelLabel = 'Cancel', danger = false, requireText }) {
+  const inputId = uid('confirm');
+  const errId = uid('err');
+  const input = requireText ? h('input', { id: inputId, type: 'text', autocomplete: 'off', 'aria-describedby': errId, class: 'input' }) : null;
+  const err = h('p', { id: errId, class: 'field-error', role: 'alert' });
+  const body = h('div', null,
+    h('p', null, message),
+    requireText ? h('div', { class: 'field' },
+      h('label', { for: inputId }, `Type ${requireText} to confirm`),
+      input,
+      err,
+    ) : null,
+  );
+  const result = await openDialog({
+    title,
+    body,
+    actions: [
+      { label: cancelLabel, value: false },
+      { label: confirmLabel, value: true, variant: danger ? 'danger' : 'primary', submit: true },
+    ],
+    onAction: (value) => {
+      if (value && requireText && input.value.trim().toUpperCase() !== requireText.toUpperCase()) {
+        err.textContent = `Type ${requireText} exactly to continue.`;
+        input.focus();
+        return false;
+      }
+      return true;
+    },
+  });
+  return result === true;
+}
+
+/**
+ * Pick one of several options (e.g. "This day only / This and future days").
+ * @param {{title:string, message?:string, options:{value:string,label:string,description?:string}[], cancelLabel?:string}} opts
+ * @returns {Promise<string|null>}
+ */
+export async function chooseDialog({ title, message, options, cancelLabel = 'Cancel' }) {
+  /** @type {string|null} */
+  let chosen = null;
+  const list = h('div', { class: 'choice-list' },
+    options.map((o) =>
+      h('button', { type: 'button', class: 'choice', 'data-value': o.value },
+        h('span', { class: 'choice-label' }, o.label),
+        o.description ? h('span', { class: 'choice-desc' }, o.description) : null,
+      ),
+    ),
+  );
+  // A choice records its value, then closes the dialog via the Cancel button.
+  list.addEventListener('click', (e) => {
+    const btn = /** @type {HTMLElement|null} */ (/** @type {HTMLElement} */ (e.target).closest('.choice'));
+    if (!btn) return;
+    chosen = btn.dataset.value ?? null;
+    /** @type {HTMLButtonElement|null} */ (list.closest('dialog')?.querySelector('.dialog-actions button'))?.click();
+  });
+  await openDialog({ title, body: h('div', null, message ? h('p', null, message) : null, list), actions: [{ label: cancelLabel, value: null }] });
+  return chosen;
+}

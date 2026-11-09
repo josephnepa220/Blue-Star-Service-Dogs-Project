@@ -1,0 +1,406 @@
+{
+  "format": "sdc-content-pack",
+  "version": "2026.11.1",
+  "title": "Sample service dog commands",
+  "notice": "General positive-reinforcement guidance for illustration only. Have a qualified service dog trainer review every command and replace this content with their instructions and videos.",
+  "categories": [
+    { "id": "basic-obedience", "name": "Basic obedience", "sortOrder": 1 },
+    { "id": "positioning", "name": "Positioning", "sortOrder": 2 },
+    { "id": "retrieving", "name": "Retrieving", "sortOrder": 3 },
+    { "id": "doors", "name": "Doors and household", "sortOrder": 4 },
+    { "id": "interruption", "name": "Interruption and alerts", "sortOrder": 5 },
+    { "id": "mobility", "name": "Mobility assistance", "sortOrder": 6 },
+    { "id": "public-access", "name": "Public access", "sortOrder": 7 }
+  ],
+  "commands": [
+    {
+      "id": "sit",
+      "categoryId": "basic-obedience",
+      "sortOrder": 1,
+      "name": "Sit",
+      "summary": "The dog lowers its hindquarters to the ground on one cue and stays seated until released.",
+      "steps": [
+        "Hold a small treat at the dog's nose while it is standing.",
+        "Slowly move the treat up and slightly back over its head so its rear lowers.",
+        "The moment its rear touches the ground, mark with \"Yes\" and give the treat.",
+        "Repeat until the dog sits easily, then say \"Sit\" just before the hand motion.",
+        "Gradually make the hand motion smaller until the word alone works.",
+        "Add a release word such as \"Free\" so the dog learns when the sit is over."
+      ],
+      "successCriteria": [
+        "Sits within 2 seconds of a single verbal cue.",
+        "Holds the sit until released in at least 4 of 5 tries.",
+        "Works in three different rooms or places."
+      ],
+      "troubleshooting": [
+        { "problem": "The dog jumps up for the treat.", "fix": "Hold the treat lower, closer to the nose, and move it more slowly." },
+        { "problem": "The dog backs up instead of sitting.", "fix": "Practice with the dog's rear near a wall or in a corner." }
+      ],
+      "video": { "type": "none" }
+    },
+    {
+      "id": "down",
+      "categoryId": "basic-obedience",
+      "sortOrder": 2,
+      "name": "Down",
+      "summary": "The dog lies down with elbows and belly on the ground and stays there until released.",
+      "steps": [
+        "Start with the dog in a sit.",
+        "Hold a treat at its nose and lower it slowly straight down between its front paws.",
+        "Slide the treat slowly along the floor away from the dog until its elbows touch the ground.",
+        "Mark with \"Yes\" and reward while the dog is lying down.",
+        "Add the word \"Down\" just before the lure once the motion works reliably.",
+        "Fade the lure into a hand signal, then the word alone, and use your release word."
+      ],
+      "successCriteria": [
+        "Lies down within 3 seconds of one cue.",
+        "Stays down for 1 minute with you nearby.",
+        "Works on different floor surfaces."
+      ],
+      "troubleshooting": [
+        { "problem": "The dog stands up to follow the treat.", "fix": "Move the treat more slowly and closer to the floor, or lure under your bent knee." },
+        { "problem": "The dog will not lie on a cold or hard floor.", "fix": "Start on a mat or rug, then move to other surfaces." }
+      ],
+      "video": { "type": "none" }
+    },
+    {
+      "id": "stay",
+      "categoryId": "basic-obedience",
+      "sortOrder": 3,
+      "name": "Stay",
+      "summary": "The dog holds its current position while you add time, distance, and distractions, until released.",
+      "steps": [
+        "Ask for a sit or down.",
+        "Say \"Stay\" with a flat palm signal, wait 2 seconds, then reward while the dog is still in position.",
+        "Release with your release word and let the dog move.",
+        "Build one thing at a time: first duration, then distance, then distractions.",
+        "If the dog breaks, calmly reset and make the next try easier."
+      ],
+      "successCriteria": [
+        "Holds a stay for 2 minutes with you 6 feet away.",
+        "Holds while you walk a full circle around the dog.",
+        "Stays when a person walks past at a normal distance."
+      ],
+      "troubleshooting": [
+        { "problem": "The dog gets up as you step away.", "fix": "Go back to shorter distances and reward more often before building up again." },
+        { "problem": "The dog gets up when you return.", "fix": "Reward in position when you return, and only then give the release word." }
+      ],
+      "video": { "type": "none" }
+    },
+    {
+      "id": "come",
+      "categoryId": "basic-obedience",
+      "sortOrder": 4,
+      "name": "Come (recall)",
+      "summary": "The dog returns directly to you on one cue and stays close until released.",
+      "steps": [
+        "Start indoors with few distractions and the dog a few feet away.",
+        "Say the dog's name and \"Come\" in a happy voice, then step backward to encourage it.",
+        "Reward generously when it arrives, and gently touch its collar before rewarding.",
+        "Increase distance slowly, then practice in a fenced yard or on a long line.",
+        "Never call the dog to something it dislikes, and never punish it for arriving."
+      ],
+      "successCriteria": [
+        "Comes on the first cue from 20 feet indoors.",
+        "Comes on a long line outdoors with mild distractions.",
+        "Allows a collar touch on arrival."
+      ],
+      "troubleshooting": [
+        { "problem": "The dog comes close but then runs off.", "fix": "Reward right at your body and practice the collar touch every time." },
+        { "problem": "The dog ignores the cue outdoors.", "fix": "Use a long line, better rewards, and fewer distractions for now." }
+      ],
+      "safetyNote": "Practice off leash only in safe, enclosed areas.",
+      "video": { "type": "none" }
+    },
+    {
+      "id": "leave-it",
+      "categoryId": "basic-obedience",
+      "sortOrder": 5,
+      "name": "Leave it",
+      "summary": "The dog turns away from an item, food, or distraction on cue and looks back to you.",
+      "steps": [
+        "Hold a treat in a closed fist and let the dog sniff or lick it.",
+        "Wait. The moment the dog moves its nose away, mark with \"Yes\" and reward from your other hand.",
+        "Add the cue \"Leave it\" just before presenting the fist.",
+        "Progress to an open palm, then a treat on the floor that you can cover with your hand or foot.",
+        "Practice walking past items on the floor while on leash."
+      ],
+      "successCriteria": [
+        "Leaves a treat on the floor on one cue.",
+        "Walks past dropped food on leash without grabbing it.",
+        "Looks back to you after turning away."
+      ],
+      "troubleshooting": [
+        { "problem": "The dog paws or mouths your hand.", "fix": "Keep your hand still and wait. Reward only when it backs off." },
+        { "problem": "The dog grabs items faster than you can react.", "fix": "Make the setup easier with a covered treat and keep the dog on a short leash." }
+      ],
+      "video": { "type": "none" }
+    },
+    {
+      "id": "heel",
+      "categoryId": "positioning",
+      "sortOrder": 1,
+      "name": "Heel",
+      "summary": "The dog walks at your chosen side with its shoulder near your leg, matching your pace and turns.",
+      "steps": [
+        "Choose a side and always reward on that side, at your leg.",
+        "With a treat at your side, take one step. Reward when the dog is in position.",
+        "Build to two, then three steps before each reward.",
+        "Add the cue \"Heel\" once the dog stays in position for several steps.",
+        "Practice turns, stops, and pace changes, then add mild distractions."
+      ],
+      "successCriteria": [
+        "Holds position for 30 steps on a loose leash.",
+        "Follows left turns, right turns, and stops.",
+        "Stays in position past a mild distraction."
+      ],
+      "troubleshooting": [
+        { "problem": "The dog forges ahead.", "fix": "Stop or turn away when the leash tightens, and reward more often at your leg." },
+        { "problem": "The dog lags behind.", "fix": "Use a more upbeat voice, faster pace, and rewards slightly ahead of your leg." }
+      ],
+      "video": { "type": "none" }
+    },
+    {
+      "id": "under",
+      "categoryId": "positioning",
+      "sortOrder": 2,
+      "name": "Under",
+      "summary": "The dog goes under a table or chair and lies down there, staying out of the way in public.",
+      "steps": [
+        "Sit at a table with plenty of space underneath.",
+        "Lure the dog under the table with a treat and reward when it is fully underneath.",
+        "Ask for a down while it is underneath and reward again.",
+        "Add the cue \"Under\" just before the lure.",
+        "Build duration, then practice under different tables and chairs."
+      ],
+      "successCriteria": [
+        "Goes under and lies down on one cue.",
+        "Stays tucked in for 10 minutes.",
+        "Keeps its tail and paws out of walkways."
+      ],
+      "troubleshooting": [
+        { "problem": "The dog will not go under.", "fix": "Start with a table that has more clearance and reward any step toward it." },
+        { "problem": "The dog pops out to greet people.", "fix": "Shorten sessions, reward calmness often, and practice where it is quieter." }
+      ],
+      "video": { "type": "none" }
+    },
+    {
+      "id": "take-hold",
+      "categoryId": "retrieving",
+      "sortOrder": 1,
+      "name": "Take it and hold",
+      "summary": "The dog takes an object into its mouth on cue and holds it gently until asked to release.",
+      "steps": [
+        "Offer a soft, easy-to-grip item such as a rolled towel.",
+        "Mark and reward any touch of the mouth to the item.",
+        "Gradually require the dog to open its mouth and take the item.",
+        "Add \"Take it\" as the dog reliably grabs it, and \"Give\" as you trade it for a treat.",
+        "Slowly build hold time before the trade."
+      ],
+      "successCriteria": [
+        "Takes the item on one cue.",
+        "Holds it gently for 5 seconds.",
+        "Releases into your hand on \"Give\"."
+      ],
+      "troubleshooting": [
+        { "problem": "The dog chews or shakes the item.", "fix": "Shorten the hold time and reward calm, still holds." },
+        { "problem": "The dog drops the item early.", "fix": "Reward shorter holds and build time in very small steps." }
+      ],
+      "video": { "type": "none" }
+    },
+    {
+      "id": "retrieve-dropped",
+      "categoryId": "retrieving",
+      "sortOrder": 2,
+      "name": "Pick up dropped item",
+      "summary": "The dog picks up an item you dropped and delivers it to your hand.",
+      "steps": [
+        "Make sure \"Take it\" and \"Give\" are reliable first.",
+        "Place the item on the floor right next to you and cue \"Take it\".",
+        "Reward when the dog brings it up to your hand.",
+        "Increase the distance and practice with keys, a phone case, or a wallet.",
+        "Add a cue such as \"Bring\" for items that fall out of reach."
+      ],
+      "successCriteria": [
+        "Retrieves 5 different everyday items.",
+        "Delivers to your hand, not the floor.",
+        "Works when you are seated."
+      ],
+      "troubleshooting": [
+        { "problem": "The dog runs off with the item.", "fix": "Practice in a small room or on leash and reward generously for the delivery." },
+        { "problem": "The dog will not pick up hard or metal items.", "fix": "Wrap the item in tape or fabric at first, then fade the wrapping." }
+      ],
+      "video": { "type": "none" }
+    },
+    {
+      "id": "open-door",
+      "categoryId": "doors",
+      "sortOrder": 1,
+      "name": "Open door",
+      "summary": "The dog pulls a strap tied to a door handle to open the door.",
+      "steps": [
+        "Tie a sturdy strap or tug to a door handle that opens toward the dog.",
+        "Play a short tug game with the strap and reward pulling.",
+        "Mark and reward any pull that moves the door.",
+        "Add the cue \"Open\" when the dog pulls reliably.",
+        "Build up to fully opening the door."
+      ],
+      "successCriteria": [
+        "Opens the door on one cue.",
+        "Releases the strap when the door is open.",
+        "Works on two different doors."
+      ],
+      "troubleshooting": [
+        { "problem": "The dog chews the strap.", "fix": "Use a sturdier strap and reward quick pulls rather than holding." },
+        { "problem": "The door is too heavy.", "fix": "Start with a lighter door or leave it slightly open." }
+      ],
+      "safetyNote": "Never practice on doors that open onto roads or unsafe areas.",
+      "video": { "type": "none" }
+    },
+    {
+      "id": "close-door",
+      "categoryId": "doors",
+      "sortOrder": 2,
+      "name": "Close door",
+      "summary": "The dog pushes a door or drawer closed with its nose or paws.",
+      "steps": [
+        "Teach a nose or paw touch to a sticky note or target.",
+        "Place the target on a door that is almost closed.",
+        "Reward touches that push the door, then only pushes that close it.",
+        "Add the cue \"Close\" and fade the target gradually."
+      ],
+      "successCriteria": [
+        "Closes the door fully on one cue.",
+        "Works on cabinet doors and drawers.",
+        "Uses a gentle push without scratching."
+      ],
+      "troubleshooting": [
+        { "problem": "The dog scratches the door.", "fix": "Reward nose pushes only, and protect the door with a plastic panel while learning." },
+        { "problem": "The dog stops after a light touch.", "fix": "Reward only firmer pushes, one small step at a time." }
+      ],
+      "video": { "type": "none" }
+    },
+    {
+      "id": "nudge-interrupt",
+      "categoryId": "interruption",
+      "sortOrder": 1,
+      "name": "Nudge interrupt",
+      "summary": "The dog nudges your hand or leg to interrupt a specific behavior your trainer helps you identify.",
+      "steps": [
+        "Teach a nose touch to your open palm.",
+        "Add a cue such as \"Nudge\" when the touch is reliable.",
+        "With your trainer, choose a clear behavior to interrupt, such as hand picking.",
+        "Perform the behavior, cue the nudge, and reward.",
+        "Gradually fade the verbal cue so the behavior itself becomes the cue."
+      ],
+      "successCriteria": [
+        "Nudges within 3 seconds of the target behavior without a verbal cue.",
+        "Keeps nudging until the behavior stops.",
+        "Works in at least two places."
+      ],
+      "troubleshooting": [
+        { "problem": "The dog nudges at random times.", "fix": "Reward only nudges that follow the target behavior." },
+        { "problem": "The nudge is too gentle to notice.", "fix": "Reward stronger or repeated nudges selectively." }
+      ],
+      "safetyNote": "Alert and interruption tasks should be designed with a qualified trainer and your care team.",
+      "video": { "type": "none" }
+    },
+    {
+      "id": "visit",
+      "categoryId": "interruption",
+      "sortOrder": 2,
+      "name": "Visit (chin on lap)",
+      "summary": "The dog rests its chin on your lap or knee and holds it there calmly.",
+      "steps": [
+        "Sit in a chair and hold a treat under your knee.",
+        "Reward when the dog's chin touches your knee.",
+        "Gradually wait longer before rewarding.",
+        "Add the cue \"Visit\".",
+        "Practice from different chairs and on the floor."
+      ],
+      "successCriteria": [
+        "Holds the chin rest for 30 seconds.",
+        "Responds to one cue.",
+        "Stays calm and relaxed."
+      ],
+      "troubleshooting": [
+        { "problem": "The dog paws at you instead.", "fix": "Reward only the chin touch and ignore pawing." },
+        { "problem": "The dog lifts its head quickly.", "fix": "Reward with the chin still in place and build time slowly." }
+      ],
+      "video": { "type": "none" }
+    },
+    {
+      "id": "brace",
+      "categoryId": "mobility",
+      "sortOrder": 1,
+      "name": "Brace",
+      "summary": "The dog stands still and steady so a handler can use a rigid handle for balance.",
+      "steps": [
+        "Get your veterinarian's approval of the dog's size, age, and joints before starting.",
+        "Teach a solid, square stand-stay.",
+        "Introduce the brace handle and reward calm acceptance.",
+        "Apply gentle downward pressure and reward stillness.",
+        "Increase pressure very gradually under your trainer's guidance."
+      ],
+      "successCriteria": [
+        "Holds a square stand under light pressure for 10 seconds.",
+        "Does not shift or step.",
+        "Shows no signs of discomfort."
+      ],
+      "troubleshooting": [
+        { "problem": "The dog shifts its weight or steps away.", "fix": "Reduce pressure and reward stillness at the earlier level." },
+        { "problem": "The dog seems uncomfortable.", "fix": "Stop and consult your veterinarian and trainer before continuing." }
+      ],
+      "safetyNote": "Mobility work can injure a dog if done incorrectly. Only train this with a qualified professional and veterinary clearance.",
+      "video": { "type": "none" }
+    },
+    {
+      "id": "settle",
+      "categoryId": "public-access",
+      "sortOrder": 1,
+      "name": "Settle",
+      "summary": "The dog lies down and relaxes on a mat or at your feet, staying calm for long periods.",
+      "steps": [
+        "Put a mat down and reward the dog for stepping onto it.",
+        "Reward lying down on the mat.",
+        "Reward relaxed signs such as a hip roll or resting its head.",
+        "Add the cue \"Settle\" and build duration.",
+        "Bring the mat to new places, starting with quiet ones."
+      ],
+      "successCriteria": [
+        "Settles for 20 minutes at home.",
+        "Settles for 10 minutes in a quiet public place.",
+        "Recovers calmly after a noise."
+      ],
+      "troubleshooting": [
+        { "problem": "The dog will not relax.", "fix": "Practice after exercise and reward any small sign of calm." },
+        { "problem": "The dog gets up to sniff around.", "fix": "Use a shorter leash length and reward calm more often." }
+      ],
+      "video": { "type": "none" }
+    },
+    {
+      "id": "neutral-distractions",
+      "categoryId": "public-access",
+      "sortOrder": 2,
+      "name": "Walk past distractions",
+      "summary": "The dog stays focused and calm while passing people, dogs, food, and noises in public.",
+      "steps": [
+        "Start at a distance where the dog notices the distraction but stays calm.",
+        "Reward the dog for looking at the distraction and then back at you.",
+        "Gradually decrease the distance over many sessions.",
+        "Combine with heel and leave it as the dog improves.",
+        "Practice in many different places."
+      ],
+      "successCriteria": [
+        "Passes a calm dog at 6 feet without reacting.",
+        "Ignores food on the ground.",
+        "Recovers within seconds after a loud noise."
+      ],
+      "troubleshooting": [
+        { "problem": "The dog lunges or barks.", "fix": "Increase the distance and reduce difficulty. Ask a trainer for help with reactivity." },
+        { "problem": "The dog will not take treats in public.", "fix": "The setting is too hard. Move farther away or try a quieter place." }
+      ],
+      "video": { "type": "none" }
+    }
+  ]
+}

@@ -1,0 +1,11 @@
+body { font: 15px/1.5 system-ui, sans-serif; margin: 16px; color: #1b2230; background: #fff; }
+h1 { font-size: 1.4rem; }
+.summary { font-weight: 700; font-size: 1.1rem; padding: 8px 12px; border-radius: 8px; background: #eee; }
+.summary.all-passed { background: #dcf5e4; color: #14532d; }
+.summary.has-failures { background: #fde8e6; color: #8f1c13; }
+.results { font-family: ui-monospace, Consolas, monospace; font-size: 13px; padding-left: 2.2em; }
+.results li { white-space: pre-wrap; margin: 2px 0; }
+.results .pass { color: #15803d; }
+.results .fail { color: #b42318; font-weight: 600; }
+.e2e-layout { display: grid; gap: 16px; grid-template-columns: minmax(320px, 1fr); }
+#app-frame { border: 2px solid #8a8578; border-radius: 8px; height: 760px; background: #fff; }
