@@ -15,7 +15,7 @@ Related: [ARCHITECTURE.md](ARCHITECTURE.md) · [DATA_MODEL.md](DATA_MODEL.md) ·
 3. Need zero technical knowledge: no accounts, no servers to configure, no paid services.
 4. Never lose data silently: everything persists on the device and can be exported and restored.
 
-**Non-goals for the first version (MVP):** cloud sync, multiple caregivers, user accounts, push notifications, veterinary integrations, automatic skill assessment, AI features.
+**Non-goals for the first version (MVP):** cloud sync, multiple caregivers on separate devices, user accounts, push notifications, veterinary integrations, automatic skill assessment, AI features.
 
 ---
 
@@ -92,6 +92,16 @@ IDs (FR-x) are referenced by the test plan. **MVP** = must ship. **Opt** = ship 
 - **FR-25 (MVP)** Export everything as one JSON file, including stored videos and photos when the total is under 100 MB.
 - **FR-26 (MVP)** Import with "Replace everything" or "Merge", after a summary and confirmation. Invalid files change nothing.
 - **FR-27 (MVP)** Delete all data after typing DELETE.
+
+### 4.9 Training program (added in v1.1, combined with accounts in v1.2)
+- **FR-28** *(replaced)* Handlers and trainers as a separate list. Replaced by student and teacher accounts; the list's records are kept on the device and in backups (DECISIONS D14).
+- **FR-29** Practice records repetitions (1–500) and who logged it (the signed-in account). *Accept:* the practice log shows the repetitions and the name; Progress totals the repetitions. Practice logged by the v1.1 release still shows its handler's name.
+- **FR-30** *(replaced)* Per-command homework targets and a Homework tab. Replaced by the Library's Weekly Homework, built from Blue Star's sheet; old `#/homework` links open it.
+- **FR-31** *(replaced)* A made-up behavior checklist. Replaced by the checklist on Blue Star's Weekly Homework sheet; earlier ticks are kept in storage and backups.
+- **FR-32** *(covered)* Printing: Weekly Homework has a Print button.
+- **FR-33** Trainer sign-off on a command records the teacher and the date and never changes the progress level. *Accept:* only teachers can sign off or remove a sign-off, in the screens and in the data layer; students see it.
+- **FR-34** *(replaced)* Medication presets. Replaced by Monthly prevention (heartworm and flea/tick) on Home and Add task; the welcome screen can add both.
+- **FR-35** Standard service-dog task library: 32 sample commands in 8 categories. A deleted sample stays deleted when the sample pack is updated, until **Restore sample commands**.
 
 ---
 

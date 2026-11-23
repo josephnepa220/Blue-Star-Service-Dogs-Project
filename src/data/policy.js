@@ -12,7 +12,7 @@ export const PERMISSIONS = {
     'tasks.complete', 'tasks.note',
     'feedback.view', 'feedback.write',
     'library.view', 'library.manage',
-    'training.log', 'training.progress', 'training.deleteAnySession',
+    'training.log', 'training.progress', 'training.deleteAnySession', 'training.signOff',
     'homework.viewAll', 'homework.editAny', 'homework.review',
     'progress.view',
     'settings.display', 'settings.app',

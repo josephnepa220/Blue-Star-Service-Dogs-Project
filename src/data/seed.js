@@ -1,7 +1,7 @@
 // @ts-check
 // Loads training content packs (the built-in samples use the same format).
 import { nowIso } from '../lib/dates.js';
-import { validateCommand } from '../lib/validate.js';
+import { validateCommand, CARE_ITEM_IDS, careItemLabel, MANUAL_PREVENTION_RULE } from '../lib/validate.js';
 
 export const PACK_FORMAT = 'sdc-content-pack';
 const SEED_URL = new URL('../content/seed.json', import.meta.url);
@@ -25,14 +25,15 @@ export function validatePack(pack) {
 /**
  * Inserts categories and commands that are not already present. Never
  * overwrites existing records or anyone's progress.
- * @param {import('./repo.js').Repo} repo @param {any} pack @param {{markSample?: boolean}} [opts]
+ * @param {import('./repo.js').Repo} repo @param {any} pack @param {{markSample?: boolean, skipIds?: string[]}} [opts] skipIds: sample IDs the user deleted
  */
-export async function applyContentPack(repo, pack, { markSample = true } = {}) {
+export async function applyContentPack(repo, pack, { markSample = true, skipIds = [] } = {}) {
   const problem = validatePack(pack);
   if (problem) throw new Error(problem);
   const db = repo.db;
   const existingCats = await db.getAll('trainingCategories');
   const existingCmds = new Set((await db.getAll('trainingCommands')).map((c) => c.id));
+  const skip = new Set(skipIds);
   /** @type {Map<string,string>} pack category id -> stored category id */
   const catMap = new Map();
   let categoriesAdded = 0;
@@ -46,6 +47,7 @@ export async function applyContentPack(repo, pack, { markSample = true } = {}) {
     const byName = existingCats.find((e) => e.name.toLowerCase() === String(c.name).trim().toLowerCase());
     const match = byId || byName;
     if (match) { catMap.set(c.id, match.id); continue; }
+    if (skip.has(c.id)) continue;
     const cat = { id: c.id, name: String(c.name).trim(), sortOrder: Number(c.sortOrder) || existingCats.length + newCats.length + 1, isSample: markSample };
     newCats.push(cat);
     catMap.set(c.id, cat.id);
@@ -53,7 +55,7 @@ export async function applyContentPack(repo, pack, { markSample = true } = {}) {
 
   const newCmds = [];
   for (const [i, c] of pack.commands.entries()) {
-    if (existingCmds.has(c.id)) continue;
+    if (existingCmds.has(c.id) || skip.has(c.id)) continue;
     const categoryId = catMap.get(c.categoryId);
     const { ok, errors, value } = validateCommand({ ...c, categoryId: categoryId || '' });
     if (!ok || !categoryId) {
@@ -85,7 +87,8 @@ export async function ensureSeed(repo) {
   const settings = await repo.getSettings();
   const pack = await fetchSeedPack();
   if (settings.seedVersionApplied === pack.version) return null;
-  const res = await applyContentPack(repo, pack, { markSample: true });
+  // Samples the user deleted stay deleted; Settings → Restore sample commands brings them back.
+  const res = await applyContentPack(repo, pack, { markSample: true, skipIds: settings.deletedSampleIds || [] });
   await repo.updateSettings({ seedVersionApplied: pack.version });
   return res;
 }
@@ -136,6 +139,26 @@ export function validateManualPack(pack) {
     if (!s || typeof s.id !== 'string' || typeof s.title !== 'string' || typeof s.body !== 'string') return `Section ${i + 1} is missing its ID, title, or text.`;
   }
   return null;
+}
+
+/**
+ * A monthly prevention task, from the handler manual's rule that heartworm and
+ * flea prevention must be given monthly: Medication, for everyone, repeating
+ * on the start date's day of the month, and counted under "Monthly
+ * prevention" on Home. Home's "Add to calendar" and first-run setup use it.
+ * @param {string} careItem one of CARE_ITEM_IDS @param {string} startDate
+ */
+export function preventionTask(careItem, startDate) {
+  if (!CARE_ITEM_IDS.includes(careItem)) throw new Error(`Unknown prevention item: ${careItem}`);
+  return {
+    title: careItemLabel(careItem),
+    category: 'medication',
+    startDate,
+    time: null,
+    careItem,
+    notes: `${MANUAL_PREVENTION_RULE} (Blue Star handler manual)`,
+    recurrence: { frequency: 'monthly', interval: 1, dayOfMonth: Number(startDate.slice(8, 10)), endDate: null },
+  };
 }
 
 /** Sample daily routine offered on first run. @param {string} startDate */

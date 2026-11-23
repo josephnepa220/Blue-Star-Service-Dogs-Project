@@ -149,6 +149,8 @@ export async function settingsView(ctx) {
         onClick: async () => {
           try {
             const res = await repo.importContentPack(await fetchSeedPack(), { markSample: true });
+            // Samples deleted earlier came back, so new sample packs may add them again.
+            await repo.updateSettings({ deletedSampleIds: [] });
             toast(res.commandsAdded ? `Restored ${res.commandsAdded} sample command${res.commandsAdded === 1 ? '' : 's'}.` : 'All sample commands are already here.', { type: 'info' });
           } catch (err) { toastError(err); }
         },

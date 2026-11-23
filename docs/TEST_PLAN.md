@@ -58,6 +58,43 @@ Tests run in the browser with no installed tooling. Each test uses a throwaway I
 - YouTube and Vimeo embeds. They depend on third-party sites and are verified by link parsing only.
 - Lint and type checking. No Node.js tooling is installed. JSDoc types support editors that read them.
 
+## Results (2026-11-23, version 1.2: this update combined with the training-program update, headless Chromium through Playwright, Linux)
+
+| Suite | Result |
+|---|---|
+| Static check (imports, service-worker precache list, JSON) | Pass |
+| Unit and integration, `tests/index.html` | 112 passed, 0 failed |
+| End-to-end, `tests/e2e.html` | 41 passed, 0 failed |
+
+The training-program update was merged into `main` first (merge `c47d26f`), so this branch merges `main` in. Where both updates built the same thing, this update's version stayed (DECISIONS D14). The training-program tests were kept where their feature was kept, rewritten where the feature now works through accounts, and removed only where the feature itself was replaced:
+
+| Training-program test | Now |
+|---|---|
+| Repetitions are validated; the sample pack has 32 commands; deleted samples stay deleted until restored; backups need names on people and behaviors | Kept |
+| Version 1 database upgrades and keeps its data | Kept, now for version 3 and every store. New: a device on either version 2 upgrades and keeps that version's records |
+| Medication presets repeat monthly (short months) | Rewritten for Monthly prevention: the same dates, plus the prevention item and the manual's rule |
+| Handlers and trainers recorded on practice; trainer sign-off | Rewritten: practice records repetitions and the signed-in account; a sign-off records the teacher and never changes progress; only teachers sign off (unit and end-to-end), and a progress update cannot set or clear one |
+| Behavior ticks go with the dog; program data survives export and import | Rewritten against records the training-program release saved: deleting a dog removes its ticks, and its people, behaviors, and ticks survive export and import, including from backups that have no section for them |
+| Weekly homework sums and "day meets homework" (unit); homework grid and behavior checklist (end-to-end) | Removed with the per-command homework targets and the made-up checklist. The Library's Weekly Homework has its own tests above. Its old address now opens the Library's (end-to-end) |
+| Handlers and trainers added and assigned to a dog; a removed handler kept on dog save | Removed with that list. New: saving a dog keeps the handler and trainer it already had (unit) |
+| Medication preset on Add task (end-to-end) | Removed with the presets. New: first-run setup can add both prevention tasks (end-to-end) |
+
+Each new rule was broken on purpose, one at a time, and its test failed: progress updates passing a sign-off through, students allowed to sign off, students shown the sign-off or Remove buttons, replace clearing training-program records a backup has no section for, the database staying at version 2 (3 tests fail), deleting a dog leaving its ticks, repetitions dropped, the first-run prevention box doing nothing, and the old Weekly Homework address not redirecting. Comparing the new deleted-samples setting by reference made a fresh device ignore a backup's settings; 2 tests fail, so the check now compares values.
+
+Not run: Safari on a real iPad, Firefox, and printing on paper.
+
+## Results (2026-11-23, v1.1 training program, before it was combined, Chromium-based browser pane, Windows 11)
+
+| Suite | Result |
+|---|---|
+| Static check (same six checks as `tools/check.ps1`, run as a Python port because the PowerShell script was blocked on this machine) | Pass, 285 checks, 0 failures |
+| Unit and integration, `tests/index.html` | 65 passed, 0 failed |
+| End-to-end, `tests/e2e.html` | 23 passed, 0 failed |
+
+New coverage: deleted samples stay deleted across pack updates, removed handlers kept on dog save, removed trainers refused for sign-off, backup name checks, weekly homework math, homework/person/behavior validation, medication presets (short months), version 1 → 2 database upgrade, people and sign-off rules, behavior ticks and future-day lock, export/import of program data and old backups, and three end-to-end flows (medication preset, people and sign-off, homework grid and checklist with refresh). `/homework` and `/person/new` joined the layout and accessibility sweeps.
+
+Not run: printing on paper (the print layout was not checked on a printer), Safari on a real iPad.
+
 ## Results (2026-11-02, Chromium-based browser pane in the Claude desktop app, Windows 11)
 
 | Suite | Result |
@@ -105,7 +142,7 @@ Five independent reviewers (security, data safety, calendar and dates, design an
 | Merging a backup undid a teacher's edits to standard tasks and manual sections | Unit "merging another device's backup keeps a teacher's edits..." |
 | Moving a one-off task left its feedback on the old day | Unit "moving a one-off task moves its feedback..." |
 | The manual's disclaimer and copyright line was not shown | Unit "loading the manual file keeps its disclaimer..."; E2E manual test checks it on the contents and each section |
-| Standard Tasks empty after Delete all data until a reload | E2E "deleting all data requires typing DELETE" checks 21 tasks and 16 commands are back |
+| Standard Tasks empty after Delete all data until a reload | E2E "deleting all data requires typing DELETE" checks 21 tasks and 32 commands are back |
 | Space did not open the date menu | E2E date-menu test |
 | The task form showed only the time error when several fields were wrong | E2E date-menu test (title, category, and time errors together, focus on the first) |
 | Student filter moved focus to the heading | E2E "a teacher can assign a task to one student only" |

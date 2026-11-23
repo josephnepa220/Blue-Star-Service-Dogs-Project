@@ -5,7 +5,8 @@ import { today } from '../../lib/dates.js';
 import { icon } from '../icons.js';
 import { field, textInput, showErrors } from '../forms.js';
 import { toast, toastError } from '../toast.js';
-import { starterRoutine } from '../../data/seed.js';
+import { starterRoutine, preventionTask } from '../../data/seed.js';
+import { CARE_ITEM_IDS } from '../../lib/validate.js';
 import { restoreBackupFile } from '../importFlow.js';
 
 /** @param {any} ctx */
@@ -20,12 +21,15 @@ export async function welcomeView(ctx) {
     );
   }
 
-  /** @param {any} dogInput @param {boolean} withRoutine */
-  async function createDog(dogInput, withRoutine) {
+  /** @param {any} dogInput @param {boolean} withRoutine @param {boolean} [withPrevention] */
+  async function createDog(dogInput, withRoutine, withPrevention = false) {
     const dog = await app.repo.saveDog(dogInput);
     if (withRoutine) {
       for (const t of starterRoutine(today())) await app.repo.createTask(dog.id, t);
     }
+    // Heartworm and flea/tick prevention, one monthly task each, shown under
+    // "Monthly prevention" on Home.
+    if (withPrevention) for (const item of CARE_ITEM_IDS) await app.repo.createTask(dog.id, preventionTask(item, today()));
     await app.repo.updateSettings({ activeDogId: dog.id });
     await app.reload();
     return dog;
@@ -33,13 +37,14 @@ export async function welcomeView(ctx) {
 
   const nameInput = textInput({ autocomplete: 'off', maxlength: 60, autofocus: true });
   const starter = h('input', { type: 'checkbox', name: 'starter', checked: true });
+  const prevention = h('input', { type: 'checkbox', name: 'prevention' });
   const form = h('form', {
     class: 'card form',
     novalidate: true,
     onSubmit: async (/** @type {Event} */ e) => {
       e.preventDefault();
       try {
-        const dog = await createDog({ name: nameInput.value }, starter.checked);
+        const dog = await createDog({ name: nameInput.value }, starter.checked, prevention.checked);
         toast(`Welcome, ${dog.name}!`);
         navigate('/', { replace: true });
       } catch (err) {
@@ -51,6 +56,8 @@ export async function welcomeView(ctx) {
     field({ name: 'name', label: "Your dog's name", control: nameInput }),
     h('label', { class: 'checkbox' }, starter,
       h('span', null, 'Add a starter routine: meals, walks, training practice, and weekly brushing. You can change or delete these later.')),
+    h('label', { class: 'checkbox' }, prevention,
+      h('span', null, "Add heartworm and flea/tick prevention to the calendar, monthly from today. Blue Star's handler manual says they must be given monthly.")),
     h('button', { type: 'submit', class: 'btn btn-primary btn-block' }, 'Continue'),
   );
 

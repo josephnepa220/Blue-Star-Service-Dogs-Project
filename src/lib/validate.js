@@ -233,6 +233,10 @@ export function validateSession(input) {
   if (Number.isNaN(duration) || (duration !== undefined && (duration < 1 || duration > 240))) {
     errors.durationMinutes = 'Enter minutes between 1 and 240, or leave it blank.';
   }
+  const reps = optionalInt(input.reps);
+  if (Number.isNaN(reps) || (reps !== undefined && (reps < 1 || reps > 500))) {
+    errors.reps = 'Enter repetitions between 1 and 500, or leave it blank.';
+  }
   const resultId = RESULTS.some((r) => r.id === input.result) ? input.result : '';
   if (!resultId) errors.result = 'Choose how the session went.';
   const note = str(input.note);
@@ -240,6 +244,7 @@ export function validateSession(input) {
   return result(errors, {
     practicedOn,
     durationMinutes: duration === undefined || Number.isNaN(duration) ? null : duration,
+    reps: reps === undefined || Number.isNaN(reps) ? null : reps,
     result: resultId,
     note,
   });

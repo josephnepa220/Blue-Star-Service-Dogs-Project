@@ -1,13 +1,14 @@
 # Implementation Progress: Blue Star upgrade
 
-Branch: `feat/blue-theme-roles-calendar-tasks`. Started from `main` at commit `98066eb`.
-Status: built and tested, waiting for review in a draft pull request. Nothing is merged.
+Branch: `feat/blue-theme-roles-calendar-tasks`. Started from `main` at commit `98066eb`, then combined with the training-program update that was merged into `main` meanwhile (merge `c47d26f`).
+Status: built and tested, combined with `main`, in pull request #1.
 
 ## Safety and rollback
 
 - The version before this work is tagged `joseph-original` (commit `98066eb`). A full backup of the repository (a git bundle with every branch and tag) is kept outside the repository.
 - To go back: check out `main`. This branch never changed `main`.
-- The database upgrade (version 1 to 2) only creates new stores. It does not change or delete any existing dog, task, completion, command, progress, or practice record. Tasks from before the upgrade read as "for everyone".
+- The database upgrade (to version 3, from version 1 or from either version 2) only creates the stores a device is missing. It does not change or delete any existing record, including everything the training-program update saved. Tasks from before the upgrade read as "for everyone".
+- To go back to the training-program version: `main` at `c47d26f`.
 - No secrets, keys, or real student data are in the code, the tests, or this file. The tests use made-up people.
 
 ## Requirements
@@ -21,14 +22,15 @@ Status: built and tested, waiting for review in a draft pull request. Nothing is
 | 4.5 | Care tab removed; calendar date menu, Add Task with prefilled due date, assignment, validation, double-submit guard | Done | `src/ui/views/calendar.js`, `taskForm.js`; `#/tracker` redirects to the day view; E2E "clicking a date opens a menu, and Add task starts on that date" and related tests |
 | 4.6 | Feedback per task and student, from task details, independent of completion | Done | `taskFeedback` store, `taskDetail.js`; unit "completion and feedback are independent and private"; E2E feedback tests for both roles |
 | Extra | Role dashboards, Students page, teacher PIN recovery, homework print view, compact phone header, session expiry fix | Done | `docs/SCREENS.md` S13 to S18 |
+| Combine | The training-program update (PR #2) combined with this one | Done | Kept: 32 sample commands, repetitions, trainer sign-off (teacher-only, in the data layer too), deleted samples staying deleted, first-run prevention option. Replaced where both built the same thing (decision D14). Its data kept: database and backup version 3. Tests: `docs/TEST_PLAN.md`, version 1.2 results |
 | Note 3 | Heartworm and flea/tick prevention tracked on their own: Monthly prevention on Home (last given, next due, overdue), filled-in monthly task from the manual's rule | Done | `src/lib/prevention.js`, `careItem` on tasks (`docs/DATA_MODEL.md`), `dashboard.js`, `taskForm.js`; decision D13; unit and E2E tests in "monthly prevention" |
 
 ## Test results (2026-11-23)
 
 | Suite | Result |
 |---|---|
-| Unit and integration (`tests/index.html`) | 98 passed, 0 failed |
-| End-to-end (`tests/e2e.html`) | 37 passed, 0 failed |
+| Unit and integration (`tests/index.html`) | 112 passed, 0 failed |
+| End-to-end (`tests/e2e.html`) | 41 passed, 0 failed |
 | Homework print check at A4 width (a Playwright script, not part of the repository) | Pass |
 | Static check (imports, precache list, JSON) | Pass |
 | Mutation check (break the task visibility rule) | 2 tests fail as expected, rule restored |
@@ -42,7 +44,7 @@ Three rounds of independent review. The first found two blockers (an idle device
 
 ## Known limits
 
-- Accounts are local to each device. They keep students to their own data in normal use but do not protect against someone using developer tools on that device. Syncing between devices needs a server (decision D7).
+- Accounts are local to each device. They keep students to their own data in normal use but do not protect against someone using developer tools on that device. Syncing between devices needs a server (decisions D7 and D15).
 - Not tested on a real iPad, in Safari, or in Firefox. Tested in Chromium at phone, tablet, and desktop sizes.
 - The handler manual's pictures were not extracted. Its text is complete.
 

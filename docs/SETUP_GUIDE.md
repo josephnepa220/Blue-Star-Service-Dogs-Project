@@ -17,7 +17,7 @@ If the browser does not open by itself, type this into the address bar: `http://
 
 1. The first screen is **Welcome to Blue Star**. Create the teacher account: your name, a sign-in name (for example `jsmith`), and a PIN of at least 6 characters.
 2. The app shows a **recovery code**. Write it down and keep it away from the device. It is the only way to set a new teacher PIN if you forget yours. Tick the box, then press **Done**.
-3. Add your dog. Type the dog's name and press **Continue**. Leave "Add a starter routine" ticked to get meals, walks, training practice, and weekly brushing to start with. Or press **Try it with a sample dog** to explore first.
+3. Add your dog. Type the dog's name and press **Continue**. Leave "Add a starter routine" ticked to get meals, walks, training practice, and weekly brushing to start with. Tick "Add heartworm and flea/tick prevention" to put both on the calendar, monthly from today (you can also do this later from Home). Or press **Try it with a sample dog** to explore first.
 4. Go to **Students** and press **Add a person** for each student. Give each one a sign-in name and a starting PIN (at least 4 characters).
 
 ## 3. Signing in
@@ -32,7 +32,7 @@ If the browser does not open by itself, type this into the address bar: `http://
 - **Home** shows today's progress, anything overdue, what is coming up, feedback, and homework. Teachers also see each student's tasks for today.
 - **Monthly prevention** on Home shows when heartworm and flea/tick prevention were last given and when they are due next. The first time, a teacher taps **Add to calendar** next to each one and saves. Each month, whoever gives the dose opens it from Home and taps **Mark done**.
 - **Calendar** shows a day, a week, or a month. Tap a date to open its menu, then **Add task** to add a task on that date, or **Open this day** to see its tasks. Tap the round button next to a task to tick it off. Tap the task name to skip it, reschedule it, edit it, delete it, or leave feedback. Teachers can show one student's tasks with **Show tasks for**.
-- **Library** has four parts: **Commands** (videos, steps, progress, and practice notes), **Standard Tasks** (Blue Star's standard task list), **Handler Manual** (a teacher loads the manual file once on each device), and **Weekly Homework** (the weekly sheet, with a Print button).
+- **Library** has four parts: **Commands** (videos, steps, progress, practice with repetitions and minutes, and a teacher's **Trainer sign-off** once the dog meets the success criteria), **Standard Tasks** (Blue Star's standard task list), **Handler Manual** (a teacher loads the manual file once on each device), and **Weekly Homework** (the weekly sheet, with a Print button).
 - **Progress** shows what was done and when.
 - **Students** (teachers only) is where you add people, reset PINs, and turn accounts off.
 - **Settings** has larger text, dark colors, extra dogs, your PIN, backups, and more.

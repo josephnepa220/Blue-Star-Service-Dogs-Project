@@ -224,13 +224,28 @@ Manual file format: `{ "format": "sdc-manual-pack", "version": 1, "title": "…"
 | review, reviewedBy, reviewedAt | string, string, ISO | teacher's note to the student |
 | updatedBy, createdAt, updatedAt | | |
 
+### Training-program stores: `people`, `behaviors`, `behaviorChecks` — version 2 of the training-program release
+The training-program release (built at the same time as the accounts above) kept handlers and trainers, a shared behavior checklist, and daily ticks. Their screens were replaced by accounts, the Library's Weekly Homework, and Monthly prevention (DECISIONS D14), but the stores stay so nothing it saved is lost. No screen writes them now.
+- `people` (key `id`): `{ id, name (1–60), role: 'handler' | 'trainer', notes, archivedAt, createdAt, updatedAt }`.
+- `behaviors` (key `id`): `{ id, name (1–80), sortOrder, isSample, archivedAt, updatedAt }`.
+- `behaviorChecks` (key `id` = `dogId|behaviorId|date`, index `dogId`): `{ id, dogId, behaviorId, date, personId, checkedAt, updatedAt }`. Deleting a dog permanently removes its ticks.
+- Records it added to other stores are kept as they are: `dogs.handlerId` and `dogs.trainerId` (saving the dog keeps them), `settings.activePersonId`, `trainingSessions.handlerId` and `handlerNameSnapshot` (still shown in the practice log and on Progress), and `commandProgress.homework` (`{ repsPerDay, minutesPerDay }`).
+
+### Additions from the training program that are in use
+- `trainingSessions.reps`: whole number 1–500, or null. Shown in the practice log and totaled on Progress.
+- `commandProgress.signOff`: `{ trainerId, trainerName, signedOn }` or null. Set only by a teacher (the guarded data layer refuses students, and a progress update can never set or clear it); `trainerId` is the teacher's account id and `trainerName` their name at that time. Sign-offs from the training-program release name a trainer from `people` the same way. Never changes `state`.
+- `settings.deletedSampleIds`: sample command and category ids a teacher deleted, so a newer sample pack does not bring them back. **Settings → Restore sample commands** clears it.
+
+### Versions
+IndexedDB version 3 has every store of both version 2 releases. Opening it creates whatever a device is missing (from version 1, or from either version 2) and never removes a store or a record. Export `schemaVersion` is 3. Backups from version 1 and from either version 2 still import. Replacing from a backup that has no section for `people`, `behaviors`, or `behaviorChecks` keeps those records; an empty section replaces them like any other store.
+
 
 ## Deletion behavior
 
 | Action | Effect |
 |---|---|
 | Archive dog | Hidden. All its data kept. |
-| Delete dog permanently | Teachers only. Removes the dog, its tasks, overrides, completions, feedback, homework, progress, and sessions after typed confirmation. |
+| Delete dog permanently | Teachers only. Removes the dog, its tasks, overrides, completions, feedback, homework, progress, sessions, and old behavior ticks after typed confirmation. |
 | Delete one-off task | Archived. Its completion stays in History. |
 | Delete "this day only" | Override with `cancelled: true`. |
 | Delete "this and future" | `recurrence.endDate` = day before. If that is before the start, the series is archived. |
@@ -245,36 +260,37 @@ Manual file format: `{ "format": "sdc-manual-pack", "version": 1, "title": "…"
 ```json
 {
   "format": "sdc-content-pack",
-  "version": "2026.11.1",
+  "version": "2026.11.2",
   "categories": [{ "id": "basic-obedience", "name": "Basic obedience", "sortOrder": 1 }],
   "commands": [{ "id": "sit", "categoryId": "basic-obedience", "name": "Sit", "summary": "…",
                  "steps": ["…"], "successCriteria": ["…"], "troubleshooting": [{ "problem": "…", "fix": "…" }],
                  "video": { "type": "none" } }]
 }
 ```
-Loading a pack inserts categories and commands whose IDs are missing. It never overwrites existing records or progress.
+Loading a pack inserts categories and commands whose IDs are missing. It never overwrites existing records or progress. When a new pack version loads at start-up, samples listed in `settings.deletedSampleIds` are skipped. The pack has 8 categories and 32 commands.
 
 ## Export file
 
 ```json
 {
   "app": "service-dog-companion",
-  "schemaVersion": 2,
+  "schemaVersion": 3,
   "exportedAt": "2026-11-02T14:00:00-05:00",
   "stores": {
     "dogs": [], "careTasks": [], "taskOverrides": [], "taskCompletions": [],
     "trainingCategories": [], "trainingCommands": [], "commandProgress": [],
     "trainingSessions": [], "settings": [], "videoAssets": [],
-    "users": [], "taskFeedback": [], "standardTasks": [], "manualSections": [], "homework": []
+    "users": [], "taskFeedback": [], "standardTasks": [], "manualSections": [], "homework": [],
+    "people": [], "behaviors": [], "behaviorChecks": []
   },
   "omittedVideoAssets": [{ "id": "…", "fileName": "sit.mp4", "sizeBytes": 123 }]
 }
 ```
 Blobs are written as `{ "__blob": true, "type": "video/mp4", "base64": "…" }`.
 
-Version 1 files (from before accounts) still import. `authState` is never exported.
+Version 1 files (from before accounts) and version 2 files (from the accounts release or the training-program release) still import. `authState` is never exported.
 
-- **Replace** clears the device and writes the backup. A backup with no accounts keeps the device's accounts. Afterwards the sample commands and Blue Star's standard tasks are added again if the backup did not have them.
+- **Replace** clears the device and writes the backup. A backup with no accounts keeps the device's accounts, and a backup with no section for the training program's `people`, `behaviors`, or `behaviorChecks` keeps those. Afterwards the sample commands and Blue Star's standard tasks are added again if the backup did not have them.
 - **Merge** adds records that are missing and keeps the newer copy (by `updatedAt`) of records found on both sides. Settings: on a device whose settings nobody has changed (new or just wiped), the backup's settings are used; otherwise the device's own settings are kept and only empty ones (such as the handler manual's notice) are filled in from the backup. The device's own records of which built-in content it already added are always kept. An incoming account whose sign-in name is already used here is skipped; when it is the same role, the backup's tasks, completions, feedback, homework, and practice records for that person are moved onto the account here so nothing points at a missing account.
 - A built-in Library entry nobody changed (a Blue Star standard task, a handler-manual section, or a sample command whose `createdAt` equals its `updatedAt`) never replaces a copy on the device in a merge. Its `updatedAt` only says when that device added it, so it must not undo a teacher's edits here. The other way round, an edited copy in the backup always replaces an untouched built-in copy here, even when the untouched copy was added later.
 

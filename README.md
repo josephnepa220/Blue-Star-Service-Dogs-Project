@@ -4,10 +4,11 @@ A tablet-friendly app for Blue Star Service Dogs handlers and their teachers:
 
 - **Calendar:** day, week, and month views for feeding, walks, grooming, medication, training, and appointments. Tap a date to see what is planned or add a task for that day. Tasks can repeat, can be assigned to one student or everyone, and are ticked off from the calendar.
 - **Library:** four sections.
-  - **Commands:** one page per command with a video, steps, what success looks like, troubleshooting, notes, a practice log, and a progress level.
+  - **Commands:** one page per command with a video, steps, what success looks like, troubleshooting, notes, a practice log (with repetitions and minutes), a progress level, and a teacher's sign-off.
   - **Standard Tasks:** Blue Star's Standard Task List. Any task can be added to the calendar as practice.
   - **Handler Manual:** the program manual with a contents list and search. A teacher loads it from the manual file.
   - **Weekly Homework:** the weekly practice sheet (times and minutes per day, checklist, comments) that students fill in and teachers review.
+- **Monthly prevention:** Home shows when heartworm and flea/tick prevention were last given and when they are due, from the handler manual's rule that both are given monthly.
 - **Feedback:** teachers and students leave notes on a task for a specific student. Feedback is separate from marking a task done.
 - **Student Login and Teacher Login:** teachers add students, assign tasks, manage the Library, and handle backups. Students see their own tasks, homework, and feedback.
 
@@ -42,7 +43,7 @@ Each device keeps its own data. A teacher can use **Settings → Export my data*
 
 ## Training videos
 
-The 16 sample commands have **no videos** and are labeled **Sample**. Their text is general positive-reinforcement guidance, not professional advice. To add your trainer's material, open a command, press **Edit**, and choose one of these:
+The 32 sample commands have **no videos** and are labeled **Sample**. Their text is general positive-reinforcement guidance, not professional advice. To add your trainer's material, open a command, press **Edit**, and choose one of these:
 
 - **Link:** a YouTube or Vimeo link, or a direct `https://` link to an `.mp4` or `.webm` file.
 - **File from this device:** a video file up to 200 MB. It is stored on the device and plays offline.
@@ -67,6 +68,17 @@ These accounts keep students in their own lane on a shared device. They are not 
 ## Handler Manual
 
 The manual is not stored in this repository. A teacher opens **Library → Handler Manual → Load manual file** and picks the manual file (`manual-pack.json`) they were given. Loading it again later adds only new sections and never overwrites edits.
+
+## Training program features
+
+These came from a second update (the training program) and were combined with the accounts above:
+
+- **32 sample commands**, including standard service-dog tasks (wait, block, cover, retrieve a named item, lights, alert to a sound, get help, deep pressure therapy, find the exit, load into a vehicle). All are labeled **Sample** for a trainer to review. A sample you delete stays deleted when the sample pack is updated; **Settings → Restore sample commands** brings them back.
+- **Repetitions:** Log practice records repetitions as well as minutes. Each practice entry shows who logged it, and Progress totals the repetitions.
+- **Trainer sign-off:** on a command, a teacher presses **Trainer sign-off**. It records the teacher's name and the date and never changes the progress level. Students see it but cannot sign off.
+- **First run:** the welcome screen can add heartworm and flea/tick prevention to the calendar, monthly from that day.
+
+Its handlers-and-trainers list, its behavior checklist, its Homework tab, and its medication presets were replaced by the accounts, the Library's Weekly Homework (from Blue Star's sheet), and Monthly prevention on Home. Anything it saved stays on the device and in backups. See [docs/DECISIONS.md](docs/DECISIONS.md) D14.
 
 ## Back up your data
 

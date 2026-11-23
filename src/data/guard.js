@@ -347,8 +347,27 @@ export function createGuardedRepo(raw, accounts, { onSessionEnded } = {}) {
     async getProgress(dogId, commandId) { await need('library.view'); return raw.getProgress(dogId, commandId); },
     /** @param {string} dogId */
     async progressMap(dogId) { await need('library.view'); return raw.progressMap(dogId); },
-    /** @param {string} dogId @param {string} commandId @param {any} patch */
-    async updateProgress(dogId, commandId, patch) { await need('training.progress'); return raw.updateProgress(dogId, commandId, patch); },
+    /**
+     * Progress level, favorite, and notes. Only these: a sign-off goes through
+     * signOff, which only teachers may use.
+     * @param {string} dogId @param {string} commandId @param {any} patch
+     */
+    async updateProgress(dogId, commandId, patch) {
+      await need('training.progress');
+      /** @type {any} */
+      const allowed = {};
+      for (const k of ['state', 'isFavorite', 'notes']) if (patch && patch[k] !== undefined) allowed[k] = patch[k];
+      return raw.updateProgress(dogId, commandId, allowed);
+    },
+    /**
+     * A teacher confirms the dog meets the command's success criteria, or
+     * removes that (null). The teacher's own account is recorded.
+     * @param {string} dogId @param {string} commandId @param {boolean} signed
+     */
+    async signOff(dogId, commandId, signed) {
+      const u = await need('training.signOff');
+      return raw.signOff(dogId, commandId, signed ? { id: u.id, name: u.name } : null);
+    },
     /** @param {string} dogId @param {string} commandId @param {any} input */
     async logSession(dogId, commandId, input) {
       const u = await need('training.log');

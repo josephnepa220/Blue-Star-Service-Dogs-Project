@@ -16,9 +16,12 @@ export async function commandDetailView(ctx) {
   const { repo, dog, settings } = app;
   const cmd = await repo.getCommand(params.id);
   if (!cmd) return missing('Command not found', 'This command no longer exists. It may have been deleted.', '#/training', 'Go to Training Library');
-  const [categories, progress, sessions] = await Promise.all([
+  const [categories, progress, sessions, people] = await Promise.all([
     repo.listCategories(), repo.getProgress(dog.id, cmd.id), repo.listSessions(dog.id, { commandId: cmd.id }),
+    repo.peopleNames(),
   ]);
+  /** Who logged each practice, when this person may see the name. */
+  const names = new Map(people.map((/** @type {any} */ p) => [p.id, p.name]));
   const category = categories.find((/** @type {any} */ c) => c.id === cmd.categoryId);
   const t = today();
   const editHref = `#/training/${encodeURIComponent(cmd.id)}/edit`;
@@ -63,12 +66,14 @@ export async function commandDetailView(ctx) {
   async function logPractice() {
     const dateInput = h('input', { type: 'date', class: 'input', value: t, max: t, required: true });
     const minutes = h('input', { type: 'number', class: 'input', min: 1, max: 240, step: 1, inputmode: 'numeric' });
+    const reps = h('input', { type: 'number', class: 'input', min: 1, max: 500, step: 1, inputmode: 'numeric' });
     let result = '';
     const resultGroup = chipGroup({ name: 'result', legend: 'How did it go?', options: RESULTS.map((r) => ({ value: r.id, label: r.label })), onChange: (v) => { result = v; } });
     const note = textArea({ rows: 3, maxlength: 2000 });
     const body = h('div', null,
       field({ name: 'practicedOn', label: 'Date', control: dateInput }),
       resultGroup,
+      field({ name: 'reps', label: 'Repetitions', control: reps, optional: true }),
       field({ name: 'durationMinutes', label: 'Minutes practiced', control: minutes, optional: true }),
       field({ name: 'note', label: 'Note', control: note, optional: true, hint: 'What went well? What will you try next time? The practice log is part of the dog\'s record, so teachers and other students can read it.' }),
     );
@@ -80,7 +85,7 @@ export async function commandDetailView(ctx) {
       onAction: async (value) => {
         if (value !== 'save') return true;
         try {
-          await repo.logSession(dog.id, cmd.id, { practicedOn: dateInput.value, durationMinutes: minutes.value, result, note: note.value });
+          await repo.logSession(dog.id, cmd.id, { practicedOn: dateInput.value, reps: reps.value, durationMinutes: minutes.value, result, note: note.value });
           saved = true;
           return true;
         } catch (err) {
@@ -96,12 +101,45 @@ export async function commandDetailView(ctx) {
     }
   }
 
+  // A teacher (Blue Star's trainer) confirms the dog meets this command's
+  // success criteria. It never changes the progress level.
+  async function signOff() {
+    const ok = await confirmDialog({
+      title: `Sign off ${cmd.name}?`,
+      message: `You confirm ${dog.name} meets the success criteria for ${cmd.name}. Your name and today's date are recorded. The progress level stays the same.`,
+      confirmLabel: 'Sign off',
+    });
+    if (!ok) return;
+    try { await repo.signOff(dog.id, cmd.id, true); toast('Signed off'); ctx.refresh(); } catch (err) { toastError(err); }
+  }
+
+  function signOffBlock() {
+    if (progress.signOff) {
+      return h('div', { class: 'banner banner-info', role: 'note', style: { marginTop: '12px' }, 'data-signoff': '' },
+        h('p', null, h('strong', null, 'Trainer sign-off: '), `${progress.signOff.trainerName}, ${formatDate(progress.signOff.signedOn, { month: 'short', day: 'numeric', year: 'numeric' })}`),
+        teacher
+          ? h('button', {
+              type: 'button', class: 'btn btn-ghost btn-small',
+              onClick: async () => {
+                const ok = await confirmDialog({ title: 'Remove the sign-off?', message: 'The progress level stays the same.', confirmLabel: 'Remove' });
+                if (!ok) return;
+                try { await repo.signOff(dog.id, cmd.id, false); toast('Sign-off removed'); ctx.refresh(); } catch (err) { toastError(err); }
+              },
+            }, 'Remove sign-off')
+          : null);
+    }
+    return teacher
+      ? h('button', { type: 'button', class: 'btn btn-secondary btn-block', style: { marginTop: '12px' }, onClick: signOff }, icon('check'), 'Trainer sign-off')
+      : null;
+  }
+
   const progressCard = h('section', { class: 'card', 'aria-labelledby': 'prog-h' },
     h('h2', { id: 'prog-h' }, 'Your progress'),
     h('p', { class: 'muted small' }, 'Only you decide when a skill moves forward. Logging practice never changes this.'),
     stateGroup,
     h('p', null, h('strong', null, 'Last practiced: '), lastSession ? relativeDay(lastSession.practicedOn, t) : 'Not practiced yet'),
     h('button', { type: 'button', class: 'btn btn-primary btn-block', onClick: logPractice }, icon('plus'), 'Log practice'),
+    signOffBlock(),
   );
 
   // --- Notes
@@ -133,7 +171,10 @@ export async function commandDetailView(ctx) {
             h('div', null,
               h('strong', null, formatDate(s.practicedOn, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })),
               ' · ', h('span', { class: s.result === 'good' ? 'badge badge-success' : s.result === 'struggled' ? 'badge badge-warn' : 'badge' }, resultLabel(s.result)),
+              s.reps ? ` · ${s.reps} reps` : '',
               s.durationMinutes ? ` · ${s.durationMinutes} min` : '',
+              // Who logged it; practice from the training-program release named its handler.
+              names.get(s.loggedBy) || s.handlerNameSnapshot ? ` · ${names.get(s.loggedBy) || s.handlerNameSnapshot}` : '',
               s.note ? h('p', { class: 'muted', style: { margin: '4px 0 0' } }, s.note) : null,
             ),
             (teacher || s.loggedBy === app.user.id) && h('button', {

@@ -69,7 +69,7 @@ describe('repository: settings and dogs', () => {
     for (const store of ['dogs', 'careTasks', 'taskOverrides', 'taskCompletions', 'commandProgress', 'trainingSessions']) {
       assert.equal((await db.getAll(store)).length, 0, store);
     }
-    assert.equal((await db.getAll('trainingCommands')).length, 16, 'shared commands stay');
+    assert.equal((await db.getAll('trainingCommands')).length, 32, 'shared commands stay');
   }));
 });
 
@@ -226,8 +226,8 @@ describe('repository: care tasks', () => {
 describe('repository: training', () => {
   test('sample content pack loads once and never duplicates', () => withRepo(async (repo, db) => {
     const first = await ensureSeed(repo);
-    assert.equal(first.categoriesAdded, 7);
-    assert.equal(first.commandsAdded, 16);
+    assert.equal(first.categoriesAdded, 8);
+    assert.equal(first.commandsAdded, 32);
     assert.equal(first.skipped.length, 0);
     assert.equal(await ensureSeed(repo), null, 'same version is not reapplied');
     const again = await applyContentPack(repo, await fetchSeedPack());
@@ -388,5 +388,236 @@ describe('backup', () => {
     await dogWithTask(repo);
     await repo.deleteAllData();
     for (const store of STORE_NAMES) assert.equal((await db.getAll(store)).length, 0, store);
+  }));
+});
+
+// From the training-program release, combined with accounts: its extra
+// sample commands, repetitions on practice logs, trainer sign-off (now by a
+// teacher account), deleted samples staying deleted, and every record it
+// saved staying on the device and in backups.
+
+/** Opens a database as an older version of the app left it. */
+function makeOldDatabase(name, version, stores, records = {}) {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open(name, version);
+    req.onupgradeneeded = () => {
+      const old = req.result;
+      for (const [s, indexes] of Object.entries(stores)) {
+        const os = old.createObjectStore(s, { keyPath: 'id' });
+        for (const ix of indexes) os.createIndex(ix, ix, { unique: false });
+      }
+      for (const [s, list] of Object.entries(records)) for (const rec of list) req.transaction.objectStore(s).put(rec);
+    };
+    req.onsuccess = () => { req.result.close(); resolve(undefined); };
+    req.onerror = () => reject(req.error);
+  });
+}
+const V1_STORES = {
+  dogs: [], careTasks: ['dogId'], taskOverrides: ['taskId'], taskCompletions: ['taskId', 'dogId'], trainingCategories: [],
+  trainingCommands: ['categoryId'], videoAssets: [], commandProgress: ['dogId', 'commandId'], trainingSessions: ['dogId', 'commandId'], settings: [],
+};
+
+describe('training program', () => {
+  test('the sample pack adds the training program commands, and no behavior list', () => withRepo(async (repo, db) => {
+    const pack = await fetchSeedPack();
+    assert.equal(pack.behaviors, undefined, 'the made-up behavior list is not in the pack');
+    await applyContentPack(repo, pack);
+    for (const id of ['wait', 'watch-me', 'block', 'retrieve-named', 'lights', 'alert-sound', 'dpt', 'load-car']) {
+      assert.ok(await repo.getCommand(id), `standard task ${id}`);
+    }
+    assert.equal((await db.getAll('behaviors')).length, 0);
+  }));
+
+  test('a version 1 database upgrades, keeps its data, and gets every store', async () => {
+    const name = `sdc-test-upgrade-${Date.now()}`;
+    await makeOldDatabase(name, 1, V1_STORES, { dogs: [{ id: 'd1', name: 'Old Rex', createdAt: '2026-01-01T00:00:00Z', archivedAt: null }] });
+    const db = await openDatabase(name);
+    try {
+      for (const s of STORE_NAMES) assert.ok(db.idb.objectStoreNames.contains(s), s);
+      assert.equal(db.idb.version, 3);
+      assert.equal((await createRepo(db).listDogs())[0].name, 'Old Rex');
+    } finally {
+      db.close();
+      await deleteDatabase(name);
+    }
+  });
+
+  test("a device on the training-program release upgrades and keeps that release's records", async () => {
+    const name = `sdc-test-upgrade-tp-${Date.now()}`;
+    await makeOldDatabase(name, 2, { ...V1_STORES, people: [], behaviors: [], behaviorChecks: ['dogId'] }, {
+      dogs: [{ id: 'd1', name: 'Rex', handlerId: 'p1', trainerId: 'p2', createdAt: '2026-01-01T00:00:00Z', archivedAt: null }],
+      people: [{ id: 'p1', name: 'Sam', role: 'handler', archivedAt: null }, { id: 'p2', name: 'Ms. Lee', role: 'trainer', archivedAt: null }],
+      behaviors: [{ id: 'loose-leash', name: 'Walks on a loose leash', sortOrder: 1 }],
+      behaviorChecks: [{ id: 'd1|loose-leash|2026-11-01', dogId: 'd1', behaviorId: 'loose-leash', date: '2026-11-01', personId: 'p1' }],
+      commandProgress: [{ id: 'd1|sit', dogId: 'd1', commandId: 'sit', state: 'practicing', homework: { repsPerDay: 10, minutesPerDay: null }, signOff: { trainerId: 'p2', trainerName: 'Ms. Lee', signedOn: '2026-11-01' } }],
+      trainingSessions: [{ id: 's1', dogId: 'd1', commandId: 'sit', practicedOn: '2026-11-01', result: 'good', reps: 8, handlerId: 'p1', handlerNameSnapshot: 'Sam', loggedAt: '2026-11-01T10:00:00Z', commandNameSnapshot: 'Sit' }],
+    });
+    const db = await openDatabase(name);
+    try {
+      for (const s of STORE_NAMES) assert.ok(db.idb.objectStoreNames.contains(s), s);
+      assert.equal((await db.getAll('people')).length, 2, 'handlers and trainers are kept');
+      assert.equal((await db.getAll('behaviors')).length, 1);
+      assert.equal((await db.getAll('behaviorChecks')).length, 1);
+      const repo = createRepo(db);
+      const p = await repo.getProgress('d1', 'sit');
+      assert.equal(p.signOff.trainerName, 'Ms. Lee', 'its sign-offs still read right');
+      assert.equal(p.homework.repsPerDay, 10);
+      // Saving the dog keeps its handler and trainer.
+      const dog = await repo.saveDog({ id: 'd1', name: 'Rex B.' });
+      assert.equal(dog.handlerId, 'p1');
+      assert.equal(dog.trainerId, 'p2');
+      const history = await repo.getHistory('d1', '2026-11-01', '2026-11-01');
+      assert.ok(history.some((x) => x.reps === 8 && x.handlerName === 'Sam'), 'its practice log still names the handler');
+    } finally {
+      db.close();
+      await deleteDatabase(name);
+    }
+  });
+
+  test('a device on the accounts release upgrades and keeps its accounts and homework', async () => {
+    const name = `sdc-test-upgrade-acc-${Date.now()}`;
+    await makeOldDatabase(name, 2, {
+      ...V1_STORES, users: ['username'], authState: [], taskFeedback: ['taskId', 'dogId', 'studentId'], standardTasks: [], manualSections: [], homework: ['dogId', 'studentId'],
+    }, {
+      users: [{ id: 'u1', username: 'teacher1', name: 'Teacher', role: 'teacher', pinHash: 'x', pinSalt: 'y', active: true }],
+      homework: [{ id: 'h1', dogId: 'd1', studentId: 'u2', weekStart: '2026-11-02', rows: [] }],
+    });
+    const db = await openDatabase(name);
+    try {
+      for (const s of STORE_NAMES) assert.ok(db.idb.objectStoreNames.contains(s), s);
+      assert.equal((await db.getAll('users')).length, 1);
+      assert.equal((await db.getAll('homework')).length, 1);
+    } finally {
+      db.close();
+      await deleteDatabase(name);
+    }
+  });
+
+  test('practice records repetitions and who logged it', () => withRepo(async (repo) => {
+    await ensureSeed(repo);
+    const dog = await repo.saveDog({ name: 'Rex' });
+    const s = await repo.logSession(dog.id, 'sit', { practicedOn: TODAY, result: 'good', reps: '8', handlerId: 'p1' }, { loggedBy: 'u1' });
+    assert.equal(s.reps, 8);
+    assert.equal(s.loggedBy, 'u1');
+    assert.equal(s.handlerId, undefined, 'who practiced is the signed-in account, not a picked name');
+    const none = await repo.logSession(dog.id, 'sit', { practicedOn: TODAY, result: 'good' });
+    assert.equal(none.reps, null);
+    const history = await repo.getHistory(dog.id, TODAY, TODAY);
+    assert.ok(history.some((x) => x.reps === 8 && x.loggedBy === 'u1'));
+  }));
+
+  test('a sign-off records the teacher and never changes progress', () => withRepo(async (repo) => {
+    await ensureSeed(repo);
+    const dog = await repo.saveDog({ name: 'Rex' });
+    await repo.updateProgress(dog.id, 'sit', { state: 'practicing' });
+    const p = await repo.signOff(dog.id, 'sit', { id: 'u1', name: 'Ms. Lee' });
+    assert.deepEqual(p.signOff, { trainerId: 'u1', trainerName: 'Ms. Lee', signedOn: TODAY });
+    assert.equal(p.state, 'practicing', 'sign-off does not move the progress level');
+    await assert.rejects(() => repo.signOff(dog.id, 'sit', /** @type {any} */ ({ id: 'u1' })), /teacher/);
+    await assert.rejects(() => repo.signOff(dog.id, 'no-such-command', { id: 'u1', name: 'Ms. Lee' }), /no longer exists/);
+    assert.equal((await repo.signOff(dog.id, 'sit', null)).signOff, null);
+    assert.equal((await repo.getProgress(dog.id, 'sit')).state, 'practicing');
+  }));
+
+  test("deleting a dog removes its old behavior checks; the list itself stays", () => withRepo(async (repo, db) => {
+    const dog = await repo.saveDog({ name: 'Rex' });
+    const other = await repo.saveDog({ name: 'Max' });
+    await db.put('behaviors', { id: 'loose-leash', name: 'Walks on a loose leash' });
+    await db.put('behaviorChecks', { id: `${dog.id}|loose-leash|${TODAY}`, dogId: dog.id, behaviorId: 'loose-leash', date: TODAY });
+    await db.put('behaviorChecks', { id: `${other.id}|loose-leash|${TODAY}`, dogId: other.id, behaviorId: 'loose-leash', date: TODAY });
+    await repo.deleteDogPermanently(dog.id);
+    const left = await db.getAll('behaviorChecks');
+    assert.equal(left.length, 1);
+    assert.equal(left[0].dogId, other.id, "another dog's checks stay");
+    assert.equal((await db.getAll('behaviors')).length, 1);
+  }));
+
+  test('training program records survive export and import, and older backups still import', () => withRepo(async (repo, db) => {
+    await ensureSeed(repo);
+    const dog = await repo.saveDog({ name: 'Rex' });
+    await db.put('people', { id: 'p1', name: 'Sam', role: 'handler', archivedAt: null });
+    await db.put('behaviors', { id: 'loose-leash', name: 'Walks on a loose leash' });
+    await db.put('behaviorChecks', { id: `${dog.id}|loose-leash|${TODAY}`, dogId: dog.id, behaviorId: 'loose-leash', date: TODAY, personId: 'p1', updatedAt: `${TODAY}T10:00:00` });
+    await repo.signOff(dog.id, 'sit', { id: 'u1', name: 'Ms. Lee' });
+    const data = await buildExport(db);
+    assert.equal(data.schemaVersion, 3);
+    await repo.deleteAllData();
+    await importBackup(db, JSON.parse(JSON.stringify(data)), 'replace');
+    assert.equal((await db.getAll('people'))[0].name, 'Sam');
+    assert.equal((await db.getAll('behaviorChecks'))[0].personId, 'p1');
+    assert.equal((await repo.getProgress(dog.id, 'sit')).signOff.trainerName, 'Ms. Lee');
+
+    // A backup from the training-program release (version 2, no accounts).
+    const tp = JSON.parse(JSON.stringify(data));
+    tp.schemaVersion = 2;
+    for (const s of ['users', 'taskFeedback', 'standardTasks', 'manualSections', 'homework']) delete tp.stores[s];
+    assert.ok(validateBackup(tp).ok, 'a training-program backup is accepted');
+    await importBackup(db, tp, 'replace');
+    assert.equal((await db.getAll('people')).length, 1);
+
+    const v1 = JSON.parse(JSON.stringify(data));
+    v1.schemaVersion = 1;
+    for (const s of ['people', 'behaviors', 'behaviorChecks', 'users', 'taskFeedback', 'standardTasks', 'manualSections', 'homework']) delete v1.stores[s];
+    assert.ok(validateBackup(v1).ok, 'a backup from before both updates is accepted');
+    const preview = await previewImport(db, v1, 'replace');
+    assert.ok(preview.people.kept && preview.behaviorChecks.kept, 'the preview says they are kept');
+    await importBackup(db, v1, 'replace');
+    assert.equal((await repo.listDogs())[0].name, 'Rex');
+    // No section for them in the file, so the training program's records stay.
+    assert.equal((await db.getAll('people')).length, 1);
+    assert.equal((await db.getAll('behaviorChecks')).length, 1);
+    // An empty section is the backup's own answer: replace clears them.
+    const empty = JSON.parse(JSON.stringify(data));
+    empty.stores.people = [];
+    await importBackup(db, empty, 'replace');
+    assert.equal((await db.getAll('people')).length, 0);
+  }));
+});
+
+describe('training program: review fixes', () => {
+  test('a deleted sample stays deleted when a new sample pack arrives, until restored', () => withRepo(async (repo) => {
+    await ensureSeed(repo);
+    await repo.deleteCommand('sit');
+    const cat = (await repo.listCommands()).find((c) => c.id === 'dpt').categoryId;
+    for (const c of (await repo.listCommands()).filter((x) => x.categoryId === cat)) await repo.deleteCommand(c.id);
+    await repo.deleteCategory(cat);
+    const mine = await repo.saveCommand({ name: 'My own cue', summary: 'A cue of my own.', steps: 'Say it.', successCriteria: 'Dog responds.', categoryId: (await repo.listCategories())[0].id });
+    await repo.deleteCommand(mine.id);
+    assert.ok((await repo.getSettings()).deletedSampleIds.includes('sit'));
+    assert.ok(!(await repo.getSettings()).deletedSampleIds.includes(mine.id), 'only samples are tracked');
+
+    await repo.updateSettings({ seedVersionApplied: 'older-pack' });
+    await ensureSeed(repo);
+    assert.ok(!(await repo.getCommand('sit')), 'not brought back by a pack update');
+    assert.ok(!(await repo.getCommand('dpt')));
+    assert.ok(!(await repo.listCategories()).some((c) => c.id === cat));
+
+    const res = await applyContentPack(repo, await fetchSeedPack(), { markSample: true });
+    assert.ok(res.commandsAdded >= 2, 'Restore sample commands still brings them back');
+    assert.ok(await repo.getCommand('sit'));
+  }));
+
+  test('backups need names on people and behaviors', () => withRepo(async (repo, db) => {
+    await ensureSeed(repo);
+    const data = await buildExport(db);
+    for (const store of ['people', 'behaviors']) {
+      const bad = JSON.parse(JSON.stringify(data));
+      bad.stores[store] = [{ id: 'x1' }];
+      const v = validateBackup(bad);
+      assert.equal(v.ok, false, store);
+      assert.ok(/name/.test(v.error), store);
+    }
+    assert.equal(validateBackup(JSON.parse(JSON.stringify(data))).ok, true);
+  }));
+
+  test('a fresh device still takes a backup\'s settings with the deleted-samples list in place', () => withRepo(async (repo, db) => {
+    await ensureSeed(repo);
+    await repo.updateSettings({ theme: 'dark' });
+    const data = JSON.parse(JSON.stringify(await buildExport(db)));
+    await repo.deleteAllData();
+    await ensureSeed(repo);
+    assert.deepEqual((await repo.getSettings()).deletedSampleIds, []);
+    await importBackup(db, data, 'merge');
+    assert.equal((await repo.getSettings()).theme, 'dark');
   }));
 });

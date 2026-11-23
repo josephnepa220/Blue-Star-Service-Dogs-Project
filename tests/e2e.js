@@ -738,11 +738,11 @@ describe('library', () => {
 describe('training library', () => {
   test('search, favorites, video playback, notes, progress, and practice log all persist', async () => {
     await go('/training');
-    assert.equal($$('.command-card').length, 16, 'sample commands are listed');
+    assert.equal($$('.command-card').length, 32, 'sample commands are listed');
     assert.ok(text(main()).includes('Sample'), 'samples are clearly labeled');
     setValue($('main input[type=search]'), 'sit');
     // Search also looks inside steps, so "sit" finds Sit plus commands whose steps mention a sit.
-    await waitFor(() => $('.command-card[data-command="sit"]') && $$('.command-card').length < 16, { message: 'search results' });
+    await waitFor(() => $('.command-card[data-command="sit"]') && $$('.command-card').length < 32, { message: 'search results' });
     assert.ok(!$('.command-card[data-command="open-door"]'), 'unrelated commands are filtered out');
     assert.match(text($('main [role="status"]')), /^Showing \d+ commands?$/);
     $('[data-fav="sit"]').click();
@@ -845,7 +845,7 @@ describe('backup and settings', () => {
     assert.match(captured.name, /^service-dog-companion-backup-\d{4}-\d{2}-\d{2}\.json$/);
     const data = await (await win().fetch(captured.href)).json();
     assert.equal(data.app, 'service-dog-companion');
-    assert.equal(data.schemaVersion, 2);
+    assert.equal(data.schemaVersion, 3);
     assert.equal(data.stores.dogs[0].name, 'Rex');
     assert.equal(data.stores.careTasks.length, (await app().db.getAll('careTasks')).length);
     assert.deepEqual(data.stores.careTasks.map((t) => t.title).sort(), ['Bravo only task', 'Breakfast', 'Feed', 'Practice Back', 'Vet checkup']);
@@ -933,6 +933,69 @@ describe('backup and settings', () => {
     assert.equal(h1(), 'Page not found');
     await go(`/task/${state.feedId}?d=1999-01-01`);
     assert.equal(h1(), 'Not on the schedule');
+  });
+});
+
+// From the training-program release: repetitions on practice logs, trainer
+// sign-off (by a teacher account), and its Weekly Homework address.
+describe('training program', () => {
+  test('practice logs repetitions and shows who logged it', async () => {
+    await go('/training/sit');
+    byText('main button', 'Log practice').click();
+    const dlg = await openDialog();
+    pickRadio('result', 'good', dlg);
+    setValue(control('Repetitions', dlg), '12');
+    await rendered(() => byText('button', 'Save practice', dlg).click(), '/training/sit');
+    const entry = $$('.practice-log li').find((li) => text(li).includes('12 reps'));
+    assert.ok(entry, 'the repetitions show in the practice log');
+    assert.ok(text(entry).includes(TEACHER.name), 'with who logged it');
+    const saved = (await app().repo.listSessions(app().dog.id, { commandId: 'sit' })).find((x) => x.reps === 12);
+    assert.equal(saved.loggedBy, state.ids.teacher);
+    await go('/progress');
+    assert.ok(text(main()).includes('Repetitions'), 'Progress totals the repetitions');
+    assert.ok(text(main()).includes('12 reps'));
+  });
+
+  test('a teacher signs off a command; students see it but cannot sign off', async () => {
+    const noSignOffButtons = () => !$$('main button').some((x) => /sign-off/i.test(text(x)));
+    await signOut();
+    await signIn(ALPHA);
+    await go('/training/sit');
+    assert.ok(!$('[data-signoff]') && noSignOffButtons(), 'a student gets no Trainer sign-off button');
+    await assert.rejects(() => app().repo.signOff(app().dog.id, 'sit', true), /not allowed/);
+    await signOut();
+    await signIn(TEACHER);
+
+    await go('/training/sit');
+    const level = $('input[name="state"]:checked').value;
+    byText('main button', 'Trainer sign-off').click();
+    let dlg = await openDialog();
+    await rendered(() => byText('button', 'Sign off', dlg).click(), '/training/sit');
+    assert.ok(text($('[data-signoff]')).includes(`Trainer sign-off: ${TEACHER.name}`));
+    assert.equal($('input[name="state"]:checked').value, level, 'sign-off did not change progress');
+
+    await signOut();
+    await signIn(ALPHA);
+    await go('/training/sit');
+    assert.ok(text($('[data-signoff]')).includes(`Trainer sign-off: ${TEACHER.name}`), 'students see the sign-off');
+    assert.ok(noSignOffButtons(), 'but cannot remove it');
+    await assert.rejects(() => app().repo.signOff(app().dog.id, 'sit', false), /not allowed/);
+    await app().repo.updateProgress(app().dog.id, 'sit', { signOff: null, isFavorite: true });
+    assert.ok((await app().repo.getProgress(app().dog.id, 'sit')).signOff, 'a progress update cannot remove it');
+    await signOut();
+    await signIn(TEACHER);
+
+    await go('/training/sit');
+    byText('main button', 'Remove sign-off').click();
+    dlg = await openDialog();
+    await rendered(() => byText('button', 'Remove', dlg).click(), '/training/sit');
+    assert.ok(!$('[data-signoff]'), 'removed');
+    assert.equal((await app().repo.getProgress(app().dog.id, 'sit')).state, level);
+  });
+
+  test("the training program's Weekly Homework address opens the Library's Weekly Homework", async () => {
+    await rendered(() => { win().location.hash = '#/homework'; }, '/library/homework');
+    assert.equal(h1(), 'Weekly Homework');
   });
 });
 
@@ -1107,7 +1170,31 @@ describe('danger zone', () => {
     assert.equal((await app().db.getAll('dogs')).length, 0);
     assert.equal((await app().db.getAll('users')).length, 0);
     assert.equal((await app().db.getAll('standardTasks')).length, 21, "Blue Star's standard tasks are back without a reload");
-    assert.equal((await app().db.getAll('trainingCommands')).length, 16, 'and the sample commands');
+    assert.equal((await app().db.getAll('trainingCommands')).length, 32, 'and the sample commands');
+  });
+
+  test('first-run setup can add monthly heartworm and flea/tick prevention', async () => {
+    setValue(control('Your name'), TEACHER.name);
+    setValue(control('Sign-in name'), TEACHER.username);
+    setValue(control('PIN or password'), TEACHER.pin);
+    setValue(control('Type it again'), TEACHER.pin);
+    $('main form').requestSubmit();
+    const dlg = await openDialog();
+    setChecked($('input[name="saved"]', dlg), true);
+    await rendered(() => byText('button', 'Done', dlg).click(), '/welcome');
+    setValue(control("Your dog's name"), 'Rex');
+    setChecked($('input[name="starter"]'), false);
+    setChecked($('input[name="prevention"]'), true);
+    await rendered(() => $('main form').requestSubmit(), '/');
+    const tasks = await app().db.getAll('careTasks');
+    assert.deepEqual(tasks.map((x) => x.careItem).sort(), ['flea-tick-prevention', 'heartworm-prevention']);
+    for (const x of tasks) {
+      assert.equal(x.recurrence.frequency, 'monthly');
+      assert.match(x.notes, /must be given monthly/);
+    }
+    for (const id of ['heartworm-prevention', 'flea-tick-prevention']) {
+      assert.equal($(`[data-care-item="${id}"]`).dataset.state, 'due-today', `${id} is due today on Home`);
+    }
   });
 });
 

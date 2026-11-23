@@ -27,6 +27,8 @@ export const DEFAULT_SETTINGS = Object.freeze({
   blueStarContentApplied: null,
   /** The handler manual's disclaimer and copyright line, from the manual file. */
   manualNotice: null,
+  /** sample command and category IDs the user deleted, so a new sample pack does not bring them back */
+  deletedSampleIds: /** @type {string[]} */ ([]),
 });
 
 /** @typedef {(task: any) => boolean} TaskFilter */
@@ -52,6 +54,12 @@ function compact(o) {
 
 /** @param {import('./db.js').Database} db */
 export function createRepo(db) {
+  /** @param {string} id */
+  const rememberDeletedSample = async (id) => {
+    const s = await repo.getSettings();
+    const ids = Array.isArray(s.deletedSampleIds) ? s.deletedSampleIds : [];
+    if (!ids.includes(id)) await repo.updateSettings({ deletedSampleIds: [...ids, id] });
+  };
   const repo = {
     db,
 
@@ -104,7 +112,8 @@ export function createRepo(db) {
     },
     /** @param {string} id */
     async deleteDogPermanently(id) {
-      await db.tx(['dogs', 'careTasks', 'taskOverrides', 'taskCompletions', 'commandProgress', 'trainingSessions', 'settings', 'taskFeedback', 'homework'], 'readwrite', async (t) => {
+      await db.tx(['dogs', 'careTasks', 'taskOverrides', 'taskCompletions', 'commandProgress', 'trainingSessions', 'settings', 'taskFeedback', 'homework', 'behaviorChecks'], 'readwrite', async (t) => {
+        for (const b of await t.getAllBy('behaviorChecks', 'dogId', id)) await t.delete('behaviorChecks', b.id);
         const tasks = await t.getAllBy('careTasks', 'dogId', id);
         for (const task of tasks) {
           for (const ov of await t.getAllBy('taskOverrides', 'taskId', task.id)) await t.delete('taskOverrides', ov.id);
@@ -421,7 +430,9 @@ export function createRepo(db) {
     async deleteCategory(id) {
       const cmds = await db.getAllBy('trainingCommands', 'categoryId', id);
       if (cmds.length) throw new Error('Move or delete the commands in this category first.');
+      const cat = await db.get('trainingCategories', id);
       await db.delete('trainingCategories', id);
+      if (cat?.isSample) await rememberDeletedSample(id);
     },
     async listCommands() {
       const all = await db.getAll('trainingCommands');
@@ -496,14 +507,17 @@ export function createRepo(db) {
     },
     /** @param {string} id */
     async deleteCommand(id) {
+      let wasSample = false;
       await db.tx(['trainingCommands', 'videoAssets', 'commandProgress', 'trainingSessions'], 'readwrite', async (t) => {
         const cmd = await t.get('trainingCommands', id);
         if (!cmd) return;
+        wasSample = !!cmd.isSample;
         if (cmd.video && cmd.video.type === 'file') await t.delete('videoAssets', cmd.video.assetId);
         for (const p of await t.getAllBy('commandProgress', 'commandId', id)) await t.delete('commandProgress', p.id);
         for (const s of await t.getAllBy('trainingSessions', 'commandId', id)) await t.delete('trainingSessions', s.id);
         await t.delete('trainingCommands', id);
       });
+      if (wasSample) await rememberDeletedSample(id);
     },
 
     /** @param {string} dogId @param {string} commandId */
@@ -518,7 +532,7 @@ export function createRepo(db) {
     },
     /**
      * @param {string} dogId @param {string} commandId
-     * @param {{state?:string, isFavorite?:boolean, notes?:string}} patch
+     * @param {{state?:string, isFavorite?:boolean, notes?:string, signOff?:any}} patch
      */
     async updateProgress(dogId, commandId, patch) {
       if (patch.state !== undefined && !PROGRESS_STATES.some((p) => p.id === patch.state)) {
@@ -543,6 +557,21 @@ export function createRepo(db) {
       await db.put('trainingSessions', session);
       return session;
     },
+    /**
+     * Records that a teacher (Blue Star's trainer) reviewed and signed off a
+     * command for a dog. Never changes the progress level. The name is kept
+     * with the record, so it still reads right if the account is renamed or
+     * turned off. Sign-offs saved before accounts existed name a trainer from
+     * the old handlers-and-trainers list the same way.
+     * @param {string} dogId @param {string} commandId @param {{id: string, name: string}|null} by null removes the sign-off
+     */
+    async signOff(dogId, commandId, by) {
+      if (!(await db.get('trainingCommands', commandId))) throw new Error('This command no longer exists.');
+      if (by === null) return repo.updateProgress(dogId, commandId, { signOff: null });
+      if (!by || typeof by.id !== 'string' || typeof by.name !== 'string') throw new ValidationError({ trainerId: 'Sign in as a teacher to sign off.' });
+      return repo.updateProgress(dogId, commandId, { signOff: { trainerId: by.id, trainerName: by.name, signedOn: today() } });
+    },
+
     /** @param {string} id */
     getSession(id) { return db.get('trainingSessions', id); },
     /** @param {string} id */
@@ -592,7 +621,10 @@ export function createRepo(db) {
           .filter((s) => inRange(s.practicedOn))
           .map((s) => ({
             kind: 'training', id: s.id, date: s.practicedOn, sortTime: s.loggedAt, result: s.result,
-            durationMinutes: s.durationMinutes, note: s.note, title: s.commandNameSnapshot, commandId: s.commandId,
+            durationMinutes: s.durationMinutes, reps: s.reps || null, loggedBy: s.loggedBy || null,
+            // Practice saved by the training-program release named its handler.
+            handlerName: s.handlerNameSnapshot || '',
+            note: s.note, title: s.commandNameSnapshot, commandId: s.commandId,
           })),
       ];
       return items.sort((a, b) => compare(b.date, a.date) || compare(b.sortTime, a.sortTime));

@@ -5,7 +5,8 @@ import {
   toLocalIso, isoToLocalDate, localDateOf, formatTime, daysInMonth, compare, relativeDay,
 } from '../src/lib/dates.js';
 import { isOccurrence, occurrenceDates, buildOccurrences, describeRecurrence } from '../src/lib/recurrence.js';
-import { validateTask, validateSession, validateCommand, validateDog, lines } from '../src/lib/validate.js';
+import { validateTask, validateSession, validateCommand, validateDog, lines, CARE_ITEM_IDS, MANUAL_PREVENTION_RULE } from '../src/lib/validate.js';
+import { preventionTask } from '../src/data/seed.js';
 import { parseVideoInput, mediaErrorMessage, formatBytes, embedUrl } from '../src/lib/video.js';
 import { setNow } from '../src/lib/clock.js';
 import { preventionStatus, doseDate } from '../src/lib/prevention.js';
@@ -332,5 +333,32 @@ describe('video links', () => {
     assert.match(mediaErrorMessage(2), /network/);
     assert.equal(formatBytes(1536), '1.5 KB');
     assert.equal(formatBytes(200 * 1024 * 1024), '200 MB');
+  });
+});
+
+// From the training-program release: repetitions on practice logs, and
+// monthly medication tasks (now the handler manual's monthly prevention).
+describe('training program', () => {
+  test('practice repetitions are validated', () => {
+    const s = validateSession({ practicedOn: '2026-11-01', result: 'good', reps: '12' });
+    assert.ok(s.ok);
+    assert.equal(s.value.reps, 12);
+    assert.ok(validateSession({ practicedOn: '2026-11-01', result: 'good', reps: '501' }).errors.reps);
+    assert.ok(validateSession({ practicedOn: '2026-11-01', result: 'good', reps: '2.5' }).errors.reps);
+    assert.equal(validateSession({ practicedOn: '2026-11-01', result: 'good' }).value.reps, null);
+  });
+
+  test('monthly prevention tasks repeat monthly on the start day', () => {
+    for (const item of CARE_ITEM_IDS) {
+      const t = preventionTask(item, '2026-11-30');
+      const v = validateTask(t);
+      assert.ok(v.ok, `${item}: ${JSON.stringify(v.errors)}`);
+      assert.equal(t.category, 'medication');
+      assert.equal(v.value.careItem, item, 'counts on Home under Monthly prevention');
+      assert.ok(t.notes.includes(MANUAL_PREVENTION_RULE), "the handler manual's rule is in the description");
+      assert.deepEqual(occurrenceDates({ ...t, recurrence: v.value.recurrence }, '2026-11-01', '2027-03-31'),
+        ['2026-11-30', '2026-12-30', '2027-01-30', '2027-02-28', '2027-03-30'], 'short months fall on the last day');
+    }
+    assert.throws(() => preventionTask('nope', '2026-11-01'), /Unknown/);
   });
 });

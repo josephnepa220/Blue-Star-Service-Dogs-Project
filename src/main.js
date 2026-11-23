@@ -26,7 +26,7 @@ import { progressView } from './ui/views/progress.js';
 import { settingsView } from './ui/views/settings.js';
 import { dogFormView } from './ui/views/dogForm.js';
 
-export const APP_VERSION = '1.1.0';
+export const APP_VERSION = '1.2.0';
 
 const params = new URLSearchParams(location.search);
 // ?db=<name> uses a separate database. Automated tests rely on this.
@@ -62,6 +62,8 @@ function registerRoutes() {
   addRoute('/settings', settingsView);
   addRoute('/dog/new', dogFormView);
   addRoute('/dog/:id', dogFormView);
+  // The training-program release kept Weekly Homework at #/homework.
+  addRoute('/homework', (/** @type {any} */ ctx) => { ctx.navigate('/library/homework', { replace: true }); return document.createElement('div'); });
 }
 
 /** @param {any} err */

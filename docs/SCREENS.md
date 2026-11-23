@@ -18,6 +18,8 @@
 |  Let's start with the dog                  |
 |  Dog's name [________________]             |
 |  [x] Add a starter routine (feeding, walks)|
+|  [ ] Add heartworm and flea/tick prevention|
+|      to the calendar, monthly from today   |
 |  [        Continue        ]                |
 |  ------------------ or ------------------  |
 |  [ Try it with a sample dog ]              |
@@ -114,23 +116,27 @@ The Library has four tabs at the top: Commands · Standard Tasks · Handler Manu
 | PROGRESS (Not started)(Learning)           |
 |          (Practicing)(Mastered)            |
 | Last practiced: Today   [ Log practice ]   |
+| Trainer sign-off: Ms. Lee, Nov 2, 2026     |
+|   [Remove sign-off]  (teachers only)       |
+|  or [ ✓ Trainer sign-off ] (teachers only) |
 | NOTES [textarea]  [Save notes]             |
 | PRACTICE LOG                               |
-|  Nov 2 · Good · 10 min · "held 30 s" [Delete] |
+|  Nov 2 · Good · 12 reps · 10 min · Sam     |
+|    "held 30 s"                    [Delete] |
 +--------------------------------------------+
 ```
-Wide screens: lesson on the left, progress and log on the right.
+Wide screens: lesson on the left, progress and log on the right. Log practice asks for the date, how it went, repetitions, minutes, and a note. Each entry shows who logged it when the viewer may see that name. Trainer sign-off records the teacher and the date and never changes the progress level; students see it but get no buttons.
 
 ## S9 Command form
 Name · Category (or new category) · Short description · Steps (one per line) · Success criteria (one per line) · Troubleshooting rows (problem and fix, add and remove) · Safety note · Video: No video / Link / File from this device, with validation and preview · "Content verified" checkbox · Save · Delete (edit only, states what will be removed).
 
 ## S10 Progress & History
-Range chips: 7 days · 30 days · 90 days · All. Type chips: Everything · Care · Training. Summary: care completion rate per category, sessions logged, commands by state. Chronological list grouped by date.
+Range chips: 7 days · 30 days · 90 days · All. Type chips: Everything · Care · Training. Summary: care completion rate per category, sessions logged, minutes, repetitions, commands by state. Chronological list grouped by date.
 
 ## S11 Settings
 - **Dogs:** list, add, edit, archive, restore.
 - **Display:** text size, theme, first day of week, 12 or 24-hour clock.
-- **Training content:** show sample content, import content pack, restore sample commands.
+- **Training content:** show sample content, import content pack, restore sample commands (also brings back samples deleted earlier, which otherwise stay deleted when the sample pack is updated).
 - **Backup:** last export date, storage used, Export my data, Import a backup.
 - **Danger zone:** Delete all data (type DELETE).
 - **About:** version and privacy statement.

@@ -4,10 +4,11 @@
 import { h, uid } from '../../lib/dom.js';
 import { today, isValidDate, weekday, parts, formatDateLong, weekdayName } from '../../lib/dates.js';
 import { describeRecurrence } from '../../lib/recurrence.js';
-import { CATEGORIES, categoryLabel, validateTask, CARE_ITEMS, CARE_ITEM_IDS, careItemLabel, MANUAL_PREVENTION_RULE } from '../../lib/validate.js';
+import { CATEGORIES, categoryLabel, validateTask, CARE_ITEMS, CARE_ITEM_IDS, careItemLabel } from '../../lib/validate.js';
 import { field, chipGroup, textInput, textArea, showErrors, selectInput } from '../forms.js';
 import { toast, toastError } from '../toast.js';
 import { backLink, missing } from '../common.js';
+import { preventionTask } from '../../data/seed.js';
 
 /** @param {any} ctx */
 export async function taskFormView(ctx) {
@@ -44,14 +45,7 @@ export async function taskFormView(ctx) {
   const careStart = isValidDate(query.date) ? query.date : today();
   // Initial values
   const init = isNew && careItem
-    ? {
-        title: careItemLabel(careItem),
-        category: 'medication',
-        startDate: careStart,
-        time: null, durationMinutes: null, location: '',
-        notes: `${MANUAL_PREVENTION_RULE} (Blue Star handler manual)`,
-        recurrence: { frequency: 'monthly', interval: 1, dayOfMonth: parts(careStart).d, endDate: null },
-      }
+    ? { ...preventionTask(careItem, careStart), durationMinutes: null, location: '' }
     : isNew
     ? {
         // A Standard Task's "Add to calendar" fills in the title and description.

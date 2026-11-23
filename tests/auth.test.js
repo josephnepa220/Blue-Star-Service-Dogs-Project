@@ -307,6 +307,25 @@ describe('guarded data layer: cross-role denial', () => {
     assert.equal(after.careItem, 'flea-tick-prevention', 'a student edit keeps what the teacher chose');
   }));
 
+  test('only teachers sign off a command, and a progress update cannot set or clear one', () => withWorld(async ({ repo, raw, accounts, dog, teacher, as }) => {
+    const { id: sit } = await raw.saveCommand({ name: 'Sit', summary: 'Sit.', steps: 'Ask.', successCriteria: 'Sits.', categoryId: (await raw.createCategory('Basics')).id });
+    await as('a');
+    await assert.rejects(() => repo.signOff(dog.id, sit, true), /not allowed/);
+    await repo.updateProgress(dog.id, sit, { state: 'learning', signOff: { trainerId: 'me', trainerName: 'Me', signedOn: TODAY } });
+    const p = await repo.getProgress(dog.id, sit);
+    assert.equal(p.state, 'learning', 'the allowed part is saved');
+    assert.equal(p.signOff, undefined, 'a student cannot write a sign-off');
+    await accounts.signOut();
+    await as('teacher');
+    const signed = await repo.signOff(dog.id, sit, true);
+    assert.deepEqual(signed.signOff, { trainerId: teacher.id, trainerName: TEACHER.name, signedOn: TODAY }, "the teacher's own account is recorded");
+    await accounts.signOut();
+    await as('a');
+    await repo.updateProgress(dog.id, sit, { signOff: null });
+    assert.ok((await repo.getProgress(dog.id, sit)).signOff, 'or remove one');
+    await assert.rejects(() => repo.signOff(dog.id, sit, false), /not allowed/);
+  }));
+
   test('completion and feedback are independent and private', () => withWorld(async ({ repo, accounts, dog, a, as }) => {
     await as('teacher');
     const everyone = await repo.createTask(dog.id, taskInput({ title: 'Everyone task' }));
@@ -416,7 +435,7 @@ describe('guarded data layer: cross-role denial', () => {
   test('backups carry accounts but never sessions, and an account-less backup keeps current accounts', () => withWorld(async ({ db, accounts, as }) => {
     await as('teacher');
     const data = JSON.parse(JSON.stringify(await buildExport(db)));
-    assert.equal(data.schemaVersion, 2);
+    assert.equal(data.schemaVersion, 3);
     assert.equal(data.stores.users.length, 3);
     assert.equal(data.stores.authState, undefined);
     const noUsers = { ...data, schemaVersion: 1, stores: { ...data.stores, users: [] } };
