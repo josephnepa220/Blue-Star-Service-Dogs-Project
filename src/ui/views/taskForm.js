@@ -5,25 +5,29 @@ import { h, uid } from '../../lib/dom.js';
 import { today, isValidDate, weekday, parts, formatDateLong, weekdayName } from '../../lib/dates.js';
 import { describeRecurrence } from '../../lib/recurrence.js';
 import { CATEGORIES } from '../../lib/validate.js';
-import { field, chipGroup, textInput, textArea, showErrors } from '../forms.js';
+import { field, chipGroup, textInput, textArea, showErrors, selectInput } from '../forms.js';
 import { toast, toastError } from '../toast.js';
 import { backLink, missing } from '../common.js';
 
 /** @param {any} ctx */
 export async function taskFormView(ctx) {
   const { app, params, query, navigate } = ctx;
-  const { repo, dog } = app;
+  const { repo, dog, user } = app;
+  const teacher = user.role === 'teacher';
   const isNew = !params.id;
   /** @type {any} */
   let task = null;
   /** @type {any} */
   let occ = null;
   let scope = ['one', 'future', 'all'].includes(query.scope) ? query.scope : 'all';
-  const back = query.back && query.back.startsWith('/') ? query.back : '/tracker';
+  const back = query.back && query.back.startsWith('/') && !query.back.startsWith('//') ? query.back : '/calendar';
 
   if (!isNew) {
     task = await repo.getTask(params.id);
-    if (!task || task.archivedAt) return missing('Task not found', 'This task no longer exists.', '#/tracker', 'Go to Care Tracker');
+    if (!task || task.archivedAt) return missing('Task not found', 'This task no longer exists.', '#/calendar', 'Go to Calendar');
+    if (!(await repo.taskAbilities(task)).manage) {
+      return missing('Only a teacher can change this task', 'This task was set up by a teacher. You can still tick it off and leave feedback on it.', `#/task/${encodeURIComponent(task.id)}`, 'Back to task');
+    }
     if (isValidDate(query.d)) occ = await repo.getOccurrence(task.id, query.d);
     if (!task.recurrence) scope = 'all';
     if (scope !== 'all' && !occ) scope = 'all';
@@ -32,7 +36,15 @@ export async function taskFormView(ctx) {
 
   // Initial values
   const init = isNew
-    ? { title: '', category: CATEGORIES.some((c) => c.id === query.category) ? query.category : '', startDate: isValidDate(query.date) ? query.date : today(), time: null, durationMinutes: null, location: '', notes: '', recurrence: null }
+    ? {
+        // A Standard Task's "Add to calendar" fills in the title and description.
+        title: typeof query.title === 'string' ? query.title.slice(0, 80) : '',
+        category: CATEGORIES.some((c) => c.id === query.category) ? query.category : '',
+        startDate: isValidDate(query.date) ? query.date : today(),
+        time: null, durationMinutes: null, location: '',
+        notes: typeof query.notes === 'string' ? query.notes.slice(0, 2000) : '',
+        recurrence: null,
+      }
     : single
       ? { ...task, title: occ.title, notes: occ.notes, location: occ.location, durationMinutes: occ.durationMinutes, startDate: occ.date, time: occ.time, recurrence: null }
       : scope === 'future'
@@ -40,6 +52,10 @@ export async function taskFormView(ctx) {
         : { ...task };
 
   const r = init.recurrence || null;
+  const students = teacher ? await repo.listStudents() : [];
+  const presetAssignee = isNew
+    ? (students.some((/** @type {any} */ s) => s.id === query.assignee) ? query.assignee : '')
+    : (task.assigneeId || '');
 
   // --- Controls
   const titleInput = textInput({ value: init.title, maxlength: 80, autocomplete: 'off' });
@@ -122,12 +138,28 @@ export async function taskFormView(ctx) {
   }
   for (const el of [freqSelect, intervalInput, domInput, endInput]) el.addEventListener('input', syncRepeat);
   freqSelect.addEventListener('change', syncRepeat);
+  freqSelect.addEventListener('change', () => { dateLabel.textContent = freqSelect.value ? 'Starts on' : 'Due date'; });
   weekdayField.addEventListener('change', syncRepeat);
 
   const durationInput = h('input', { type: 'number', class: 'input', min: 1, max: 1440, step: 1, inputmode: 'numeric', value: init.durationMinutes ? String(init.durationMinutes) : '' });
   const locationInput = textInput({ value: init.location || '', maxlength: 120 });
-  const notesInput = textArea({ value: init.notes || '', maxlength: 2000 });
+  const notesInput = textArea({ value: init.notes || '', maxlength: 2000, rows: 4 });
   const locationField = field({ name: 'location', label: 'Location', control: locationInput, optional: true, hint: 'Useful for appointments.' });
+
+  // Who the task is for. Teachers pick a student or everyone; a student's own
+  // tasks are always for themselves.
+  const assigneeSelect = teacher
+    ? selectInput([{ value: '', label: 'Everyone (all students)' }, ...students.map((/** @type {any} */ s) => ({ value: s.id, label: s.name }))], { value: presetAssignee })
+    : null;
+  if (assigneeSelect && presetAssignee && !students.some((/** @type {any} */ s) => s.id === presetAssignee)) {
+    // Assigned to an account that was turned off: keep showing it until changed.
+    assigneeSelect.appendChild(h('option', { value: presetAssignee }, `${app.people.get(presetAssignee)?.name || 'Former student'} (turned off)`));
+    assigneeSelect.value = presetAssignee;
+  }
+  const assigneeField = assigneeSelect
+    ? field({ name: 'assigneeId', label: 'Assigned to', control: assigneeSelect, hint: students.length ? 'The student sees it in their calendar. "Everyone" shows it to all students.' : 'Add students on the Students page to assign tasks to one person.' })
+    : h('div', { class: 'field' }, h('p', { class: 'field-label' }, 'Assigned to'), h('p', null, `You (${user.name})`));
+  const dateLabel = h('span', null, single || !(init.recurrence) ? 'Due date' : 'Starts on');
 
   const repeatSection = single ? null : h('section', { class: 'card' },
     h('h2', null, 'Repeat'),
@@ -145,11 +177,15 @@ export async function taskFormView(ctx) {
               : 'You are changing every day in this series. Past completions keep the details they had.'))
     : null;
 
+  const submitButton = h('button', { type: 'submit', class: 'btn btn-primary' }, isNew ? 'Save task' : 'Save changes');
+  let saving = false;
   const form = h('form', {
     class: 'form',
     novalidate: true,
     onSubmit: async (/** @type {Event} */ e) => {
       e.preventDefault();
+      // One save at a time, so a double tap never makes two tasks.
+      if (saving) return;
       const input = {
         title: titleInput.value,
         category,
@@ -159,11 +195,15 @@ export async function taskFormView(ctx) {
         location: locationInput.value,
         notes: notesInput.value,
         recurrence: single ? null : readRecurrence(),
+        ...(assigneeSelect ? { assigneeId: assigneeSelect.value || null } : {}),
       };
       if (!input.time && !anyTime.checked) {
         showErrors(form, { time: 'Enter a time, or tick "Any time of day".' });
         return;
       }
+      saving = true;
+      submitButton.disabled = true;
+      submitButton.setAttribute('aria-busy', 'true');
       try {
         if (isNew) {
           await repo.createTask(dog.id, input);
@@ -182,15 +222,21 @@ export async function taskFormView(ctx) {
         } else {
           toastError(err);
         }
+      } finally {
+        saving = false;
+        submitButton.disabled = false;
+        submitButton.removeAttribute('aria-busy');
       }
     },
   },
     scopeBanner,
     h('section', { class: 'card' },
-      field({ name: 'title', label: 'Task name', control: titleInput, hint: 'For example: Breakfast, Evening walk, Vet checkup.' }),
+      field({ name: 'title', label: 'Title', control: titleInput, hint: 'For example: Practice Rise & Steady, Evening walk, Vet checkup.' }),
+      field({ name: 'notes', label: 'Description', control: notesInput, optional: true, hint: 'What to do, and anything the student should know.' }),
       categoryField,
+      assigneeField,
       h('div', { class: 'inline-fields' },
-        field({ name: 'date', label: single || !freqSelect.value ? 'Date' : 'Starts on', control: dateInput }),
+        field({ name: 'date', label: 'Due date', control: dateInput }),
         h('div', { class: 'field', 'data-field': 'time' },
           h('label', { class: 'field-label', for: (timeInput.id = uid('time')) }, 'Time'),
           timeInput,
@@ -204,19 +250,21 @@ export async function taskFormView(ctx) {
       h('h2', null, 'More details'),
       field({ name: 'durationMinutes', label: 'Duration in minutes', control: durationInput, optional: true }),
       locationField,
-      field({ name: 'notes', label: 'Notes', control: notesInput, optional: true }),
     ),
     h('p', { class: 'field-error form-error-summary', role: 'alert' }),
     h('div', { class: 'button-row' },
-      h('button', { type: 'submit', class: 'btn btn-primary' }, isNew ? 'Add task' : 'Save changes'),
+      submitButton,
       h('a', { class: 'btn btn-secondary', href: isNew ? `#${back}` : `#/task/${encodeURIComponent(task.id)}?d=${occ ? occ.originalDate : task.startDate}` }, 'Cancel'),
     ),
   );
   timeInput.setAttribute('name', 'time');
   dateInput.setAttribute('name', 'date');
+  // The date field's label follows whether the task repeats.
+  const dateLabelEl = form.querySelector('[data-field="date"] .field-label');
+  if (dateLabelEl) { dateLabelEl.textContent = ''; dateLabelEl.appendChild(dateLabel); }
   syncRepeat();
 
-  const title = isNew ? 'Add a care task' : 'Edit task';
+  const title = isNew ? (query.date && isValidDate(query.date) ? `Add a task for ${formatDateLong(query.date)}` : 'Add a task') : 'Edit task';
   return h('section', { class: 'page', dataset: { title } },
     isNew ? backLink(`#${back}`, 'Back') : backLink(`#/task/${encodeURIComponent(task.id)}?d=${occ ? occ.originalDate : task.startDate}`, 'Back to task'),
     h('h1', null, title),

@@ -675,3 +675,142 @@ input.sr-only:focus-visible + .file-label { outline: 3px solid var(--focus); out
 .file-label { cursor: pointer; }
 details > summary { list-style: none; cursor: pointer; }
 details > summary::-webkit-details-marker { display: none; }
+
+/* ---------- Accounts, roles, and sign-in ---------- */
+
+.nav-list { grid-template-columns: repeat(var(--nav-cols, 6), 1fr); }
+.topbar { justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+.topbar:has(#dog-switcher:empty) { display: flex; }
+.topbar:has(#dog-switcher:empty):has(#who:empty) { display: none; }
+body.no-nav .topbar { display: none; }
+#who { margin-left: auto; }
+.who { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.who-name { font-weight: 650; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 480px) {
+  /* Keep the account bar on one line on phones: the Sign out label stays for screen readers. */
+  .who-name { max-width: 10em; }
+  .who [data-action="sign-out"] { min-width: 44px; padding-inline: 10px; }
+  .who [data-action="sign-out"] span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+}
+.role-pill {
+  display: inline-flex; align-items: center; gap: 4px; padding: 2px 10px; border-radius: 999px;
+  font-size: 0.8rem; font-weight: 700; line-height: 1.6; vertical-align: middle;
+  background: var(--surface-2); color: var(--text); border: 1px solid var(--border);
+}
+.role-pill .icon { width: 14px; height: 14px; }
+.role-pill.role-teacher { background: var(--accent-soft); color: var(--accent); border-color: transparent; }
+
+.auth-page { max-width: 520px; margin: 4vh auto 0; }
+.auth-page .brand { display: flex; align-items: center; gap: 12px; color: var(--accent); margin-bottom: 8px; }
+.auth-page .brand .icon { width: 44px; height: 44px; }
+.auth-page .card { margin-top: 16px; }
+.login-switch { display: flex; width: 100%; }
+.login-switch a { flex: 1; justify-content: center; gap: 8px; min-height: 52px; }
+.login-switch .icon { width: 20px; height: 20px; }
+.recovery-code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 1.4rem; font-weight: 700;
+  letter-spacing: 0.08em; text-align: center; padding: 12px; border-radius: 12px;
+  background: var(--accent-soft); color: var(--accent); user-select: all;
+}
+.btn[aria-busy='true'] { pointer-events: none; }
+
+.person-list { list-style: none; margin: 0; padding: 0; }
+.person-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; padding: 12px 0; border-bottom: 1px solid var(--border); }
+.person-row:last-child { border-bottom: 0; }
+.person-row.is-inactive .person-main { color: var(--muted); }
+.person-main { display: flex; align-items: center; gap: 12px; }
+.person-avatar { display: inline-grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--accent-soft); color: var(--accent); flex: none; }
+.person-avatar .icon { width: 20px; height: 20px; }
+.person-sub { display: block; }
+
+/* ---------- Calendar date menu and filters ---------- */
+
+.cal-filter { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; margin: 0 0 12px; flex-wrap: wrap; }
+.date-menu-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 16px; }
+.date-menu-actions .btn { flex: 1 1 180px; }
+.date-menu-tasks { max-height: 40vh; overflow-y: auto; }
+.week-day h2 { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.week-add { margin-left: auto; }
+.day-progress { display: grid; gap: 6px; margin-bottom: 12px; }
+
+/* ---------- Feedback ---------- */
+
+.feedback-list { list-style: none; margin: 0 0 16px; padding: 0; display: grid; gap: 10px; }
+.feedback-item { padding: 10px 14px; border-radius: 12px; background: var(--surface-2); border-left: 4px solid var(--border-strong); }
+.feedback-item.from-teacher { background: var(--accent-soft); border-left-color: var(--accent); }
+.feedback-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 0 0 4px; }
+.feedback-body { margin: 0; }
+.feedback-snippet { flex-basis: 100%; color: var(--muted); font-size: 0.95rem; }
+
+/* ---------- Library sections ---------- */
+
+.library-tabs { margin: 0 0 16px; overflow-x: auto; }
+.library-tabs ul { list-style: none; margin: 0; padding: 0; display: flex; gap: 8px; flex-wrap: wrap; }
+.library-tabs a {
+  display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 6px 14px;
+  border-radius: 999px; border: 2px solid var(--border-strong); color: var(--text); text-decoration: none; font-weight: 650;
+}
+.library-tabs .icon { width: 20px; height: 20px; }
+.library-tabs a:hover { background: var(--surface-2); }
+.library-tabs a:active { background: var(--track); }
+.library-tabs a[aria-current='page'] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.library-tabs a[aria-current='page']:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
+.library-tabs a:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.library-intro h2 { margin-bottom: 8px; }
+
+.standard-list { list-style: none; margin: 0 0 16px; padding: 0; display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); }
+.standard-item { display: flex; flex-direction: column; gap: 6px; margin: 0; }
+.standard-item h2 { font-size: 1.1rem; margin: 0; }
+.standard-item p { margin: 0; }
+.standard-item .button-row { margin-top: auto; padding-top: 8px; }
+.standard-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.form-narrow { max-width: 720px; }
+
+.manual-toc { margin: 0; padding-left: 1.6em; display: grid; gap: 2px; }
+.manual-toc li { padding: 6px 0; border-bottom: 1px solid var(--border); }
+.manual-toc li:last-child { border-bottom: 0; }
+.manual-toc a { display: grid; gap: 2px; font-weight: 600; text-decoration: none; }
+.manual-toc a:hover .toc-title { text-decoration: underline; }
+.toc-snippet { font-weight: 400; }
+.manual-text { max-width: 75ch; line-height: 1.6; }
+.manual-text p { margin: 0 0 0.9em; }
+.manual-subhead { font-size: 1.1rem; margin: 1.2em 0 0.4em; }
+.manual-list { margin: 0 0 0.9em; padding-left: 1.4em; }
+.manual-list li { margin: 0.2em 0; }
+.manual-list li.nested { margin-left: 1.4em; list-style-type: circle; }
+.manual-pager { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-top: 16px; }
+.manual-pager .btn { max-width: 100%; }
+.manual-pager .btn span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 30ch; }
+
+/* ---------- Weekly homework sheet ---------- */
+
+.hw-week { margin: 0; }
+.hw-checks .chips { gap: 6px; }
+.table-scroll { position: relative; overflow-x: auto; margin: 0 -4px; padding: 0 4px; -webkit-overflow-scrolling: touch; }
+.table-scroll:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.hw-table { border-collapse: collapse; min-width: 760px; width: 100%; }
+.hw-table th, .hw-table td { padding: 6px 4px; border-bottom: 1px solid var(--border); text-align: center; vertical-align: middle; }
+.hw-table thead th { font-size: 0.85rem; color: var(--muted); font-weight: 700; white-space: nowrap; overflow-wrap: normal; }
+.hw-table thead th.is-today, .hw-table td.is-today { background: var(--accent-soft); }
+.hw-date { display: block; font-weight: 400; }
+.hw-task { text-align: left; min-width: 150px; position: sticky; left: 0; background: var(--surface); z-index: 1; }
+.hw-task .input { width: 100%; }
+.hw-pair { display: inline-flex; align-items: center; gap: 2px; }
+.hw-num { width: 3.2em; min-height: 44px; padding: 4px; text-align: center; -moz-appearance: textfield; }
+.hw-num::-webkit-outer-spin-button, .hw-num::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.hw-slash { color: var(--muted); }
+.hw-row-total { font-weight: 700; min-width: 4.5em; }
+.hw-add { margin-top: 12px; }
+.hw-add select { flex: 1 1 14em; min-width: 0; max-width: 100%; }
+.hw-total { font-size: 1.1rem; margin: 12px 0 0; }
+.print-only { display: none; }
+
+@media print {
+  .print-only { display: block; font-weight: 700; }
+  .topbar, .library-tabs, .cal-toolbar, .page-header .button-row, .hw-add, .back-link { display: none !important; }
+  .card { box-shadow: none; border: 1px solid #999; break-inside: avoid; }
+  .hw-table { min-width: 0; font-size: 10pt; }
+  .hw-num { border: 0; width: 2.4em; min-height: 0; }
+  .table-scroll { overflow: visible; }
+  main { max-width: none; padding: 0; }
+}

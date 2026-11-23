@@ -1,13 +1,17 @@
 // @ts-check
-// Calendar with day, week, and month views.
+// Calendar with day, week, and month views. This is where tasks are added:
+// tap a date to open its menu, then "Add task" opens the form with that date
+// filled in. Today's overdue tasks also show here (the old Care Tracker).
 import { h } from '../../lib/dom.js';
 import {
   today, isValidDate, addDays, addMonths, startOfWeek, monthGrid, formatMonthYear, formatDateLong,
-  formatDate, weekdayName, parts, relativeDay,
+  formatDate, weekdayName, parts, relativeDay, formatTime,
 } from '../../lib/dates.js';
+import { categoryLabel } from '../../lib/validate.js';
 import { icon } from '../icons.js';
 import { taskList } from '../taskRow.js';
-import { emptyState } from '../common.js';
+import { emptyState, progressBar } from '../common.js';
+import { openDialog } from '../dialog.js';
 
 const VIEWS = [
   { id: 'day', label: 'Day' },
@@ -15,17 +19,24 @@ const VIEWS = [
   { id: 'month', label: 'Month' },
 ];
 
-/** @param {string} view @param {string} date */
-const href = (view, date) => `#/calendar?view=${view}&date=${date}`;
-
 /** @param {any} ctx */
 export async function calendarView(ctx) {
-  const { app, query } = ctx;
-  const { repo, dog, settings } = app;
+  const { app, query, navigate } = ctx;
+  const { repo, dog, settings, user } = app;
+  const teacher = user.role === 'teacher';
   const view = VIEWS.some((v) => v.id === query.view) ? query.view : 'month';
   const t = today();
   const date = isValidDate(query.date) ? query.date : t;
   const fd = settings.firstDayOfWeek === 1 ? 1 : 0;
+  const students = teacher ? await repo.listStudents() : [];
+  const studentId = teacher && students.some((/** @type {any} */ s) => s.id === query.student) ? query.student : null;
+
+  /** @param {string} v @param {string} d */
+  const href = (v, d) => `#/calendar?view=${v}&date=${d}${studentId ? `&student=${encodeURIComponent(studentId)}` : ''}`;
+  /** @param {string} d */
+  const backFor = (d) => encodeURIComponent(`/calendar?view=${view}&date=${view === 'day' ? d : date}${studentId ? `&student=${studentId}` : ''}`);
+  /** @param {string} d */
+  const addHref = (d) => `#/task/new?date=${d}${studentId ? `&assignee=${encodeURIComponent(studentId)}` : ''}&back=${backFor(d)}`;
 
   let from;
   let to;
@@ -45,7 +56,11 @@ export async function calendarView(ctx) {
     from = startOfWeek(date, fd);
     to = addDays(from, 6);
     const sameMonth = parts(from).m === parts(to).m;
-    title = `${formatDate(from, { month: 'short', day: 'numeric' })} – ${formatDate(to, sameMonth ? { day: 'numeric', year: 'numeric' } : { month: 'short', day: 'numeric', year: 'numeric' })}`;
+    // "Nov 22 – 28, 2026". Formatting only day and year together gives odd
+    // results in some browsers, so the same-month case is built by hand.
+    title = sameMonth
+      ? `${formatDate(from, { month: 'short', day: 'numeric' })} – ${parts(to).d}, ${parts(to).y}`
+      : `${formatDate(from, { month: 'short', day: 'numeric' })} – ${formatDate(to, { month: 'short', day: 'numeric', year: 'numeric' })}`;
     prev = addDays(date, -7);
     next = addDays(date, 7);
   } else {
@@ -56,16 +71,55 @@ export async function calendarView(ctx) {
     next = addDays(date, 1);
   }
 
-  const occ = await repo.getOccurrences(dog.id, from, to);
+  const [occ, overdue] = await Promise.all([
+    repo.getOccurrences(dog.id, from, to, { studentId }),
+    view === 'day' && date === t ? repo.getOverdue(dog.id, t, { studentId }) : Promise.resolve([]),
+  ]);
   /** @type {Map<string, any[]>} */
   const byDate = new Map();
   for (const o of occ) {
     if (!byDate.has(o.date)) byDate.set(o.date, []);
     /** @type {any[]} */ (byDate.get(o.date)).push(o);
   }
-  const rowOpts = { app, onChanged: (/** @type {any} */ o) => ctx.refresh(o) };
+  const rowOpts = { app, onChanged: (/** @type {any} */ o) => ctx.refresh(o), showAssignee: teacher };
   const unit = view === 'month' ? 'month' : view === 'week' ? 'week' : 'day';
-  const backParam = encodeURIComponent(`/calendar?view=${view}&date=${date}`);
+
+  /**
+   * The date menu: what is on that day, plus Add task and Open day.
+   * @param {string} d @param {HTMLElement} opener
+   */
+  async function openDateMenu(d, opener) {
+    const items = byDate.get(d) || [];
+    /** @type {string|null} */
+    let go = null;
+    const close = (/** @type {HTMLElement} */ el) => /** @type {HTMLButtonElement|null} */ (el.closest('dialog')?.querySelector('.dialog-actions button'))?.click();
+    const pick = (/** @type {string} */ to) => (/** @type {Event} */ e) => { e.preventDefault(); go = to; close(/** @type {HTMLElement} */ (e.currentTarget)); };
+    const body = h('div', { class: 'date-menu' },
+      h('div', { class: 'date-menu-actions' },
+        h('a', { class: 'btn btn-primary', href: addHref(d), 'data-action': 'add-task', autofocus: true, onClick: pick(addHref(d).slice(1)) }, icon('plus'), h('span', null, 'Add task')),
+        h('a', { class: 'btn btn-secondary', href: href('day', d), 'data-action': 'open-day', onClick: pick(href('day', d).slice(1)) }, icon('calendar'), h('span', null, 'Open this day')),
+      ),
+      h('h3', { class: 'section-title' }, items.length ? `${items.length} task${items.length === 1 ? '' : 's'} on this day` : 'Nothing scheduled yet'),
+      items.length
+        ? h('ul', { class: 'simple-list date-menu-tasks' }, items.map((o) => {
+            const to = `/task/${encodeURIComponent(o.taskId)}?d=${o.originalDate}&back=${backFor(d)}`;
+            const who = teacher ? assigneeName(app, o.assigneeId) : null;
+            return h('li', null,
+              h('a', { href: `#${to}`, onClick: pick(to) }, o.title),
+              h('span', { class: 'muted' }, [
+                o.status === 'completed' ? 'Done' : o.status === 'skipped' ? 'Skipped' : null,
+                o.time ? formatTime(o.time, settings.hour12) : 'Any time',
+                categoryLabel(o.category),
+                who,
+              ].filter(Boolean).join(' · ')),
+            );
+          }))
+        : h('p', { class: 'muted' }, 'Add a task to put it on this date.'),
+    );
+    await openDialog({ title: formatDateLong(d), body, className: 'date-menu-dialog', actions: [{ label: 'Close', value: null }] });
+    if (go) navigate(go);
+    else opener.focus();
+  }
 
   const toolbar = h('div', { class: 'cal-toolbar' },
     h('div', { class: 'cal-nav' },
@@ -78,6 +132,24 @@ export async function calendarView(ctx) {
     ),
   );
 
+  const studentFilter = teacher && students.length
+    ? h('label', { class: 'cal-filter' },
+        h('span', null, 'Show tasks for'),
+        h('select', {
+          class: 'input input-compact',
+          name: 'student',
+          value: studentId || '',
+          onChange: (/** @type {Event} */ e) => {
+            const v = /** @type {HTMLSelectElement} */ (e.target).value;
+            navigate(`/calendar?view=${view}&date=${date}${v ? `&student=${encodeURIComponent(v)}` : ''}`, { replace: true });
+          },
+        },
+          h('option', { value: '' }, 'All students'),
+          students.map((/** @type {any} */ s) => h('option', { value: s.id }, s.name)),
+        ),
+      )
+    : null;
+
   /** @type {any} */
   let body;
   if (view === 'month') {
@@ -88,13 +160,20 @@ export async function calendarView(ctx) {
       grid.map((d) => {
         const items = byDate.get(d) || [];
         const doneCount = items.filter((o) => o.status !== 'pending').length;
-        const label = `${formatDateLong(d)}: ${items.length ? `${items.length} task${items.length === 1 ? '' : 's'}, ${doneCount} done` : 'nothing scheduled'}`;
-        return h('a', {
+        const label = `${formatDateLong(d)}: ${items.length ? `${items.length} task${items.length === 1 ? '' : 's'}, ${doneCount} done` : 'nothing scheduled'}. Open the date menu.`;
+        const cell = h('a', {
           class: ['day-cell', parts(d).m !== month && 'is-other-month', d === t && 'is-today'],
           href: href('day', d),
           'aria-label': label,
+          'aria-haspopup': 'dialog',
           'aria-current': d === t ? 'date' : null,
           'data-date': d,
+          onClick: (/** @type {MouseEvent} */ e) => {
+            // Ctrl/Cmd-click still opens the day in a new tab.
+            if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
+            e.preventDefault();
+            openDateMenu(d, cell);
+          },
         },
           h('span', { class: 'day-num', 'aria-hidden': 'true' }, String(parts(d).d)),
           items.length
@@ -108,6 +187,7 @@ export async function calendarView(ctx) {
                 items.length > 3 ? h('li', { class: 'day-count' }, `+${items.length - 3} more`) : null)
             : null,
         );
+        return cell;
       }),
     );
   } else if (view === 'week') {
@@ -115,10 +195,12 @@ export async function calendarView(ctx) {
     body = h('div', { class: 'week-grid' },
       days.map((d) => {
         const items = byDate.get(d) || [];
+        const dayName = formatDate(d, { weekday: 'short', month: 'short', day: 'numeric' });
         return h('section', { class: ['week-day', d === t && 'is-today'], 'data-date': d, 'aria-label': formatDateLong(d) },
           h('h2', null,
-            h('a', { href: href('day', d) }, formatDate(d, { weekday: 'short', month: 'short', day: 'numeric' })),
+            h('a', { href: href('day', d) }, dayName),
             d === t ? h('span', { class: 'badge badge-accent' }, 'Today') : null,
+            h('a', { class: 'btn btn-ghost btn-small week-add', href: addHref(d), 'aria-label': `Add task on ${formatDateLong(d)}`, 'data-action': 'add-task' }, icon('plus'), h('span', { class: 'week-add-label' }, 'Add')),
           ),
           items.length ? taskList(items, rowOpts) : h('p', { class: 'muted small' }, 'Nothing scheduled'),
         );
@@ -128,10 +210,23 @@ export async function calendarView(ctx) {
     const items = byDate.get(date) || [];
     const anyTime = items.filter((o) => !o.time);
     const timed = items.filter((o) => o.time);
+    const done = items.filter((o) => o.status !== 'pending').length;
     body = h('div', { 'data-date': date },
+      overdue.length
+        ? h('section', { class: 'card', 'aria-labelledby': 'cal-overdue' },
+            h('h2', { id: 'cal-overdue' }, `Overdue (${overdue.length})`),
+            h('p', { class: 'muted small' }, 'Missed in the last 7 days. Tick them off if they were done, or open one to skip it.'),
+            taskList(overdue, { ...rowOpts, showDate: true }),
+          )
+        : null,
+      items.length
+        ? h('div', { class: 'day-progress' },
+            h('span', { class: 'muted' }, `${done} of ${items.length} done`),
+            progressBar(done, items.length, 'Tasks completed on this day'))
+        : null,
       items.length === 0
         ? emptyState(`Nothing is scheduled for ${relativeDay(date, t).toLowerCase() === 'today' ? 'today' : formatDate(date, { weekday: 'long', month: 'long', day: 'numeric' })}.`,
-            h('a', { class: 'btn btn-primary', href: `#/task/new?date=${date}&back=${backParam}` }, icon('plus'), 'Add a task'))
+            h('a', { class: 'btn btn-primary', href: addHref(date), 'data-action': 'add-task' }, icon('plus'), 'Add a task'))
         : null,
       anyTime.length ? h('section', { class: 'card' }, h('h2', null, 'Any time'), taskList(anyTime, rowOpts)) : null,
       timed.length ? h('section', { class: 'card' }, h('h2', null, 'Scheduled'), taskList(timed, rowOpts)) : null,
@@ -144,14 +239,22 @@ export async function calendarView(ctx) {
 
   return h('section', { class: 'page', dataset: { title: 'Calendar' } },
     h('div', { class: 'page-header' },
-      h('div', null, h('p', { class: 'eyebrow' }, 'Calendar'), h('h1', { class: 'cal-title' }, title)),
+      h('div', null, h('p', { class: 'eyebrow' }, studentId ? `Calendar · ${assigneeName(app, studentId)}` : 'Calendar'), h('h1', { class: 'cal-title' }, title)),
       h('div', { class: 'button-row' },
-        h('a', { class: 'btn btn-primary', href: `#/task/new?date=${addDate}&back=${backParam}` }, icon('plus'), 'Add task'),
+        h('a', { class: 'btn btn-primary', href: addHref(addDate), 'data-action': 'add-task-header' }, icon('plus'), 'Add task'),
       ),
     ),
     toolbar,
+    studentFilter,
     summary,
     body,
-    view === 'month' ? h('p', { class: 'muted small', style: { marginTop: '12px' } }, 'Tap a day to see and tick off its tasks.') : null,
+    view === 'month' ? h('p', { class: 'muted small', style: { marginTop: '12px' } }, 'Tap a date to add a task or see what is planned.') : null,
   );
+}
+
+/** @param {any} app @param {string|null} id */
+export function assigneeName(app, id) {
+  if (!id) return 'Everyone';
+  const p = app.people.get(id);
+  return p ? p.name : 'Former student';
 }

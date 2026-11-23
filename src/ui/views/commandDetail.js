@@ -22,10 +22,11 @@ export async function commandDetailView(ctx) {
   const category = categories.find((/** @type {any} */ c) => c.id === cmd.categoryId);
   const t = today();
   const editHref = `#/training/${encodeURIComponent(cmd.id)}/edit`;
+  const teacher = app.user.role === 'teacher';
 
   // --- Lesson
   const lesson = h('article', { class: 'card lesson' },
-    videoPlayer(cmd, { app, onReplace: () => navigate(`/training/${encodeURIComponent(cmd.id)}/edit?focus=video`), onCleanup: ctx.onCleanup }),
+    videoPlayer(cmd, { app, onReplace: teacher ? () => navigate(`/training/${encodeURIComponent(cmd.id)}/edit?focus=video`) : null, onCleanup: ctx.onCleanup }),
     h('h2', null, 'What it is'),
     h('p', null, cmd.summary),
     h('h2', null, 'Steps'),
@@ -135,7 +136,7 @@ export async function commandDetailView(ctx) {
               s.durationMinutes ? ` · ${s.durationMinutes} min` : '',
               s.note ? h('p', { class: 'muted', style: { margin: '4px 0 0' } }, s.note) : null,
             ),
-            h('button', {
+            (teacher || s.loggedBy === app.user.id) && h('button', {
               type: 'button',
               class: 'btn btn-ghost btn-small',
               'aria-label': `Delete practice from ${formatDate(s.practicedOn, { month: 'long', day: 'numeric' })}`,
@@ -150,7 +151,7 @@ export async function commandDetailView(ctx) {
   );
 
   return h('section', { class: 'page', dataset: { title: cmd.name } },
-    backLink('#/training', 'Training Library'),
+    backLink('#/training', 'Library'),
     h('div', { class: 'page-header' },
       h('div', null,
         h('p', { class: 'eyebrow' }, category ? category.name : 'Training'),
@@ -170,7 +171,7 @@ export async function commandDetailView(ctx) {
           },
           'data-role': 'fav',
         }, icon(progress.isFavorite ? 'starFilled' : 'star'), progress.isFavorite ? 'Favorite' : 'Add to favorites'),
-        h('a', { class: 'btn btn-secondary', href: editHref }, icon('edit'), 'Edit'),
+        teacher ? h('a', { class: 'btn btn-secondary', href: editHref }, icon('edit'), 'Edit') : null,
       ),
     ),
     cmd.isSample && settings ? sampleBanner() : null,

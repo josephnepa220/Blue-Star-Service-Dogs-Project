@@ -6,7 +6,8 @@ import { embedUrl, watchUrl, mediaErrorMessage } from '../lib/video.js';
 
 /**
  * @param {any} command
- * @param {{app:any, onReplace:()=>void, onCleanup:(fn:()=>void)=>void}} opts
+ * @param {{app:any, onReplace:(()=>void)|null, onCleanup:(fn:()=>void)=>void}} opts
+ *   onReplace is null for people who cannot edit the command (no replace button).
  */
 export function videoPlayer(command, { app, onReplace, onCleanup }) {
   const wrap = h('div', { class: 'video', 'data-video-type': command.video?.type || 'none' });
@@ -14,7 +15,7 @@ export function videoPlayer(command, { app, onReplace, onCleanup }) {
   onCleanup(() => { if (objectUrl) URL.revokeObjectURL(objectUrl); });
 
   const replaceButton = (/** @type {string} */ label) =>
-    h('button', { type: 'button', class: 'btn btn-primary', onClick: onReplace }, label);
+    onReplace ? h('button', { type: 'button', class: 'btn btn-primary', onClick: onReplace }, label) : null;
 
   function placeholder() {
     clear(wrap);

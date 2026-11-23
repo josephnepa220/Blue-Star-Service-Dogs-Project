@@ -2,7 +2,9 @@
 // App start-up: open storage, load sample content, start the router.
 import { openDatabase } from './data/db.js';
 import { createRepo } from './data/repo.js';
-import { ensureSeed } from './data/seed.js';
+import { ensureSeed, ensureBlueStarContent, fetchBlueStarPack } from './data/seed.js';
+import { createAccounts } from './data/accounts.js';
+import { createGuardedRepo } from './data/guard.js';
 import { addRoute, startRouter } from './ui/router.js';
 import { renderShell, updateShell } from './ui/shell.js';
 import { applyDisplaySettings } from './ui/display.js';
@@ -10,7 +12,11 @@ import { h, clear } from './lib/dom.js';
 import { welcomeView } from './ui/views/welcome.js';
 import { dashboardView } from './ui/views/dashboard.js';
 import { calendarView } from './ui/views/calendar.js';
-import { trackerView } from './ui/views/tracker.js';
+import { loginView, setupView, recoverView } from './ui/views/login.js';
+import { peopleView } from './ui/views/people.js';
+import { standardTasksView, standardTaskFormView } from './ui/views/standardTasks.js';
+import { manualView, manualSectionView, manualSectionFormView } from './ui/views/manual.js';
+import { homeworkView } from './ui/views/homework.js';
 import { taskFormView } from './ui/views/taskForm.js';
 import { taskDetailView } from './ui/views/taskDetail.js';
 import { trainingView } from './ui/views/training.js';
@@ -20,7 +26,7 @@ import { progressView } from './ui/views/progress.js';
 import { settingsView } from './ui/views/settings.js';
 import { dogFormView } from './ui/views/dogForm.js';
 
-export const APP_VERSION = '1.0.0';
+export const APP_VERSION = '1.1.0';
 
 const params = new URLSearchParams(location.search);
 // ?db=<name> uses a separate database. Automated tests rely on this.
@@ -29,9 +35,13 @@ const testMode = params.has('db');
 
 function registerRoutes() {
   addRoute('/', dashboardView);
+  addRoute('/login', loginView);
+  addRoute('/setup', setupView);
+  addRoute('/recover', recoverView);
   addRoute('/welcome', welcomeView);
   addRoute('/calendar', calendarView);
-  addRoute('/tracker', trackerView);
+  // The old Care Tracker address opens today in the calendar.
+  addRoute('/tracker', (/** @type {any} */ ctx) => { ctx.navigate(`/calendar?view=day`, { replace: true }); return document.createElement('div'); });
   addRoute('/task/new', taskFormView);
   addRoute('/task/:id/edit', taskFormView);
   addRoute('/task/:id', taskDetailView);
@@ -39,6 +49,15 @@ function registerRoutes() {
   addRoute('/training/new', commandFormView);
   addRoute('/training/:id/edit', commandFormView);
   addRoute('/training/:id', commandDetailView);
+  addRoute('/library/standard-tasks', standardTasksView);
+  addRoute('/library/standard-tasks/new', standardTaskFormView);
+  addRoute('/library/standard-tasks/:id/edit', standardTaskFormView);
+  addRoute('/library/manual', manualView);
+  addRoute('/library/manual/new', manualSectionFormView);
+  addRoute('/library/manual/:id/edit', manualSectionFormView);
+  addRoute('/library/manual/:id', manualSectionView);
+  addRoute('/library/homework', homeworkView);
+  addRoute('/people', peopleView);
   addRoute('/progress', progressView);
   addRoute('/settings', settingsView);
   addRoute('/dog/new', dogFormView);
@@ -66,30 +85,85 @@ async function boot() {
   document.getElementById('skip-link')?.addEventListener('click', () => document.getElementById('main')?.focus());
 
   const db = await openDatabase(dbName);
-  const repo = createRepo(db);
+  // The plain repository is only used here, for start-up content. Screens get
+  // the guarded one, which checks who is signed in on every call.
+  const rawRepo = createRepo(db);
+  const accounts = createAccounts(db);
+  const repo = createGuardedRepo(rawRepo, accounts, {
+    onSessionEnded: () => { if (app.user) { app.user = null; updateShell(app); } },
+  });
   const app = {
     version: APP_VERSION,
-    db,
     repo,
     testMode,
+    /** @type {any} */ user: null,
     /** @type {any} */ settings: null,
     /** @type {any[]} */ dogs: [],
     /** @type {any} */ dog: null,
+    /** @type {Map<string, {name:string, role:string, active:boolean}>} */ people: new Map(),
+    userCount: 0,
+    auth: {
+      countUsers: () => accounts.countUsers(),
+      /** @param {'student'|'teacher'} role @param {string} username @param {string} pin */
+      async signIn(role, username, pin) {
+        await accounts.authenticate(role, username, pin);
+        await app.reload();
+      },
+      /** First teacher account. Only allowed while the device has no accounts. @param {any} input */
+      async setupFirstTeacher(input) {
+        if ((await accounts.countUsers()) > 0) throw new Error('This device already has accounts. Sign in instead.');
+        const { recoveryCode } = await accounts.createUser({ ...input, role: 'teacher' }, { withRecoveryCode: true });
+        await accounts.authenticate('teacher', input.username, input.pin);
+        return recoveryCode;
+      },
+      /** @param {string} username @param {string} code @param {string} pin @param {string} pinConfirm */
+      recover: (username, code, pin, pinConfirm) => accounts.recoverWithCode(username, code, pin, pinConfirm),
+      touch: () => accounts.touch(),
+      session: () => accounts.currentSession(),
+    },
+    /** Reads who is signed in and what they can see. Safe to call when signed out. */
     async reload() {
-      app.settings = await repo.getSettings();
-      app.dogs = await repo.listDogs();
-      app.dog = await repo.getActiveDog();
+      const s = await accounts.currentSession();
+      app.user = s.user;
+      app.userCount = await accounts.countUsers();
+      if (app.user) {
+        app.settings = await repo.getSettings();
+        app.dogs = await repo.listDogs();
+        app.dog = await repo.getActiveDog();
+        app.people = new Map((await repo.peopleNames()).map((p) => [p.id, p]));
+      } else {
+        // Display preferences still apply on the sign-in screen.
+        app.settings = await rawRepo.getSettings();
+        app.dogs = [];
+        app.dog = null;
+        app.people = new Map();
+      }
       applyDisplaySettings(app.settings);
       updateShell(app);
     },
+    async signOut() {
+      await accounts.signOut();
+      await app.reload();
+      const { navigate } = await import('./ui/router.js');
+      navigate('/login', { replace: true });
+    },
   };
-  if (testMode) /** @type {any} */ (window).__sdcApp = app;
+  if (testMode) {
+    // Automated tests read storage directly to check results.
+    /** @type {any} */ (window).__sdcApp = app;
+    /** @type {any} */ (app).db = db;
+  }
 
   try {
-    await ensureSeed(repo);
+    await ensureSeed(rawRepo);
   } catch (err) {
     // Sample content is optional; the app works without it.
     console.warn('Sample training content was not loaded:', err);
+  }
+  try {
+    await ensureBlueStarContent(rawRepo, await fetchBlueStarPack());
+  } catch (err) {
+    console.warn('Blue Star standard tasks were not loaded:', err);
   }
   await app.reload();
   renderShell(app);
@@ -97,6 +171,28 @@ async function boot() {
   startRouter(app);
 
   matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => applyDisplaySettings(app.settings));
+
+  // Counts taps and key presses as activity, and checks once a minute whether
+  // the session has run out so a shared device does not stay signed in.
+  let lastTouch = 0;
+  const activity = () => {
+    const t = Date.now();
+    if (app.user && t - lastTouch > 30000) { lastTouch = t; accounts.touch().catch(() => {}); }
+  };
+  document.addEventListener('pointerdown', activity, { passive: true });
+  document.addEventListener('keydown', activity);
+  const check = async () => {
+    if (!app.user) return;
+    const s = await accounts.currentSession();
+    if (!s.user) {
+      app.user = null;
+      await app.reload();
+      const { navigate } = await import('./ui/router.js');
+      navigate(`/login${/** @type {any} */ (s).reason === 'expired' ? '?expired=1' : ''}`, { replace: true });
+    }
+  };
+  setInterval(() => { check().catch(() => {}); }, 60000);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') check().catch(() => {}); });
 
   if (!testMode) {
     try { await navigator.storage?.persist?.(); } catch { /* not supported */ }

@@ -11,6 +11,14 @@ import { restoreBackupFile } from '../importFlow.js';
 /** @param {any} ctx */
 export async function welcomeView(ctx) {
   const { app, navigate } = ctx;
+  if (app.user.role !== 'teacher') {
+    return h('section', { class: 'welcome', dataset: { title: 'Welcome' } },
+      h('div', { class: 'brand' }, icon('starFilled'), h('strong', null, 'Service Dog Companion')),
+      h('h1', null, `Welcome, ${app.user.name}`),
+      h('p', null, 'A teacher needs to add a dog profile on this device before you can see tasks and training. Ask your teacher, then sign in again.'),
+      h('button', { type: 'button', class: 'btn btn-secondary', onClick: () => app.signOut() }, icon('logout'), 'Sign out'),
+    );
+  }
 
   /** @param {any} dogInput @param {boolean} withRoutine */
   async function createDog(dogInput, withRoutine) {
@@ -68,9 +76,9 @@ export async function welcomeView(ctx) {
   });
 
   return h('section', { class: 'welcome', dataset: { title: 'Welcome' } },
-    h('div', { class: 'brand' }, icon('paw'), h('strong', null, 'Service Dog Companion')),
-    h('h1', null, "Let's start with your dog"),
-    h('p', null, 'Track daily care, appointments, and training in one place. Everything stays on this device.'),
+    h('div', { class: 'brand' }, icon('starFilled'), h('strong', null, 'Service Dog Companion')),
+    h('h1', null, "Let's start with the dog"),
+    h('p', null, 'Track daily care, appointments, training, and homework in one place. Everything stays on this device.'),
     app.dog ? h('p', null, h('a', { href: '#/' }, 'Back to Home')) : null,
     form,
     h('div', { class: 'divider' }, 'or'),
@@ -79,6 +87,6 @@ export async function welcomeView(ctx) {
     restoreInput,
     h('label', { class: 'btn btn-secondary btn-block file-label', for: 'welcome-backup-file' }, 'Restore from a backup file'),
     h('p', { class: 'muted small', style: { marginTop: '16px' } },
-      'No account needed. Your information is never sent anywhere unless you export it yourself.'),
+      'Your information is never sent anywhere unless a teacher exports it.'),
   );
 }

@@ -234,7 +234,13 @@ export function createAccounts(db) {
     /** Marks the session as in use now (called on taps and key presses). */
     async touch() {
       const s = await db.get('authState', SESSION_KEY);
-      if (s && now().getTime() - Date.parse(s.lastActiveAt) > TOUCH_EVERY_MS) await db.put('authState', { ...s, lastActiveAt: nowIso() });
+      if (!s) return;
+      const t = now().getTime();
+      const idle = t - Date.parse(s.lastActiveAt);
+      // A session that has already run out is never brought back by a tap;
+      // currentSession() ends it on the next check.
+      if (!(idle <= SESSION_IDLE_MINUTES * 60000) || !(t - Date.parse(s.startedAt) <= SESSION_MAX_HOURS * 3600000)) return;
+      if (idle > TOUCH_EVERY_MS) await db.put('authState', { ...s, lastActiveAt: nowIso() });
     },
     async signOut() {
       await db.delete('authState', SESSION_KEY);

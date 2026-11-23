@@ -30,7 +30,7 @@ foreach ($f in $jsFiles) {
 }
 
 # 2. JSON files parse
-foreach ($j in @('manifest.webmanifest', 'src/content/seed.json')) {
+foreach ($j in @('manifest.webmanifest', 'src/content/seed.json', 'src/content/blue-star.json')) {
   $checks++
   try { [System.IO.File]::ReadAllText((Join-Path $root $j)) | ConvertFrom-Json | Out-Null }
   catch { Fail "${j}: invalid JSON ($($_.Exception.Message))" }

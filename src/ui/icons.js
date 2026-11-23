@@ -31,9 +31,20 @@ const ICONS = {
   download: base('<path d="M12 3v12M7 10l5 5 5-5M5 21h14"/>'),
   upload: base('<path d="M12 21V9M7 14l5-5 5 5M5 3h14"/>'),
   close: base('<path d="M18 6L6 18M6 6l12 12"/>'),
+  user: base('<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>'),
+  users: base('<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6.5 6.5 0 0 1 3.5 6"/>'),
+  logout: base('<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5M21 12H9"/>'),
+  lock: base('<rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/>'),
+  book: base('<path d="M4 4.5A2.5 2.5 0 0 1 6.5 2H20v17H6.5A2.5 2.5 0 0 0 4 21.5z"/><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/>'),
+  list: base('<path d="M9 6h12M9 12h12M9 18h12"/><path d="M4 6h.01M4 12h.01M4 18h.01"/>'),
+  clipboard: base('<rect x="5" y="4" width="14" height="18" rx="2"/><path d="M9 4V2h6v2"/><path d="M9 12l2 2 4-4"/>'),
+  message: base('<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>'),
+  up: base('<path d="M18 15l-6-6-6 6"/>'),
+  down: base('<path d="M6 9l6 6 6-6"/>'),
+  print: base('<path d="M6 9V2h12v7"/><rect x="2" y="9" width="20" height="8" rx="2"/><path d="M6 14h12v8H6z"/>'),
 };
 
 /** @param {keyof typeof ICONS | string} name */
 export function icon(name) {
-  return svg(ICONS[name] || ICONS.paw);
+  return svg(ICONS[name] || ICONS.starFilled);
 }

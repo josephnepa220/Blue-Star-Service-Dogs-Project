@@ -1,8 +1,10 @@
 // @ts-check
-// Home: today at a glance.
+// Home: today at a glance. Teachers also see their students' progress,
+// feedback from students, and homework waiting for review. Students see
+// feedback from their teacher and this week's homework.
 import { h } from '../../lib/dom.js';
 import {
-  today, addDays, nowTime, formatDateLong, relativeDay, formatTime, diffDays, isoToLocalDate, compare,
+  today, addDays, nowTime, formatDateLong, relativeDay, formatTime, diffDays, isoToLocalDate, compare, startOfWeek, formatDate,
 } from '../../lib/dates.js';
 import { categoryLabel, PROGRESS_STATES, resultLabel } from '../../lib/validate.js';
 import { icon } from '../icons.js';
@@ -19,18 +21,23 @@ function greeting() {
 /** @param {any} ctx */
 export async function dashboardView(ctx) {
   const { app } = ctx;
-  const { repo, dog, settings } = app;
+  const { repo, dog, settings, user } = app;
+  const teacher = user.role === 'teacher';
   const t = today();
-  const [todayOcc, overdue, upcoming, sessions, commands, progress] = await Promise.all([
+  const weekStart = startOfWeek(t, 1);
+  const [todayOcc, overdue, upcoming, sessions, commands, progress, feedback, homework, students] = await Promise.all([
     repo.getOccurrences(dog.id, t, t),
     repo.getOverdue(dog.id, t),
     repo.getOccurrences(dog.id, t, addDays(t, 7)),
     repo.listSessions(dog.id),
     repo.listCommands(),
     repo.progressMap(dog.id),
+    repo.recentFeedback(dog.id, { limit: 5, fromRole: teacher ? 'student' : 'teacher' }),
+    repo.listHomework(dog.id),
+    teacher ? repo.listStudents() : Promise.resolve([]),
   ]);
   const refresh = (/** @type {any} */ o) => ctx.refresh(o);
-  const rowOpts = { app, onChanged: refresh };
+  const rowOpts = { app, onChanged: refresh, showAssignee: teacher };
 
   const done = todayOcc.filter((/** @type {any} */ o) => o.status !== 'pending').length;
   const pending = todayOcc.filter((/** @type {any} */ o) => o.status === 'pending');
@@ -68,7 +75,7 @@ export async function dashboardView(ctx) {
   const todayCard = h('section', { class: 'card', 'aria-labelledby': 'today-h' },
     h('div', { class: 'card-header' },
       h('h2', { id: 'today-h' }, 'Today'),
-      h('a', { class: 'btn btn-secondary btn-small', href: '#/tracker' }, 'Open Care Tracker'),
+      h('a', { class: 'btn btn-secondary btn-small', href: '#/calendar?view=day' }, 'Open today'),
     ),
     todayBody,
   );
@@ -98,7 +105,7 @@ export async function dashboardView(ctx) {
   const trainingCard = h('section', { class: 'card', 'aria-labelledby': 'training-h' },
     h('div', { class: 'card-header' },
       h('h2', { id: 'training-h' }, 'Training'),
-      h('a', { class: 'btn btn-ghost btn-small', href: '#/training' }, 'Training Library'),
+      h('a', { class: 'btn btn-ghost btn-small', href: '#/training' }, 'Library'),
     ),
     h('div', { class: 'stat-row', style: { marginBottom: '12px' } },
       PROGRESS_STATES.slice().reverse().map((s) =>
@@ -117,7 +124,7 @@ export async function dashboardView(ctx) {
   const needsBackup = !lastExport || diffDays(lastExport, t) > 30;
   // Don't nag on day one: remind once the dog has been set up for a week.
   const establishedForAWeek = compare(isoToLocalDate(dog.createdAt), addDays(t, -7)) <= 0;
-  const backupBanner = needsBackup && establishedForAWeek
+  const backupBanner = teacher && needsBackup && establishedForAWeek
     ? h('div', { class: 'banner banner-info', role: 'note' },
         icon('download'),
         h('div', null,
@@ -128,19 +135,75 @@ export async function dashboardView(ctx) {
       )
     : null;
 
+  // --- Feedback card (from students for teachers, from teachers for students)
+  const feedbackCard = h('section', { class: 'card', 'aria-labelledby': 'fb-home-h' },
+    h('h2', { id: 'fb-home-h' }, teacher ? 'Latest from students' : 'Feedback from your teacher'),
+    feedback.length
+      ? h('ul', { class: 'simple-list' }, feedback.map((/** @type {any} */ f) =>
+          h('li', null,
+            h('a', { href: `#/task/${encodeURIComponent(f.taskId)}?d=${f.occurrenceDate}&back=${encodeURIComponent('/')}` }, f.taskTitleSnapshot),
+            h('span', { class: 'muted' }, `${teacher ? f.authorName : f.authorName} · ${relativeDay(isoToLocalDate(f.createdAt), t)}`),
+            h('span', { class: 'feedback-snippet' }, f.body.length > 140 ? `${f.body.slice(0, 140)}…` : f.body),
+          )))
+      : h('p', { class: 'muted' }, teacher ? 'Feedback students leave on tasks shows up here.' : 'When your teacher leaves feedback on one of your tasks, it shows up here.'),
+  );
+
+  // --- Homework card
+  const toReview = homework.filter((/** @type {any} */ hw) => !hw.reviewedAt || compare(hw.updatedAt, hw.reviewedAt) > 0);
+  const mine = homework.find((/** @type {any} */ hw) => hw.studentId === user.id && hw.weekStart === weekStart);
+  const homeworkCard = h('section', { class: 'card', 'aria-labelledby': 'hw-home-h' },
+    h('div', { class: 'card-header' },
+      h('h2', { id: 'hw-home-h' }, teacher ? 'Homework to review' : "This week's homework"),
+      h('a', { class: 'btn btn-ghost btn-small', href: '#/library/homework' }, teacher ? 'All homework' : 'Open'),
+    ),
+    teacher
+      ? (toReview.length
+          ? h('ul', { class: 'simple-list' }, toReview.slice(0, 5).map((/** @type {any} */ hw) =>
+              h('li', null,
+                h('a', { href: `#/library/homework?student=${encodeURIComponent(hw.studentId)}&week=${hw.weekStart}` }, app.people.get(hw.studentId)?.name || 'Former student'),
+                h('span', { class: 'muted' }, `Week of ${formatDate(hw.weekStart, { month: 'short', day: 'numeric' })}${hw.reviewedAt ? ' · updated since your review' : ''}`),
+              )))
+          : h('p', { class: 'muted' }, students.length ? 'Nothing waiting. Homework students save shows up here.' : 'Add students on the Students page, then they can fill in weekly homework.'))
+      : h('div', null,
+          h('p', null, mine
+            ? (mine.reviewedAt ? 'Your teacher reviewed this week. Open it to read their note.' : 'Saved. You can keep adding to it all week.')
+            : 'Not started. Record what you practiced each day and how long.'),
+          h('a', { class: 'btn btn-secondary', href: '#/library/homework' }, icon('clipboard'), mine ? 'Continue homework' : 'Start homework'),
+        ),
+  );
+
+  const studentsCard = teacher
+    ? h('section', { class: 'card', 'aria-labelledby': 'students-home-h' },
+        h('div', { class: 'card-header' },
+          h('h2', { id: 'students-home-h' }, 'Students today'),
+          h('a', { class: 'btn btn-ghost btn-small', href: '#/people' }, 'Students'),
+        ),
+        students.length
+          ? h('ul', { class: 'simple-list' }, students.map((/** @type {any} */ s) => {
+              const theirs = todayOcc.filter((/** @type {any} */ o) => o.assigneeId === s.id);
+              const theirDone = theirs.filter((/** @type {any} */ o) => o.status !== 'pending').length;
+              return h('li', null,
+                h('a', { href: `#/calendar?view=day&date=${t}&student=${encodeURIComponent(s.id)}` }, s.name),
+                h('span', { class: 'muted' }, theirs.length ? `${theirDone} of ${theirs.length} assigned tasks done` : 'No tasks assigned for today'),
+              );
+            }))
+          : h('p', { class: 'muted' }, 'No students yet. ', h('a', { href: '#/people' }, 'Add a student'), ' to assign tasks and homework.'),
+      )
+    : null;
+
   return h('section', { class: 'page', dataset: { title: 'Home' } },
     h('div', { class: 'hello' },
       photo,
       h('div', null,
-        h('p', { class: 'eyebrow' }, `${greeting()} · ${formatDateLong(t)}`),
+        h('p', { class: 'eyebrow' }, `${greeting()}, ${user.name} · ${formatDateLong(t)}`),
         h('h1', null, `${dog.name}'s day`),
       ),
     ),
     backupBanner,
     overdueCard,
     h('div', { class: 'grid-2' },
-      todayCard,
-      h('div', { class: 'stack' }, upcomingCard, trainingCard),
+      h('div', { class: 'stack' }, todayCard, teacher ? studentsCard : homeworkCard),
+      h('div', { class: 'stack' }, feedbackCard, teacher ? homeworkCard : null, upcomingCard, trainingCard),
     ),
   );
 }
