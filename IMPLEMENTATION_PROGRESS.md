@@ -27,7 +27,7 @@ Status: built and tested, waiting for review in a draft pull request. Nothing is
 
 | Suite | Result |
 |---|---|
-| Unit and integration (`tests/index.html`) | 95 passed, 0 failed |
+| Unit and integration (`tests/index.html`) | 98 passed, 0 failed |
 | End-to-end (`tests/e2e.html`) | 37 passed, 0 failed |
 | Homework print check at A4 width (a Playwright script, not part of the repository) | Pass |
 | Static check (imports, precache list, JSON) | Pass |

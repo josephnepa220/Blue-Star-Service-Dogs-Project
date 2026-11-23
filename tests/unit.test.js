@@ -8,7 +8,7 @@ import { isOccurrence, occurrenceDates, buildOccurrences, describeRecurrence } f
 import { validateTask, validateSession, validateCommand, validateDog, lines } from '../src/lib/validate.js';
 import { parseVideoInput, mediaErrorMessage, formatBytes, embedUrl } from '../src/lib/video.js';
 import { setNow } from '../src/lib/clock.js';
-import { preventionStatus } from '../src/lib/prevention.js';
+import { preventionStatus, doseDate } from '../src/lib/prevention.js';
 
 const task = (over = {}) => ({
   id: 't1', dogId: 'd1', title: 'Feed', category: 'feeding', startDate: '2026-11-02', time: '07:00',
@@ -249,8 +249,8 @@ describe('monthly prevention', () => {
     assert.equal(doneToday.state, 'upcoming', 'once given today, the next month is next');
     assert.equal(doneToday.lastGiven, REF);
     const ended = preventionStatus([day('2026-11-01', 'completed')], REF);
-    assert.equal(ended.state, 'given');
-    assert.equal(ended.occ?.date, '2026-11-01', 'links to the last dose');
+    assert.equal(ended.state, 'not-scheduled', 'given, but nothing ahead: Home says nothing is scheduled');
+    assert.equal(ended.lastGiven, '2026-11-01');
   });
 
   test('status: a missed dose is overdue until a later dose is given; skipped days are not', () => {
@@ -260,21 +260,39 @@ describe('monthly prevention', () => {
     assert.equal(missed.occ?.date, '2026-11-01', 'links to the missed day so it can be marked');
     const covered = preventionStatus([day('2026-10-01'), day('2026-11-01', 'completed'), day('2026-12-01')], REF);
     assert.equal(covered.state, 'upcoming', 'an older open day is covered by a later dose');
-    const skipped = preventionStatus([day('2026-11-01', 'skipped'), day('2026-12-01')], REF);
+    const skipped = preventionStatus([day('2026-10-01', 'completed'), day('2026-11-01', 'skipped'), day('2026-12-01')], REF);
     assert.equal(skipped.state, 'upcoming');
-    assert.equal(skipped.lastGiven, null, 'a skipped day is not a dose');
+    assert.equal(skipped.lastGiven, '2026-10-01', 'a skipped day is not a dose');
+    assert.equal(skipped.skipped, '2026-11-01', 'but the skipped month is still reported');
+    const thenGiven = preventionStatus([day('2026-11-01', 'skipped'), day('2026-11-10', 'completed'), day('2026-12-01')], REF);
+    assert.equal(thenGiven.skipped, null, 'a later dose clears it');
     // Two students' tasks for the same item: the open day of either one counts.
     const two = preventionStatus([day('2026-11-03', 'completed'), { taskId: 'b', date: '2026-11-10', originalDate: '2026-11-10', status: 'pending' }], REF);
     assert.equal(two.state, 'overdue');
   });
 
-  test('status: a dose marked ahead of time counts once its day arrives', () => {
-    const early = preventionStatus([day('2026-11-20', 'completed')], REF);
-    assert.equal(early.lastGiven, null);
-    assert.equal(early.state, 'none', 'nothing open is left in the window');
+  test('status: a dose marked ahead of time counts on the day it was marked', () => {
+    assert.equal(doseDate({ occurrenceDate: '2026-11-20', scheduledDateSnapshot: '2026-11-20', completedAt: '2026-11-14T09:00:00' }), '2026-11-14');
+    assert.equal(doseDate({ occurrenceDate: '2026-11-01', scheduledDateSnapshot: '2026-11-01', completedAt: '2026-11-03T09:00:00' }), '2026-11-01', 'marked late: the scheduled day');
+    assert.equal(doseDate({ occurrenceDate: '2026-11-01', scheduledDateSnapshot: '2026-11-04', completedAt: '2026-11-05T09:00:00' }), '2026-11-04', 'a moved day counts on its new date');
+    const early = preventionStatus([day('2026-11-20', 'completed')], REF, ['2026-11-14']);
+    assert.equal(early.lastGiven, '2026-11-14');
+    assert.equal(early.state, 'not-scheduled', 'it is on the calendar, so Home never offers to add it again');
     const moved = preventionStatus([day('2026-11-14', 'completed', '2026-11-20'), day('2026-12-20')], REF);
     assert.equal(moved.lastGiven, '2026-11-14', 'a day moved earlier counts on the day it moved to');
     assert.equal(moved.state, 'upcoming');
+  });
+
+  test('status: doses on record count even when the schedule no longer has their day', () => {
+    // Given on the 2nd, then the whole series moved to the 28th.
+    const s = preventionStatus([day('2026-11-28')], '2026-11-03', ['2026-11-02']);
+    assert.equal(s.state, 'upcoming');
+    assert.equal(s.lastGiven, '2026-11-02');
+    // Long gaps: the last dose is found however old it is.
+    const gap = preventionStatus([day('2026-09-23'), day('2026-10-23'), day('2026-11-23'), day('2026-12-23')], '2026-12-01', ['2026-08-23']);
+    assert.equal(gap.state, 'overdue');
+    assert.equal(gap.date, '2026-09-23', 'overdue since the first missed day');
+    assert.equal(gap.lastGiven, '2026-08-23');
   });
 });
 

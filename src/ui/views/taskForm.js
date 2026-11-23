@@ -4,7 +4,7 @@
 import { h, uid } from '../../lib/dom.js';
 import { today, isValidDate, weekday, parts, formatDateLong, weekdayName } from '../../lib/dates.js';
 import { describeRecurrence } from '../../lib/recurrence.js';
-import { CATEGORIES, categoryLabel, validateTask, CARE_ITEM_IDS, careItemLabel, MANUAL_PREVENTION_RULE } from '../../lib/validate.js';
+import { CATEGORIES, categoryLabel, validateTask, CARE_ITEMS, CARE_ITEM_IDS, careItemLabel, MANUAL_PREVENTION_RULE } from '../../lib/validate.js';
 import { field, chipGroup, textInput, textArea, showErrors, selectInput } from '../forms.js';
 import { toast, toastError } from '../toast.js';
 import { backLink, missing } from '../common.js';
@@ -40,7 +40,7 @@ export async function taskFormView(ctx) {
 
   // Home's "Add to calendar" for a monthly prevention item fills in the whole
   // task: name, Medication, the manual's rule, and monthly on that day.
-  const careItem = isNew ? (CARE_ITEM_IDS.includes(query.care) ? query.care : null) : (task.careItem || null);
+  const careItem = isNew ? (CARE_ITEM_IDS.includes(query.care) ? query.care : null) : (CARE_ITEM_IDS.includes(task.careItem) ? task.careItem : null);
   const careStart = isValidDate(query.date) ? query.date : today();
   // Initial values
   const init = isNew && careItem
@@ -175,6 +175,16 @@ export async function taskFormView(ctx) {
     assigneeSelect.appendChild(h('option', { value: presetAssignee }, `${app.people.get(presetAssignee)?.name || 'Former student'} (turned off)`));
     assigneeSelect.value = presetAssignee;
   }
+  // What the task counts as on Home's "Monthly prevention". It belongs to the
+  // whole series, like the category.
+  const careSelect = teacher && !single
+    ? selectInput([{ value: '', label: 'Nothing (an ordinary task)' }, ...CARE_ITEMS.map((c) => ({ value: c.id, label: c.label }))], { value: careItem || '' })
+    : null;
+  const careField = careSelect
+    ? field({ name: 'careItem', label: 'Counts as', control: careSelect, hint: 'Heartworm and flea/tick prevention show on Home under "Monthly prevention". Marking a day done records a dose.' })
+    : careItem
+      ? h('div', { class: 'field' }, h('p', { class: 'field-label' }, 'Counts as'), h('p', null, careItemLabel(careItem)))
+      : null;
   const assignedText = !teacher ? `You (${user.name})`
     : task && task.assigneeId ? (app.people.get(task.assigneeId)?.name || 'Former student') : 'Everyone (all students)';
   const assigneeField = assigneeSelect
@@ -223,8 +233,9 @@ export async function taskFormView(ctx) {
         notes: notesInput.value,
         recurrence: single ? null : readRecurrence(),
         ...(assigneeSelect ? { assigneeId: assigneeSelect.value || null } : {}),
-        // Edits keep the task's prevention item from the saved task.
-        ...(isNew && careItem ? { careItem } : {}),
+        // Teachers choose what the task counts as. Students never change it;
+        // the data layer keeps the saved value for them.
+        ...(careSelect ? { careItem: careSelect.value || null } : {}),
       };
       if (!input.time && !anyTime.checked) {
         // Show every problem at once, not only the missing time.
@@ -260,14 +271,11 @@ export async function taskFormView(ctx) {
     },
   },
     scopeBanner,
-    careItem
-      ? h('div', { class: 'banner banner-info', role: 'note' },
-          h('p', null, `This task counts as ${careItemLabel(careItem)} in "Monthly prevention" on Home. Marking a day done records it as given.`))
-      : null,
     h('section', { class: 'card' },
       field({ name: 'title', label: 'Title', control: titleInput, hint: 'For example: Practice Rise & Steady, Evening walk, Vet checkup.' }),
       field({ name: 'notes', label: 'Description', control: notesInput, optional: true, hint: 'What to do, and anything the student should know.' }),
       categoryShown,
+      careField,
       assigneeField,
       seriesNote,
       h('div', { class: 'inline-fields' },

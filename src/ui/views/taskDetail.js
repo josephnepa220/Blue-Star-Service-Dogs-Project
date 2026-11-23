@@ -293,7 +293,7 @@ export async function taskDetailView(ctx) {
     h('div', { class: 'page-header' },
       h('div', null,
         h('p', { class: 'eyebrow' }, h('span', { class: `cat cat-${task.category}` }, categoryLabel(task.category)),
-          task.careItem ? h('span', { class: 'badge badge-info', style: { marginLeft: '8px' } }, `Counts as ${careItemLabel(task.careItem)}`) : null),
+          careItemLabel(task.careItem) ? h('span', { class: 'badge badge-info', style: { marginLeft: '8px' } }, `Counts as ${careItemLabel(task.careItem)}`) : null),
         h('h1', null, occ.title),
       ),
       statusBadge,

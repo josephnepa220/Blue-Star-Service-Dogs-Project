@@ -76,7 +76,9 @@ export function createGuardedRepo(raw, accounts, { onSessionEnded } = {}) {
       return { ...input, assigneeId: assigneeId || null };
     }
     if (input.assigneeId && input.assigneeId !== u.id) throw forbidden('Students can only add tasks for themselves.');
-    return { ...input, assigneeId: u.id };
+    // What a task counts as on Home's "Monthly prevention" is a teacher's
+    // choice: a student's input never sets or clears it.
+    return { ...input, assigneeId: u.id, careItem: existing?.careItem ?? null };
   }
   /** id -> {name, role} for everyone, so names can be shown next to feedback. */
   async function nameMap() {

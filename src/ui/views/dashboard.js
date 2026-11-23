@@ -7,7 +7,7 @@ import {
   today, addDays, nowTime, formatDateLong, relativeDay, formatTime, diffDays, isoToLocalDate, compare, startOfWeek, formatDate,
 } from '../../lib/dates.js';
 import { categoryLabel, PROGRESS_STATES, resultLabel, CARE_ITEMS } from '../../lib/validate.js';
-import { preventionStatus, PREVENTION_LOOKBACK_DAYS, PREVENTION_LOOKAHEAD_DAYS } from '../../lib/prevention.js';
+import { preventionStatus, doseDate, PREVENTION_LOOKAHEAD_DAYS, PREVENTION_MAX_LOOKBACK_DAYS } from '../../lib/prevention.js';
 import { icon } from '../icons.js';
 import { taskList } from '../taskRow.js';
 import { progressBar, objectUrl, emptyState } from '../common.js';
@@ -26,7 +26,7 @@ export async function dashboardView(ctx) {
   const teacher = user.role === 'teacher';
   const t = today();
   const weekStart = startOfWeek(t, 1);
-  const [todayOcc, overdue, upcoming, sessions, commands, progress, feedback, homework, students, around] = await Promise.all([
+  const [todayOcc, overdue, upcoming, sessions, commands, progress, feedback, homework, students, careTasks] = await Promise.all([
     repo.getOccurrences(dog.id, t, t),
     repo.getOverdue(dog.id, t),
     repo.getOccurrences(dog.id, t, addDays(t, 7)),
@@ -36,8 +36,28 @@ export async function dashboardView(ctx) {
     repo.recentFeedback(dog.id, { limit: 5, fromRole: teacher ? 'student' : 'teacher' }),
     repo.listHomework(dog.id),
     teacher ? repo.listStudents() : Promise.resolve([]),
-    repo.getOccurrences(dog.id, addDays(t, -PREVENTION_LOOKBACK_DAYS), addDays(t, PREVENTION_LOOKAHEAD_DAYS)),
+    // Prevention tasks this person can see, including deleted ones, whose
+    // doses still count.
+    repo.listTasks(dog.id, { includeArchived: true }).then((list) => list.filter((/** @type {any} */ x) => x.careItem)),
   ]);
+  /** @type {Map<string, string[]>} item -> dose days, from every completion on record */
+  const dosesByItem = new Map();
+  for (const [task, list] of await Promise.all(careTasks.map(async (/** @type {any} */ x) => [x, await repo.listCompletionsForTask(x.id)]))) {
+    const days = dosesByItem.get(task.careItem) || [];
+    for (const c of list) if (c.status === 'completed') days.push(doseDate(c));
+    dosesByItem.set(task.careItem, days);
+  }
+  // Look back to the oldest of the items' last doses (or first days), so an
+  // "Overdue since" date is the real first missed day.
+  const floor = addDays(t, -PREVENTION_MAX_LOOKBACK_DAYS);
+  let from = addDays(t, -31);
+  for (const x of careTasks) {
+    const doses = (dosesByItem.get(x.careItem) || []).filter((d) => compare(d, t) <= 0).sort(compare);
+    const since = doses.length ? doses[doses.length - 1] : x.startDate;
+    if (compare(since, from) < 0) from = since;
+  }
+  if (compare(from, floor) < 0) from = floor;
+  const around = careTasks.length ? await repo.getOccurrences(dog.id, from, addDays(t, PREVENTION_LOOKAHEAD_DAYS)) : [];
   const refresh = (/** @type {any} */ o) => ctx.refresh(o);
   const rowOpts = { app, onChanged: refresh, showAssignee: teacher, back: '/' };
 
@@ -110,29 +130,33 @@ export async function dashboardView(ctx) {
     h('h2', { id: 'prevention-h' }, 'Monthly prevention'),
     h('p', { class: 'muted small' }, "Blue Star's handler manual: heartworm and flea prevention must be given monthly."),
     h('ul', { class: 'simple-list', 'data-prevention': '' }, CARE_ITEMS.map((item) => {
-      const s = preventionStatus(around.filter((/** @type {any} */ o) => o.task?.careItem === item.id), t);
+      const s = preventionStatus(around.filter((/** @type {any} */ o) => o.task?.careItem === item.id), t, dosesByItem.get(item.id) || []);
       const ago = s.lastGiven ? diffDays(s.lastGiven, t) : null;
       const given = s.lastGiven
-        ? `Last given ${ago === 0 ? 'today' : ago === 1 ? 'yesterday' : shortDate(s.lastGiven)}${s.state === 'given' ? '. Nothing more is scheduled.' : ''}`
+        ? `Last given ${ago === 0 ? 'today' : ago === 1 ? 'yesterday' : shortDate(s.lastGiven)}`
         : 'Not given yet';
+      const addLink = () => h('a', { class: 'btn btn-secondary btn-small', href: `#/task/new?care=${item.id}&back=${encodeURIComponent('/')}` }, icon('plus'), 'Add to calendar');
       if (s.state === 'none') {
         return h('li', { 'data-care-item': item.id, 'data-state': s.state },
           h('span', { class: 'prevention-name' }, item.label),
-          teacher
-            ? h('a', { class: 'btn btn-secondary btn-small', href: `#/task/new?care=${item.id}&back=${encodeURIComponent('/')}` }, icon('plus'), 'Add to calendar')
-            : h('span', { class: 'muted' }, 'Not on the calendar yet. Your teacher can add it.'),
+          teacher ? addLink() : h('span', { class: 'muted' }, 'Not on your calendar. Your teacher can add it.'),
         );
       }
-      const badge = s.state === 'overdue'
-        ? h('span', { class: 'badge badge-danger' }, `Overdue since ${shortDate(/** @type {string} */ (s.date))}`)
-        : s.state === 'due-today'
-          ? h('span', { class: 'badge badge-warn' }, 'Due today')
-          : s.state === 'upcoming'
-            ? h('span', { class: 'badge badge-info' }, `Next due ${shortDate(/** @type {string} */ (s.date))}`)
-            : h('span', { class: 'badge badge-success' }, 'Given');
+      const badges = [
+        s.state === 'overdue'
+          ? h('span', { class: 'badge badge-danger' }, `Overdue since ${shortDate(/** @type {string} */ (s.date))}`)
+          : s.state === 'due-today'
+            ? h('span', { class: 'badge badge-warn' }, 'Due today')
+            : s.state === 'upcoming'
+              ? h('span', { class: 'badge badge-info' }, `Next due ${shortDate(/** @type {string} */ (s.date))}`)
+              : h('span', { class: 'badge badge-warn' }, 'Nothing scheduled'),
+        // A skipped month is never overdue, but it stays visible until a dose.
+        s.skipped ? h('span', { class: 'badge badge-warn' }, `Skipped ${shortDate(s.skipped)}`) : null,
+      ];
       return h('li', { 'data-care-item': item.id, 'data-state': s.state },
-        h('a', { href: taskLink(s.occ) }, item.label),
-        h('span', { class: 'prevention-status' }, badge, h('span', { class: 'muted' }, given)),
+        s.occ ? h('a', { href: taskLink(s.occ) }, item.label) : h('span', { class: 'prevention-name' }, item.label),
+        h('span', { class: 'prevention-status' }, badges, h('span', { class: 'muted' }, given)),
+        s.state === 'not-scheduled' && teacher ? addLink() : null,
       );
     })),
   );

@@ -160,9 +160,11 @@ One sheet per student per week (weeks start Monday), modeled on the program's pa
 - **Student:** today's tasks for them, Monthly prevention, This week's homework, Feedback from your teacher.
 
 ## S19 Monthly prevention (on Home)
-The handler manual says "Heartworm and Flea Prevention must be given monthly." Home shows one line each for **Heartworm prevention** and **Flea/tick prevention**, worked out from the calendar:
-- **Overdue since** a date: a day before today is still open and no later dose was given. Tap the name to open that day and mark it done.
-- **Due today**, or **Next due** a date, with **Last given** below it.
-- **Given**: the last dose, with nothing more scheduled.
-- Not on the calendar: teachers get **Add to calendar**, which opens the task form already filled in (the name, Medication, the manual's rule, monthly on that day of the month, for everyone). Students see "Your teacher can add it."
-Skipped days never show as overdue. The task details page says "Counts as Heartworm prevention" (or Flea/tick).
+The handler manual says "Heartworm and Flea Prevention must be given monthly." Home shows one line each for **Heartworm prevention** and **Flea/tick prevention**, worked out from the calendar and every dose on record:
+- **Overdue since** a date: the first day after the last dose that is still open. Tap the name to open that day and mark it done.
+- **Due today**, or **Next due** a date.
+- **Nothing scheduled**: doses were given, but nothing is on the calendar ahead. Teachers also get **Add to calendar**.
+- **Skipped** a date: a skipped day after the last dose. It never counts as overdue, but stays visible until the next dose.
+- **Last given** (today, yesterday, or a date), or **Not given yet**. The last dose is found however long ago it was, and still counts after the task's schedule is edited. A dose marked ahead of time counts on the day it was marked.
+- Not on the calendar: teachers get **Add to calendar**, which opens the task form already filled in (the name, Medication, the manual's rule, monthly on that day of the month, for everyone). Students see "Not on your calendar. Your teacher can add it."
+In the task form, teachers choose **Counts as** (Nothing, Heartworm prevention, or Flea/tick prevention), so an existing task can be linked or unlinked. Students cannot change it. The task details page says "Counts as Heartworm prevention" (or Flea/tick).

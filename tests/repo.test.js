@@ -217,6 +217,9 @@ describe('repository: care tasks', () => {
     const res = await repo.editOccurrence(task.id, '2027-01-02', 'future', { title: 'Heartworm chew', category: 'medication', startDate: '2027-01-02', recurrence: task.recurrence });
     assert.ok(res.taskId !== task.id, 'a new series starts');
     assert.equal((await repo.getTask(res.taskId)).careItem, 'heartworm-prevention', 'kept on the new series');
+    // A whole-series edit can clear it.
+    await repo.editOccurrence(res.taskId, '2027-01-02', 'all', { title: 'Heartworm chew', category: 'medication', startDate: '2027-01-02', recurrence: task.recurrence, careItem: null });
+    assert.equal((await repo.getTask(res.taskId)).careItem, null);
   }));
 });
 
@@ -346,6 +349,20 @@ describe('backup', () => {
       assert.equal(dogs.find((d) => d.id === dogId).name, 'Rex Jr');
     });
   });
+
+  test("a backup's prevention items are kept, and unknown ones are cleared", () => withRepo(async (repo, db) => {
+    const { dog } = await dogWithTask(repo);
+    const data = JSON.parse(JSON.stringify(await buildExport(db)));
+    const base = data.stores.careTasks[0];
+    data.stores.careTasks.push(
+      { ...base, id: 'hw', title: 'Heartworm prevention', careItem: 'heartworm-prevention' },
+      { ...base, id: 'odd', title: 'Dewormer', careItem: 'dewormer' },
+    );
+    await importBackup(db, data, 'merge');
+    assert.equal((await repo.getTask('hw')).careItem, 'heartworm-prevention');
+    assert.equal((await repo.getTask('odd')).careItem, null);
+    assert.equal(dog.name, 'Rex');
+  }));
 
   test('invalid backups are rejected and change nothing', () => withRepo(async (repo, db) => {
     await repo.saveDog({ name: 'Rex' });

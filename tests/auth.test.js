@@ -289,6 +289,24 @@ describe('guarded data layer: cross-role denial', () => {
     assert.equal((await repo.getOccurrence(forB.id, tomorrow)).title, 'Just tomorrow');
   }));
 
+  test("only teachers choose what a task counts as on Home's Monthly prevention", () => withWorld(async ({ repo, accounts, dog, a, as }) => {
+    await as('a');
+    const own = await repo.createTask(dog.id, taskInput({ title: 'My heartworm', category: 'medication', careItem: 'heartworm-prevention' }));
+    assert.equal(own.careItem, null, "a student's task never counts as prevention");
+    await accounts.signOut();
+    await as('teacher');
+    const hw = await repo.createTask(dog.id, taskInput({ title: 'Heartworm prevention', category: 'medication', assigneeId: a.id, careItem: 'heartworm-prevention' }));
+    assert.equal(hw.careItem, 'heartworm-prevention');
+    await repo.updateTask(own.id, { careItem: 'flea-tick-prevention' });
+    assert.equal((await repo.getTask(own.id)).careItem, 'flea-tick-prevention', 'a teacher can link any task');
+    await accounts.signOut();
+    await as('a');
+    await repo.updateTask(own.id, taskInput({ title: 'My flea pill', category: 'medication', careItem: null }));
+    const after = await repo.getTask(own.id);
+    assert.equal(after.title, 'My flea pill');
+    assert.equal(after.careItem, 'flea-tick-prevention', 'a student edit keeps what the teacher chose');
+  }));
+
   test('completion and feedback are independent and private', () => withWorld(async ({ repo, accounts, dog, a, as }) => {
     await as('teacher');
     const everyone = await repo.createTask(dog.id, taskInput({ title: 'Everyone task' }));

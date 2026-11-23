@@ -1056,7 +1056,7 @@ describe('monthly prevention', () => {
     assert.ok($('input[name="category"][value="medication"]').checked, 'Medication is chosen');
     assert.equal(control('How often').value, 'monthly');
     assert.match(control('Description').value, /must be given monthly/, "the manual's rule is in the description");
-    assert.ok(text(main()).includes('counts as Heartworm prevention'));
+    assert.equal(control('Counts as').value, 'heartworm-prevention');
     await rendered(() => byText('main button', 'Save task').click(), '/');
     const task = await findTask('Heartworm prevention');
     assert.equal(task.careItem, 'heartworm-prevention');
@@ -1072,6 +1072,14 @@ describe('monthly prevention', () => {
     await go('/');
     assert.equal(row('heartworm-prevention').dataset.state, 'upcoming');
     assert.ok(text(row('heartworm-prevention')).includes('Last given today'));
+    // Moving the whole series to another day of the month keeps today's dose.
+    const dom = (Number(T.slice(8)) % 28) + 1;
+    await go(`/task/${task.id}/edit?d=${T}&scope=all`);
+    setValue(control('Day of the month'), String(dom));
+    await rendered(() => byText('main button', 'Save changes').click());
+    await go('/');
+    assert.ok(text(row('heartworm-prevention')).includes('Last given today'), 'the dose is still on record after the edit');
+    assert.ok(row('heartworm-prevention').dataset.state !== 'overdue', 'not overdue');
     // Students see the same status, without the button to add it.
     await signOut();
     await signIn(ALPHA);

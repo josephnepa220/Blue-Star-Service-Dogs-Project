@@ -48,7 +48,7 @@ erDiagram
 | archivedAt | ISO \| null | deleted series; completions kept |
 | assigneeId | string \| null | the student it is for; null = everyone. Students can only set themselves. Added in version 2; older tasks read as null |
 | createdBy | string \| null | account that added it; null for tasks from before accounts |
-| careItem | `heartworm-prevention` \| `flea-tick-prevention` \| null | marks one of Blue Star's monthly prevention items, shown under "Monthly prevention" on Home. Any other value is stored as null. Kept through every kind of edit. Older tasks read as null |
+| careItem | `heartworm-prevention` \| `flea-tick-prevention` \| null | marks one of Blue Star's monthly prevention items, shown under "Monthly prevention" on Home. Only teachers set or clear it (the data layer keeps the saved value on a student's edit). Any other value, including one in an imported backup, is stored as null. Kept through every kind of edit. Older tasks read as null |
 | createdAt, updatedAt | ISO | |
 
 ```js

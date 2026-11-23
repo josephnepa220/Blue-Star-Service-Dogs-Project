@@ -3,6 +3,7 @@
 import { BACKUP_STORE_NAMES } from './db.js';
 import { nowIso, isValidDate } from '../lib/dates.js';
 import { DEFAULT_SETTINGS } from './repo.js';
+import { CARE_ITEM_IDS } from '../lib/validate.js';
 
 export const APP_ID = 'service-dog-companion';
 /** 2 added accounts, task feedback, and the Library subsections. Version 1 files still restore. */
@@ -136,6 +137,7 @@ function reviveStores(stores) {
       const copy = { ...rec };
       if (name === 'dogs') copy.photo = isBlobJson(rec.photo) ? jsonToBlob(rec.photo) : null;
       if (name === 'videoAssets') copy.blob = isBlobJson(rec.blob) ? jsonToBlob(rec.blob) : null;
+      if (name === 'careTasks' && 'careItem' in copy && !CARE_ITEM_IDS.includes(copy.careItem)) copy.careItem = null;
       return copy;
     }).filter((rec) => name !== 'videoAssets' || rec.blob);
   }
