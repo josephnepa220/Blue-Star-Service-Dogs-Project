@@ -5,6 +5,9 @@ import { validateCommand } from '../lib/validate.js';
 
 export const PACK_FORMAT = 'sdc-content-pack';
 const SEED_URL = new URL('../content/seed.json', import.meta.url);
+const BLUE_STAR_URL = new URL('../content/blue-star.json', import.meta.url);
+export const BLUE_STAR_FORMAT = 'sdc-blue-star-pack';
+export const MANUAL_PACK_FORMAT = 'sdc-manual-pack';
 
 /** @param {any} pack */
 export function validatePack(pack) {
@@ -85,6 +88,54 @@ export async function ensureSeed(repo) {
   const res = await applyContentPack(repo, pack, { markSample: true });
   await repo.updateSettings({ seedVersionApplied: pack.version });
   return res;
+}
+
+export async function fetchBlueStarPack() {
+  const res = await fetch(BLUE_STAR_URL, { cache: 'no-cache' });
+  if (!res.ok) throw new Error(`Blue Star content could not be loaded (${res.status}).`);
+  return res.json();
+}
+
+/**
+ * Adds Blue Star's Standard Task List to the Library once per pack version.
+ * Entries that already exist (same id) are left exactly as they are, so a
+ * teacher's edits are never overwritten.
+ * @param {import('./repo.js').Repo} repo @param {any} [pack]
+ */
+export async function ensureBlueStarContent(repo, pack) {
+  const settings = await repo.getSettings();
+  const p = pack || await fetchBlueStarPack();
+  if (!p || p.format !== BLUE_STAR_FORMAT || !Array.isArray(p.standardTasks)) throw new Error("This isn't a Blue Star content file.");
+  if (settings.blueStarContentApplied === p.version) return 0;
+  const db = repo.db;
+  const ts = nowIso();
+  let added = 0;
+  await db.tx(['standardTasks'], 'readwrite', async (t) => {
+    for (const st of p.standardTasks) {
+      if (!st || typeof st.id !== 'string' || typeof st.name !== 'string') continue;
+      if (await t.get('standardTasks', st.id)) continue;
+      await t.put('standardTasks', {
+        id: st.id, name: String(st.name).trim(), description: String(st.description || '').trim(),
+        commandId: null, sortOrder: Number(st.sortOrder) || 999, source: 'blue-star', createdAt: ts, updatedAt: ts,
+      });
+      added++;
+    }
+  });
+  await repo.updateSettings({ blueStarContentApplied: p.version });
+  return added;
+}
+
+/**
+ * Checks a handler-manual file (format sdc-manual-pack) before importing it.
+ * @param {any} pack @returns {string|null} a problem, or null when it looks right
+ */
+export function validateManualPack(pack) {
+  if (!pack || pack.format !== MANUAL_PACK_FORMAT) return "This file isn't a handler manual file.";
+  if (!Array.isArray(pack.sections) || !pack.sections.length) return 'This manual file has no sections.';
+  for (const [i, s] of pack.sections.entries()) {
+    if (!s || typeof s.id !== 'string' || typeof s.title !== 'string' || typeof s.body !== 'string') return `Section ${i + 1} is missing its ID, title, or text.`;
+  }
+  return null;
 }
 
 /** Sample daily routine offered on first run. @param {string} startDate */

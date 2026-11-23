@@ -8,7 +8,8 @@ import {
   buildOccurrences, makeOccurrence, isOccurrence,
 } from '../lib/recurrence.js';
 import {
-  validateTask, validateDog, validateCommand, validateSession, PROGRESS_STATES, CATEGORY_IDS,
+  validateTask, validateDog, validateCommand, validateSession, validateFeedback, validateStandardTask,
+  validateManualSection, validateHomework, PROGRESS_STATES, CATEGORY_IDS,
 } from '../lib/validate.js';
 import { MAX_VIDEO_BYTES } from '../lib/video.js';
 import { STORE_NAMES } from './db.js';
@@ -23,7 +24,12 @@ export const DEFAULT_SETTINGS = Object.freeze({
   showSampleContent: true,
   lastExportAt: null,
   seedVersionApplied: null,
+  blueStarContentApplied: null,
 });
+
+/** @typedef {(task: any) => boolean} TaskFilter */
+/** @type {TaskFilter} */
+const ALL_TASKS = () => true;
 
 export const OVERDUE_LOOKBACK_DAYS = 7;
 
@@ -96,7 +102,7 @@ export function createRepo(db) {
     },
     /** @param {string} id */
     async deleteDogPermanently(id) {
-      await db.tx(['dogs', 'careTasks', 'taskOverrides', 'taskCompletions', 'commandProgress', 'trainingSessions', 'settings'], 'readwrite', async (t) => {
+      await db.tx(['dogs', 'careTasks', 'taskOverrides', 'taskCompletions', 'commandProgress', 'trainingSessions', 'settings', 'taskFeedback', 'homework'], 'readwrite', async (t) => {
         const tasks = await t.getAllBy('careTasks', 'dogId', id);
         for (const task of tasks) {
           for (const ov of await t.getAllBy('taskOverrides', 'taskId', task.id)) await t.delete('taskOverrides', ov.id);
@@ -105,6 +111,8 @@ export function createRepo(db) {
         for (const c of await t.getAllBy('taskCompletions', 'dogId', id)) await t.delete('taskCompletions', c.id);
         for (const p of await t.getAllBy('commandProgress', 'dogId', id)) await t.delete('commandProgress', p.id);
         for (const s of await t.getAllBy('trainingSessions', 'dogId', id)) await t.delete('trainingSessions', s.id);
+        for (const f of await t.getAllBy('taskFeedback', 'dogId', id)) await t.delete('taskFeedback', f.id);
+        for (const hw of await t.getAllBy('homework', 'dogId', id)) await t.delete('homework', hw.id);
         await t.delete('dogs', id);
         const settings = await t.get('settings', 'app');
         if (settings && settings.activeDogId === id) await t.put('settings', { ...settings, activeDogId: null });
@@ -127,13 +135,14 @@ export function createRepo(db) {
     },
     /** @param {string} id */
     getTask(id) { return db.get('careTasks', id); },
-    /** @param {string} dogId @param {any} input */
-    async createTask(dogId, input) {
+    /** @param {string} dogId @param {any} input @param {{createdBy?: string|null}} [opts] */
+    async createTask(dogId, input, { createdBy = null } = {}) {
       if (!dogId) throw new Error('Add a dog before adding tasks.');
+      if (!(await db.get('dogs', dogId))) throw new Error('That dog profile no longer exists.');
       const { ok, errors, value } = validateTask(input);
       if (!ok) throw new ValidationError(errors);
       const ts = nowIso();
-      const task = { id: uuid(), dogId, ...value, archivedAt: null, createdAt: ts, updatedAt: ts };
+      const task = { id: uuid(), dogId, ...value, createdBy, archivedAt: null, createdAt: ts, updatedAt: ts };
       await db.put('careTasks', task);
       return task;
     },
@@ -148,27 +157,36 @@ export function createRepo(db) {
       return task;
     },
 
-    /** @param {string} dogId */
-    async loadSchedule(dogId) {
-      const [tasks, overrides, completions] = await Promise.all([
+    /**
+     * Tasks, overrides, and completions for one dog. `filter` keeps only some
+     * tasks (used to show each person only what they may see).
+     * @param {string} dogId @param {{filter?: TaskFilter}} [opts]
+     */
+    async loadSchedule(dogId, { filter = ALL_TASKS } = {}) {
+      const [allTasks, overrides, completions] = await Promise.all([
         db.getAllBy('careTasks', 'dogId', dogId),
         db.getAll('taskOverrides'),
         db.getAllBy('taskCompletions', 'dogId', dogId),
       ]);
+      const tasks = allTasks.filter(filter);
       const ids = new Set(tasks.map((t) => t.id));
-      return { tasks, overrides: overrides.filter((o) => ids.has(o.taskId)), completions };
+      return {
+        tasks,
+        overrides: overrides.filter((o) => ids.has(o.taskId)),
+        completions: filter === ALL_TASKS ? completions : completions.filter((c) => ids.has(c.taskId)),
+      };
     },
-    /** @param {string} dogId @param {string} from @param {string} to */
-    async getOccurrences(dogId, from, to) {
-      const s = await repo.loadSchedule(dogId);
+    /** @param {string} dogId @param {string} from @param {string} to @param {{filter?: TaskFilter}} [opts] */
+    async getOccurrences(dogId, from, to, opts = {}) {
+      const s = await repo.loadSchedule(dogId, opts);
       return buildOccurrences({ ...s, from, to });
     },
     /**
      * Pending occurrences from the last few days, ignoring days before the task existed.
-     * @param {string} dogId @param {string} [ref]
+     * @param {string} dogId @param {string} [ref] @param {{filter?: TaskFilter}} [opts]
      */
-    async getOverdue(dogId, ref = today()) {
-      const s = await repo.loadSchedule(dogId);
+    async getOverdue(dogId, ref = today(), opts = {}) {
+      const s = await repo.loadSchedule(dogId, opts);
       const occ = buildOccurrences({ ...s, from: addDays(ref, -OVERDUE_LOOKBACK_DAYS), to: addDays(ref, -1) });
       return occ.filter((o) => o.status === 'pending' && compare(o.date, isoToLocalDate(o.task.createdAt)) >= 0);
     },
@@ -189,8 +207,9 @@ export function createRepo(db) {
     /**
      * Mark an occurrence completed or skipped, keeping a snapshot for history.
      * @param {string} taskId @param {string} originalDate @param {'completed'|'skipped'} status @param {string} [note]
+     * @param {{completedBy?: string|null}} [opts]
      */
-    async setStatus(taskId, originalDate, status, note = '') {
+    async setStatus(taskId, originalDate, status, note = '', { completedBy = null } = {}) {
       const task = await db.get('careTasks', taskId);
       if (!task) throw new Error('This task no longer exists.');
       if (!isOccurrence(task, originalDate)) throw new Error('This task is not scheduled on that day.');
@@ -209,6 +228,7 @@ export function createRepo(db) {
         titleSnapshot: occ.title,
         categorySnapshot: task.category,
         scheduledDateSnapshot: occ.date,
+        completedBy,
       };
       await db.put('taskCompletions', record);
       return record;
@@ -302,9 +322,9 @@ export function createRepo(db) {
         throw new ValidationError({ startDate: 'For "this and future days", the start date cannot be earlier than the day you are editing.' });
       }
       const ts = nowIso();
-      const newTask = { ...value, id: uuid(), dogId: task.dogId, archivedAt: null, createdAt: ts, updatedAt: ts };
+      const newTask = { ...value, id: uuid(), dogId: task.dogId, createdBy: task.createdBy ?? null, archivedAt: null, createdAt: ts, updatedAt: ts };
       const oldTask = { ...task, recurrence: { ...task.recurrence, endDate: addDays(originalDate, -1) }, updatedAt: ts };
-      await db.tx(['careTasks', 'taskOverrides', 'taskCompletions'], 'readwrite', async (t) => {
+      await db.tx(['careTasks', 'taskOverrides', 'taskCompletions', 'taskFeedback'], 'readwrite', async (t) => {
         await t.put('careTasks', oldTask);
         await t.put('careTasks', newTask);
         // Carry later per-day changes and completions over when the new series still has that day.
@@ -321,6 +341,11 @@ export function createRepo(db) {
             await t.delete('taskCompletions', c.id);
             await t.put('taskCompletions', { ...c, id: occurrenceKey(newTask.id, c.occurrenceDate), taskId: newTask.id });
           }
+        }
+        // Feedback about later days follows those days into the new series.
+        for (const f of await t.getAllBy('taskFeedback', 'taskId', taskId)) {
+          if (compare(f.occurrenceDate, originalDate) < 0) continue;
+          if (isOccurrence(newTask, f.occurrenceDate)) await t.put('taskFeedback', { ...f, taskId: newTask.id });
         }
       });
       const nextDate = isOccurrence(newTask, originalDate) ? originalDate : newTask.startDate;
@@ -486,16 +511,18 @@ export function createRepo(db) {
       await db.put('commandProgress', next);
       return next;
     },
-    /** @param {string} dogId @param {string} commandId @param {any} input */
-    async logSession(dogId, commandId, input) {
+    /** @param {string} dogId @param {string} commandId @param {any} input @param {{loggedBy?: string|null}} [opts] */
+    async logSession(dogId, commandId, input, { loggedBy = null } = {}) {
       const cmd = await db.get('trainingCommands', commandId);
       if (!cmd) throw new Error('This command no longer exists.');
       const { ok, errors, value } = validateSession(input);
       if (!ok) throw new ValidationError(errors);
-      const session = { id: uuid(), dogId, commandId, ...value, loggedAt: nowIso(), commandNameSnapshot: cmd.name };
+      const session = { id: uuid(), dogId, commandId, ...value, loggedAt: nowIso(), commandNameSnapshot: cmd.name, loggedBy };
       await db.put('trainingSessions', session);
       return session;
     },
+    /** @param {string} id */
+    getSession(id) { return db.get('trainingSessions', id); },
     /** @param {string} id */
     deleteSession(id) { return db.delete('trainingSessions', id); },
     /** @param {string} dogId @param {{commandId?: string}} [filter] */
@@ -519,13 +546,16 @@ export function createRepo(db) {
     // ---------------- History ----------------
     /**
      * Care completions/skips and training sessions between two dates, newest first.
-     * @param {string} dogId @param {string|null} from @param {string} to
+     * @param {string} dogId @param {string|null} from @param {string} to @param {{filter?: TaskFilter}} [opts]
      */
-    async getHistory(dogId, from, to) {
-      const [completions, sessions] = await Promise.all([
+    async getHistory(dogId, from, to, { filter = ALL_TASKS } = {}) {
+      const [allCompletions, sessions, tasks] = await Promise.all([
         db.getAllBy('taskCompletions', 'dogId', dogId),
         db.getAllBy('trainingSessions', 'dogId', dogId),
+        db.getAllBy('careTasks', 'dogId', dogId),
       ]);
+      const allowed = new Set(tasks.filter(filter).map((t) => t.id));
+      const completions = filter === ALL_TASKS ? allCompletions : allCompletions.filter((c) => allowed.has(c.taskId));
       /** @param {string} d */
       const inRange = (d) => (!from || compare(d, from) >= 0) && compare(d, to) <= 0;
       const items = [
@@ -547,14 +577,14 @@ export function createRepo(db) {
     },
     /**
      * Completion rate per category for scheduled days up to today.
-     * @param {string} dogId @param {string} from @param {string} to
+     * @param {string} dogId @param {string} from @param {string} to @param {{filter?: TaskFilter}} [opts]
      */
-    async careStats(dogId, from, to) {
+    async careStats(dogId, from, to, opts = {}) {
       const end = compare(to, today()) < 0 ? to : today();
       /** @type {Record<string,{total:number, completed:number, skipped:number}>} */
       const stats = {};
       if (compare(from, end) > 0) return stats;
-      const s = await repo.loadSchedule(dogId);
+      const s = await repo.loadSchedule(dogId, opts);
       const occ = buildOccurrences({ ...s, from, to: end, includeArchived: true });
       for (const o of occ) {
         if (o.status === 'pending' && compare(o.date, isoToLocalDate(o.task.createdAt)) < 0) continue;
@@ -566,12 +596,151 @@ export function createRepo(db) {
       }
       return stats;
     },
-    /** Earliest date with any record for this dog. @param {string} dogId */
-    async earliestDate(dogId) {
-      const tasks = await repo.listTasks(dogId, { includeArchived: true });
+    /** Earliest date with any record for this dog. @param {string} dogId @param {{filter?: TaskFilter}} [opts] */
+    async earliestDate(dogId, { filter = ALL_TASKS } = {}) {
+      const tasks = (await repo.listTasks(dogId, { includeArchived: true })).filter(filter);
       const sessions = await db.getAllBy('trainingSessions', 'dogId', dogId);
       const dates = [...tasks.map((t) => t.startDate), ...sessions.map((x) => x.practicedOn)].sort();
       return dates[0] || today();
+    },
+
+    // ---------------- Feedback ----------------
+    /**
+     * Adds feedback about one day of a task. Feedback never changes whether
+     * the task is done.
+     * @param {{taskId:string, occurrenceDate:string, studentId:string|null, authorId:string, authorRole:string, body:string}} input
+     */
+    async addFeedback(input) {
+      const task = await db.get('careTasks', input.taskId);
+      if (!task) throw new Error('This task no longer exists.');
+      if (!isValidDate(input.occurrenceDate) || !isOccurrence(task, input.occurrenceDate)) throw new Error('This task is not scheduled on that day.');
+      const { ok, errors, value } = validateFeedback(input);
+      if (!ok) throw new ValidationError(errors);
+      const record = {
+        id: uuid(),
+        taskId: task.id,
+        dogId: task.dogId,
+        occurrenceDate: input.occurrenceDate,
+        studentId: input.studentId || null,
+        authorId: input.authorId,
+        authorRole: input.authorRole,
+        body: value.body,
+        taskTitleSnapshot: task.title,
+        createdAt: nowIso(),
+      };
+      await db.put('taskFeedback', record);
+      return record;
+    },
+    /** Oldest first. @param {string} taskId */
+    async listFeedbackForTask(taskId) {
+      const list = await db.getAllBy('taskFeedback', 'taskId', taskId);
+      return list.sort((a, b) => compare(a.createdAt, b.createdAt));
+    },
+    /** Newest first. @param {string} dogId */
+    async listFeedbackForDog(dogId) {
+      const list = await db.getAllBy('taskFeedback', 'dogId', dogId);
+      return list.sort((a, b) => compare(b.createdAt, a.createdAt));
+    },
+
+    // ---------------- Library: standard tasks ----------------
+    async listStandardTasks() {
+      const all = await db.getAll('standardTasks');
+      return all.sort((a, b) => (a.sortOrder ?? 999) - (b.sortOrder ?? 999) || a.name.localeCompare(b.name));
+    },
+    /** @param {string} id */
+    getStandardTask(id) { return db.get('standardTasks', id); },
+    /** @param {any} input */
+    async saveStandardTask(input) {
+      const { ok, errors, value } = validateStandardTask(input);
+      if (!ok) throw new ValidationError(errors);
+      if (value.commandId && !(await db.get('trainingCommands', value.commandId))) throw new ValidationError({ commandId: 'That command no longer exists.' });
+      const existing = input.id ? await db.get('standardTasks', input.id) : null;
+      const all = existing ? [] : await db.getAll('standardTasks');
+      const ts = nowIso();
+      const rec = {
+        id: uuid(), sortOrder: all.length + 1, source: 'custom', createdAt: ts,
+        ...(existing || {}), ...value, updatedAt: ts,
+      };
+      await db.put('standardTasks', rec);
+      return rec;
+    },
+    /** @param {string} id */
+    deleteStandardTask(id) { return db.delete('standardTasks', id); },
+    /** Moves one entry up (-1) or down (+1) and renumbers the list. @param {string} storeName @param {string} id @param {-1|1} dir */
+    async moveLibraryItem(storeName, id, dir) {
+      if (!['standardTasks', 'manualSections'].includes(storeName)) throw new Error('Unknown list.');
+      await db.tx([storeName], 'readwrite', async (t) => {
+        const list = (await t.getAll(storeName)).sort((a, b) => (a.sortOrder ?? 999) - (b.sortOrder ?? 999));
+        const i = list.findIndex((x) => x.id === id);
+        const j = i + dir;
+        if (i < 0 || j < 0 || j >= list.length) return;
+        [list[i], list[j]] = [list[j], list[i]];
+        for (const [n, item] of list.entries()) if (item.sortOrder !== n + 1) await t.put(storeName, { ...item, sortOrder: n + 1 });
+      });
+    },
+
+    // ---------------- Library: handler manual ----------------
+    async listManualSections() {
+      const all = await db.getAll('manualSections');
+      return all.sort((a, b) => (a.sortOrder ?? 999) - (b.sortOrder ?? 999) || a.title.localeCompare(b.title));
+    },
+    /** @param {string} id */
+    getManualSection(id) { return db.get('manualSections', id); },
+    /** @param {any} input */
+    async saveManualSection(input) {
+      const { ok, errors, value } = validateManualSection(input);
+      if (!ok) throw new ValidationError(errors);
+      const existing = input.id ? await db.get('manualSections', input.id) : null;
+      const all = existing ? [] : await db.getAll('manualSections');
+      const ts = nowIso();
+      const rec = { id: uuid(), sortOrder: all.length + 1, source: 'custom', createdAt: ts, ...(existing || {}), ...value, updatedAt: ts };
+      await db.put('manualSections', rec);
+      return rec;
+    },
+    /** @param {string} id */
+    deleteManualSection(id) { return db.delete('manualSections', id); },
+
+    // ---------------- Library: weekly homework ----------------
+    /** @param {string} dogId @param {string} studentId @param {string} weekStart */
+    homeworkId(dogId, studentId, weekStart) { return `${dogId}|${studentId}|${weekStart}`; },
+    /** @param {string} dogId @param {string} studentId @param {string} weekStart */
+    getHomework(dogId, studentId, weekStart) { return db.get('homework', repo.homeworkId(dogId, studentId, weekStart)); },
+    /** Newest week first. @param {string} dogId */
+    async listHomeworkForDog(dogId) {
+      const list = await db.getAllBy('homework', 'dogId', dogId);
+      return list.sort((a, b) => compare(b.weekStart, a.weekStart));
+    },
+    /**
+     * Saves one week of homework for a student and dog.
+     * @param {{dogId:string, studentId:string, weekStart:string, team?:string, comments?:string, checks?:string[], rows?:any[]}} input
+     * @param {{updatedBy?: string|null, keepReview?: boolean}} [opts]
+     */
+    async saveHomework(input, { updatedBy = null } = {}) {
+      if (!isValidDate(input.weekStart)) throw new ValidationError({ week: 'Choose a valid week.' });
+      if (!(await db.get('dogs', input.dogId))) throw new Error('That dog profile no longer exists.');
+      const weekDates = Array.from({ length: 7 }, (_, i) => addDays(input.weekStart, i));
+      const { ok, errors, value } = validateHomework(input, weekDates);
+      if (!ok) throw new ValidationError(errors);
+      const id = repo.homeworkId(input.dogId, input.studentId, input.weekStart);
+      const existing = await db.get('homework', id);
+      const ts = nowIso();
+      const rec = {
+        id, dogId: input.dogId, studentId: input.studentId, weekStart: input.weekStart,
+        review: '', reviewedBy: null, reviewedAt: null, createdAt: ts,
+        ...(existing || {}), ...value, updatedAt: ts, updatedBy,
+      };
+      await db.put('homework', rec);
+      return rec;
+    },
+    /** Teacher's review note on a week of homework. @param {string} id @param {string} review @param {string} reviewerId */
+    async reviewHomework(id, review, reviewerId) {
+      const hw = await db.get('homework', id);
+      if (!hw) throw new Error('Save the homework before reviewing it.');
+      const text = String(review || '').trim();
+      if (text.length > 2000) throw new ValidationError({ review: 'Keep the review to 2000 characters or fewer.' });
+      const rec = { ...hw, review: text, reviewedBy: reviewerId, reviewedAt: nowIso() };
+      await db.put('homework', rec);
+      return rec;
     },
 
     // ---------------- Storage ----------------

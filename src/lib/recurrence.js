@@ -106,6 +106,7 @@ export function makeOccurrence(task, originalDate, ov, completion) {
     location: changes.location ?? task.location ?? '',
     durationMinutes: changes.durationMinutes !== undefined ? changes.durationMinutes : task.durationMinutes ?? null,
     category: task.category,
+    assigneeId: task.assigneeId || null,
     recurring: !!task.recurrence,
     moved: !!ov && ((!!ov.newDate && ov.newDate !== originalDate) || ov.newTime !== undefined),
     editedForDay: !!ov && !!ov.changes && Object.keys(ov.changes).length > 0,

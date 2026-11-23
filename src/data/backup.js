@@ -1,10 +1,12 @@
 // @ts-check
 // Export and import of all app data as one JSON file. See docs/DATA_MODEL.md.
-import { STORE_NAMES } from './db.js';
+import { BACKUP_STORE_NAMES } from './db.js';
 import { nowIso, isValidDate } from '../lib/dates.js';
 
 export const APP_ID = 'service-dog-companion';
-export const SCHEMA_VERSION = 1;
+/** 2 added accounts, task feedback, and the Library subsections. Version 1 files still restore. */
+export const SCHEMA_VERSION = 2;
+const STORE_NAMES = BACKUP_STORE_NAMES;
 export const MAX_EMBEDDED_BYTES = 100 * 1024 * 1024;
 
 /** @param {Blob} blob */
@@ -108,6 +110,16 @@ export function validateBackup(data) {
       if (name === 'trainingCommands' && (typeof rec.name !== 'string' || typeof rec.categoryId !== 'string')) {
         return { ok: false, error: `Command ${i + 1} in the backup is missing its name or category.` };
       }
+      if (name === 'users' && (typeof rec.username !== 'string' || !['student', 'teacher'].includes(rec.role)
+        || typeof rec.name !== 'string' || typeof rec.pinHash !== 'string' || typeof rec.pinSalt !== 'string')) {
+        return { ok: false, error: `Account ${i + 1} in the backup is damaged.` };
+      }
+      if (name === 'taskFeedback' && (typeof rec.taskId !== 'string' || typeof rec.body !== 'string')) {
+        return { ok: false, error: `Feedback ${i + 1} in the backup is missing its task or text.` };
+      }
+      if (name === 'homework' && (typeof rec.dogId !== 'string' || typeof rec.studentId !== 'string' || !isValidDate(rec.weekStart))) {
+        return { ok: false, error: `Homework sheet ${i + 1} in the backup is missing its dog, student, or week.` };
+      }
     }
     counts[name] = list.length;
   }
@@ -148,14 +160,18 @@ export async function previewImport(db, data, mode) {
   for (const name of STORE_NAMES) {
     const incoming = data.stores[name] ?? [];
     if (mode === 'replace') {
-      summary[name] = { incoming: incoming.length, added: incoming.length, updated: 0 };
+      const kept = name === 'users' && incoming.length === 0;
+      summary[name] = { incoming: incoming.length, added: incoming.length, updated: 0, ...(kept ? { kept: true } : {}) };
       continue;
     }
-    const existing = new Map((await db.getAll(name)).map((r) => [r.id, r]));
+    const all = await db.getAll(name);
+    const existing = new Map(all.map((r) => [r.id, r]));
+    const usernames = new Set(name === 'users' ? all.map((u) => u.username) : []);
     let added = 0;
     let updated = 0;
     for (const rec of incoming) {
       const cur = existing.get(rec.id);
+      if (!cur && name === 'users' && usernames.has(rec.username)) continue;
       if (!cur) added++;
       else if (name !== 'settings' && isNewer(rec, cur)) updated++;
     }
@@ -168,6 +184,10 @@ export async function previewImport(db, data, mode) {
  * Writes a backup into the database in one transaction.
  * replace: clears everything first. merge: adds missing records and keeps the
  * newer copy of records found in both; current settings are kept.
+ * Accounts: a backup with no accounts (for example one made before sign-in
+ * existed) never removes the accounts on this device, and merge skips an
+ * incoming account whose sign-in name is already used here.
+ * Sign-in sessions are never part of a backup.
  * @param {import('./db.js').Database} db @param {any} data @param {'replace'|'merge'} mode
  */
 export async function importBackup(db, data, mode) {
@@ -176,10 +196,15 @@ export async function importBackup(db, data, mode) {
   const stores = reviveStores(data.stores);
   let added = 0;
   let updated = 0;
+  const keepUsers = stores.users.length === 0;
   await db.tx(STORE_NAMES, 'readwrite', async (t) => {
     if (mode === 'replace') {
-      for (const name of STORE_NAMES) await t.clear(name);
+      for (const name of STORE_NAMES) {
+        if (name === 'users' && keepUsers) continue;
+        await t.clear(name);
+      }
     }
+    const usernames = new Set((await t.getAll('users')).map((u) => u.username));
     for (const name of STORE_NAMES) {
       for (const rec of stores[name]) {
         if (mode === 'replace') {
@@ -188,6 +213,7 @@ export async function importBackup(db, data, mode) {
           continue;
         }
         const cur = await t.get(name, rec.id);
+        if (!cur && name === 'users' && usernames.has(rec.username)) continue;
         if (!cur) {
           await t.put(name, rec);
           added++;
