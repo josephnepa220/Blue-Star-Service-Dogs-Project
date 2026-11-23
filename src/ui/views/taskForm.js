@@ -4,7 +4,7 @@
 import { h, uid } from '../../lib/dom.js';
 import { today, isValidDate, weekday, parts, formatDateLong, weekdayName } from '../../lib/dates.js';
 import { describeRecurrence } from '../../lib/recurrence.js';
-import { CATEGORIES, categoryLabel, validateTask, CARE_ITEMS, CARE_ITEM_IDS, careItemLabel } from '../../lib/validate.js';
+import { CATEGORIES, categoryLabel, validateTask, CARE_ITEMS, CARE_ITEM_BOTH, CARE_ITEM_IDS, careItemLabel } from '../../lib/validate.js';
 import { field, chipGroup, textInput, textArea, showErrors, selectInput } from '../forms.js';
 import { toast, toastError } from '../toast.js';
 import { backLink, missing } from '../common.js';
@@ -172,10 +172,10 @@ export async function taskFormView(ctx) {
   // What the task counts as on Home's "Monthly prevention". It belongs to the
   // whole series, like the category.
   const careSelect = teacher && !single
-    ? selectInput([{ value: '', label: 'Nothing (an ordinary task)' }, ...CARE_ITEMS.map((c) => ({ value: c.id, label: c.label }))], { value: careItem || '' })
+    ? selectInput([{ value: '', label: 'Nothing (an ordinary task)' }, ...[...CARE_ITEMS, CARE_ITEM_BOTH].map((c) => ({ value: c.id, label: c.label }))], { value: careItem || '' })
     : null;
   const careField = careSelect
-    ? field({ name: 'careItem', label: 'Counts as', control: careSelect, hint: 'Heartworm and flea/tick prevention show on Home under "Monthly prevention". Marking a day done records a dose.' })
+    ? field({ name: 'careItem', label: 'Counts as', control: careSelect, hint: 'Heartworm and flea/tick prevention show on Home under "Monthly prevention". Marking a day done records a dose. Choose all-in-one for one product that covers both.' })
     : careItem
       ? h('div', { class: 'field' }, h('p', { class: 'field-label' }, 'Counts as'), h('p', null, careItemLabel(careItem)))
       : null;

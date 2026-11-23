@@ -6,7 +6,7 @@ import { icon } from '../icons.js';
 import { field, textInput, showErrors } from '../forms.js';
 import { toast, toastError } from '../toast.js';
 import { starterRoutine, preventionTask } from '../../data/seed.js';
-import { CARE_ITEM_IDS } from '../../lib/validate.js';
+import { CARE_ITEMS } from '../../lib/validate.js';
 import { restoreBackupFile } from '../importFlow.js';
 
 /** @param {any} ctx */
@@ -29,7 +29,7 @@ export async function welcomeView(ctx) {
     }
     // Heartworm and flea/tick prevention, one monthly task each, shown under
     // "Monthly prevention" on Home.
-    if (withPrevention) for (const item of CARE_ITEM_IDS) await app.repo.createTask(dog.id, preventionTask(item, today()));
+    if (withPrevention) for (const item of CARE_ITEMS) await app.repo.createTask(dog.id, preventionTask(item.id, today()));
     await app.repo.updateSettings({ activeDogId: dog.id });
     await app.reload();
     return dog;

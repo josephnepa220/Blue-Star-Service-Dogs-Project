@@ -3,10 +3,11 @@
 import { describe, test, assert } from './runner.js';
 import { openDatabase, deleteDatabase, STORE_NAMES, BACKUP_STORE_NAMES } from '../src/data/db.js';
 import { createRepo } from '../src/data/repo.js';
-import { applyContentPack, fetchSeedPack, ensureSeed } from '../src/data/seed.js';
+import { applyContentPack, fetchSeedPack, ensureSeed, compareVersions } from '../src/data/seed.js';
 import { buildExport, importBackup, validateBackup, previewImport } from '../src/data/backup.js';
 import { setNow } from '../src/lib/clock.js';
 import { addDays } from '../src/lib/dates.js';
+import { CARE_ITEM_BOTH, careItemCovers } from '../src/lib/validate.js';
 
 const TODAY = '2026-11-02';
 let counter = 0;
@@ -560,17 +561,59 @@ describe('training program', () => {
     for (const s of ['people', 'behaviors', 'behaviorChecks', 'users', 'taskFeedback', 'standardTasks', 'manualSections', 'homework']) delete v1.stores[s];
     assert.ok(validateBackup(v1).ok, 'a backup from before both updates is accepted');
     const preview = await previewImport(db, v1, 'replace');
-    assert.ok(preview.people.kept && preview.behaviorChecks.kept, 'the preview says they are kept');
+    assert.ok(!preview.people.kept && !preview.behaviorChecks.kept, 'only accounts are ever kept');
     await importBackup(db, v1, 'replace');
     assert.equal((await repo.listDogs())[0].name, 'Rex');
-    // No section for them in the file, so the training program's records stay.
+    // Replace means everything, as its dialog says: the file has none, so none are left.
+    assert.equal((await db.getAll('people')).length, 0);
+    assert.equal((await db.getAll('behaviors')).length, 0);
+    assert.equal((await db.getAll('behaviorChecks')).length, 0);
+    // Merge leaves them alone.
+    await importBackup(db, JSON.parse(JSON.stringify(data)), 'replace');
+    await importBackup(db, v1, 'merge');
     assert.equal((await db.getAll('people')).length, 1);
     assert.equal((await db.getAll('behaviorChecks')).length, 1);
-    // An empty section is the backup's own answer: replace clears them.
-    const empty = JSON.parse(JSON.stringify(data));
-    empty.stores.people = [];
-    await importBackup(db, empty, 'replace');
-    assert.equal((await db.getAll('people')).length, 0);
+  }));
+
+  test("the training program's medication presets count as monthly prevention", () => withRepo(async (repo, db) => {
+    const dog = await repo.saveDog({ name: 'Rex' });
+    const monthly = { frequency: 'monthly', interval: 1, dayOfMonth: 1, endDate: null };
+    const base = { dogId: dog.id, category: 'medication', startDate: '2026-11-01', time: null, recurrence: monthly, archivedAt: null };
+    // What the training-program release saved: no careItem field at all.
+    await db.put('careTasks', { ...base, id: 't-hw', title: 'Heartworm prevention' });
+    await db.put('careTasks', { ...base, id: 't-ft', title: 'Flea and tick prevention' });
+    await db.put('careTasks', { ...base, id: 't-both', title: 'Flea, tick, and heartworm prevention', archivedAt: '2026-11-20T00:00:00' });
+    await db.put('careTasks', { ...base, id: 't-other', title: 'Heartworm prevention', category: 'vet' });
+    await db.put('careTasks', { ...base, id: 't-weekly', title: 'Flea and tick prevention', recurrence: { frequency: 'weekly', interval: 1, daysOfWeek: [1], endDate: null } });
+    await db.put('careTasks', { ...base, id: 't-unlinked', title: 'Heartworm prevention', careItem: null });
+    await db.put('careTasks', { ...base, id: 't-quarterly', title: 'Heartworm prevention', recurrence: { ...monthly, interval: 3 } });
+    await db.put('careTasks', { ...base, id: 't-typed', title: '  heartworm PREVENTION ' });
+    assert.equal(await repo.linkTrainingProgramPresets(), 4);
+    const by = new Map((await db.getAll('careTasks')).map((t) => [t.id, t]));
+    assert.equal(by.get('t-hw').careItem, 'heartworm-prevention');
+    assert.equal(by.get('t-ft').careItem, 'flea-tick-prevention');
+    assert.equal(by.get('t-both').careItem, CARE_ITEM_BOTH.id, 'the all-in-one preset counts for both, archived or not');
+    assert.ok(!('careItem' in by.get('t-other')), 'not medication: left alone');
+    assert.ok(!('careItem' in by.get('t-weekly')), 'not monthly: left alone');
+    assert.equal(by.get('t-unlinked').careItem, null, 'a task already marked Nothing stays that way');
+    assert.ok(!('careItem' in by.get('t-quarterly')), 'not every month: left alone');
+    assert.equal(by.get('t-typed').careItem, 'heartworm-prevention', 'capitals and outer spaces do not matter');
+    assert.equal(await repo.linkTrainingProgramPresets(), 0, 'running it again changes nothing');
+    assert.ok(careItemCovers(CARE_ITEM_BOTH.id, 'heartworm-prevention') && careItemCovers(CARE_ITEM_BOTH.id, 'flea-tick-prevention'));
+    assert.ok(!careItemCovers('heartworm-prevention', 'flea-tick-prevention'));
+    assert.ok(!careItemCovers(CARE_ITEM_BOTH.id, CARE_ITEM_BOTH.id), 'Home has no separate all-in-one row');
+
+    // A restore links them straight away, Merge as well as Replace.
+    for (const mode of ['merge', 'replace']) {
+      const data = await buildExport(db);
+      data.stores.careTasks = data.stores.careTasks.map((x) => {
+        if (x.id !== 't-hw') return x;
+        const { careItem, ...old } = x;
+        return { ...old, updatedAt: '2099-01-01T00:00:00' };
+      });
+      await importBackup(db, data, mode);
+      assert.equal((await db.get('careTasks', 't-hw')).careItem, 'heartworm-prevention', mode);
+    }
   }));
 });
 
@@ -595,6 +638,33 @@ describe('training program: review fixes', () => {
     const res = await applyContentPack(repo, await fetchSeedPack(), { markSample: true });
     assert.ok(res.commandsAdded >= 2, 'Restore sample commands still brings them back');
     assert.ok(await repo.getCommand('sit'));
+  }));
+
+  test('samples deleted before deleted samples were tracked stay deleted', () => withRepo(async (repo, db) => {
+    await ensureSeed(repo);
+    const pack = await fetchSeedPack();
+    // A device on the version before this one: it never had the newer samples,
+    // and deleting a sample did not record it.
+    const newer = pack.commands.filter((c) => c.since).map((c) => c.id);
+    assert.ok(newer.includes('wait') && newer.length === 16, 'the newer samples are marked');
+    for (const id of newer) await db.delete('trainingCommands', id);
+    await db.delete('trainingCategories', 'calming-medical');
+    await db.delete('trainingCommands', 'sit');
+    await repo.updateSettings({ seedVersionApplied: '2026.11.1', deletedSampleIds: [] });
+    await ensureSeed(repo);
+    assert.ok(!(await repo.getCommand('sit')), 'the sample deleted on that version stays deleted');
+    assert.ok(await repo.getCommand('wait'), 'the newer samples arrive');
+    assert.ok(await repo.getCommand('dpt'));
+    assert.ok((await repo.listCategories()).some((c) => c.id === 'calming-medical'));
+    assert.deepEqual((await repo.getSettings()).deletedSampleIds, ['sit'], 'and is now tracked');
+    assert.equal((await repo.getSettings()).seedVersionApplied, pack.version);
+    // A fresh device gets everything.
+    await repo.deleteAllData();
+    await ensureSeed(repo);
+    assert.equal((await repo.listCommands()).length, 32);
+    assert.ok(compareVersions('2026.11.1', '2026.11.2') < 0 && compareVersions('2026.11.10', '2026.11.2') > 0);
+    assert.equal(compareVersions('2026.11.2', '2026.11.2'), 0);
+    assert.equal(compareVersions('older-pack', '2026.11.2'), null);
   }));
 
   test('backups need names on people and behaviors', () => withRepo(async (repo, db) => {

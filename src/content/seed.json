@@ -11,7 +11,7 @@
     { "id": "interruption", "name": "Interruption and alerts", "sortOrder": 5 },
     { "id": "mobility", "name": "Mobility assistance", "sortOrder": 6 },
     { "id": "public-access", "name": "Public access", "sortOrder": 7 },
-    { "id": "calming-medical", "name": "Calming and medical response", "sortOrder": 8 }
+    { "id": "calming-medical", "name": "Calming and medical response", "sortOrder": 8, "since": "2026.11.2" }
   ],
   "commands": [
     {
@@ -405,6 +405,7 @@
     },
     {
       "id": "wait",
+      "since": "2026.11.2",
       "categoryId": "basic-obedience",
       "sortOrder": 6,
       "name": "Wait",
@@ -429,6 +430,7 @@
     },
     {
       "id": "watch-me",
+      "since": "2026.11.2",
       "categoryId": "basic-obedience",
       "sortOrder": 7,
       "name": "Watch me (focus)",
@@ -453,6 +455,7 @@
     },
     {
       "id": "drop-it",
+      "since": "2026.11.2",
       "categoryId": "basic-obedience",
       "sortOrder": 8,
       "name": "Drop it (give)",
@@ -477,6 +480,7 @@
     },
     {
       "id": "front",
+      "since": "2026.11.2",
       "categoryId": "positioning",
       "sortOrder": 3,
       "name": "Front",
@@ -501,6 +505,7 @@
     },
     {
       "id": "block",
+      "since": "2026.11.2",
       "categoryId": "positioning",
       "sortOrder": 4,
       "name": "Block",
@@ -526,6 +531,7 @@
     },
     {
       "id": "cover",
+      "since": "2026.11.2",
       "categoryId": "positioning",
       "sortOrder": 5,
       "name": "Cover (watch my back)",
@@ -550,6 +556,7 @@
     },
     {
       "id": "retrieve-named",
+      "since": "2026.11.2",
       "categoryId": "retrieving",
       "sortOrder": 3,
       "name": "Bring named item",
@@ -574,6 +581,7 @@
     },
     {
       "id": "lights",
+      "since": "2026.11.2",
       "categoryId": "doors",
       "sortOrder": 3,
       "name": "Turn on lights",
@@ -599,6 +607,7 @@
     },
     {
       "id": "tug-open",
+      "since": "2026.11.2",
       "categoryId": "doors",
       "sortOrder": 4,
       "name": "Open drawer or fridge",
@@ -623,6 +632,7 @@
     },
     {
       "id": "alert-sound",
+      "since": "2026.11.2",
       "categoryId": "interruption",
       "sortOrder": 3,
       "name": "Alert to a sound",
@@ -647,6 +657,7 @@
     },
     {
       "id": "go-get-help",
+      "since": "2026.11.2",
       "categoryId": "interruption",
       "sortOrder": 4,
       "name": "Get help",
@@ -672,6 +683,7 @@
     },
     {
       "id": "dpt",
+      "since": "2026.11.2",
       "categoryId": "calming-medical",
       "sortOrder": 1,
       "name": "Deep pressure therapy (DPT)",
@@ -696,6 +708,7 @@
     },
     {
       "id": "find-exit",
+      "since": "2026.11.2",
       "categoryId": "calming-medical",
       "sortOrder": 2,
       "name": "Find the exit",
@@ -720,6 +733,7 @@
     },
     {
       "id": "bring-meds",
+      "since": "2026.11.2",
       "categoryId": "calming-medical",
       "sortOrder": 3,
       "name": "Bring medication bag",
@@ -745,6 +759,7 @@
     },
     {
       "id": "load-car",
+      "since": "2026.11.2",
       "categoryId": "public-access",
       "sortOrder": 3,
       "name": "Load into a vehicle",
@@ -770,6 +785,7 @@
     },
     {
       "id": "calm-greeting",
+      "since": "2026.11.2",
       "categoryId": "public-access",
       "sortOrder": 4,
       "name": "Calm greeting",

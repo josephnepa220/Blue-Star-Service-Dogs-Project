@@ -16,12 +16,11 @@ export async function commandDetailView(ctx) {
   const { repo, dog, settings } = app;
   const cmd = await repo.getCommand(params.id);
   if (!cmd) return missing('Command not found', 'This command no longer exists. It may have been deleted.', '#/training', 'Go to Training Library');
-  const [categories, progress, sessions, people] = await Promise.all([
+  const [categories, progress, sessions] = await Promise.all([
     repo.listCategories(), repo.getProgress(dog.id, cmd.id), repo.listSessions(dog.id, { commandId: cmd.id }),
-    repo.peopleNames(),
   ]);
-  /** Who logged each practice, when this person may see the name. */
-  const names = new Map(people.map((/** @type {any} */ p) => [p.id, p.name]));
+  /** Who logged each practice, when this person may see the name (app.people follows DECISIONS D12). @param {string} id */
+  const nameOf = (id) => (id && app.people.get(id)?.name) || '';
   const category = categories.find((/** @type {any} */ c) => c.id === cmd.categoryId);
   const t = today();
   const editHref = `#/training/${encodeURIComponent(cmd.id)}/edit`;
@@ -115,7 +114,7 @@ export async function commandDetailView(ctx) {
 
   function signOffBlock() {
     if (progress.signOff) {
-      return h('div', { class: 'banner banner-info', role: 'note', style: { marginTop: '12px' }, 'data-signoff': '' },
+      return h('div', { class: 'banner banner-info signoff', role: 'note', style: { marginTop: '12px' }, 'data-signoff': '' },
         h('p', null, h('strong', null, 'Trainer sign-off: '), `${progress.signOff.trainerName}, ${formatDate(progress.signOff.signedOn, { month: 'short', day: 'numeric', year: 'numeric' })}`),
         teacher
           ? h('button', {
@@ -174,7 +173,7 @@ export async function commandDetailView(ctx) {
               s.reps ? ` · ${s.reps} reps` : '',
               s.durationMinutes ? ` · ${s.durationMinutes} min` : '',
               // Who logged it; practice from the training-program release named its handler.
-              names.get(s.loggedBy) || s.handlerNameSnapshot ? ` · ${names.get(s.loggedBy) || s.handlerNameSnapshot}` : '',
+              nameOf(s.loggedBy) || s.handlerNameSnapshot ? ` · ${nameOf(s.loggedBy) || s.handlerNameSnapshot}` : '',
               s.note ? h('p', { class: 'muted', style: { margin: '4px 0 0' } }, s.note) : null,
             ),
             (teacher || s.loggedBy === app.user.id) && h('button', {

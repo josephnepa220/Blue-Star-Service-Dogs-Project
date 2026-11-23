@@ -83,13 +83,55 @@ export async function fetchSeedPack() {
  * Loads the built-in sample pack once per pack version.
  * @param {import('./repo.js').Repo} repo
  */
+/**
+ * Compares dotted version numbers such as "2026.11.2".
+ * @param {string} a @param {string} b
+ * @returns {number|null} below 0, 0, or above 0; null when either is not one
+ */
+export function compareVersions(a, b) {
+  const parse = (/** @type {string} */ v) => (/^\d+(\.\d+)*$/.test(String(v)) ? String(v).split('.').map(Number) : null);
+  const x = parse(a);
+  const y = parse(b);
+  if (!x || !y) return null;
+  for (let i = 0; i < Math.max(x.length, y.length); i++) {
+    const d = (x[i] || 0) - (y[i] || 0);
+    if (d) return d;
+  }
+  return 0;
+}
+
+/**
+ * The pack's categories and commands an earlier pack already had (`since`
+ * is the pack version that first had it; none means the first pack). A
+ * device that applied that earlier pack and no longer has one of these, has
+ * deleted it.
+ * @param {any} pack @param {string} applied the pack version this device applied
+ */
+function inEarlierPack(pack, applied) {
+  /** @param {any} x */
+  const earlier = (x) => !x.since || (compareVersions(x.since, applied) ?? 1) <= 0;
+  return [...pack.categories.filter(earlier), ...pack.commands.filter(earlier)].map((x) => String(x.id));
+}
+
 export async function ensureSeed(repo) {
   const settings = await repo.getSettings();
   const pack = await fetchSeedPack();
   if (settings.seedVersionApplied === pack.version) return null;
   // Samples the user deleted stay deleted; Settings → Restore sample commands brings them back.
-  const res = await applyContentPack(repo, pack, { markSample: true, skipIds: settings.deletedSampleIds || [] });
-  await repo.updateSettings({ seedVersionApplied: pack.version });
+  const deleted = new Set(settings.deletedSampleIds || []);
+  if (settings.seedVersionApplied) {
+    // Versions before deleted samples were tracked: a sample from the pack
+    // this device applied that is gone now was deleted by the user.
+    const [cats, cmds] = await Promise.all([repo.db.getAll('trainingCategories'), repo.db.getAll('trainingCommands')]);
+    const have = new Set([...cats, ...cmds].map((x) => x.id));
+    const names = new Set(cats.map((c) => String(c.name).trim().toLowerCase()));
+    for (const id of inEarlierPack(pack, settings.seedVersionApplied)) {
+      const cat = pack.categories.find((/** @type {any} */ c) => c.id === id);
+      if (!have.has(id) && !(cat && names.has(String(cat.name).trim().toLowerCase()))) deleted.add(id);
+    }
+  }
+  const res = await applyContentPack(repo, pack, { markSample: true, skipIds: [...deleted] });
+  await repo.updateSettings({ seedVersionApplied: pack.version, deletedSampleIds: [...deleted] });
   return res;
 }
 

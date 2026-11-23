@@ -280,6 +280,7 @@ main:focus { outline: none; }
 .banner p { margin: 0; }
 .banner .icon { margin-top: 2px; }
 .banner-info { background: var(--info-soft); color: var(--info-text); border-left-color: var(--focus); }
+.banner.signoff { flex-wrap: wrap; align-items: center; justify-content: space-between; }
 
 /* ---------- Buttons ---------- */
 

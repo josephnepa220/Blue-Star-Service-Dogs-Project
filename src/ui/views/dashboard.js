@@ -6,7 +6,7 @@ import { h } from '../../lib/dom.js';
 import {
   today, addDays, nowTime, formatDateLong, relativeDay, formatTime, diffDays, isoToLocalDate, compare, startOfWeek, formatDate,
 } from '../../lib/dates.js';
-import { categoryLabel, PROGRESS_STATES, resultLabel, CARE_ITEMS } from '../../lib/validate.js';
+import { categoryLabel, PROGRESS_STATES, resultLabel, CARE_ITEMS, careItemCovers } from '../../lib/validate.js';
 import { preventionStatus, doseDate, PREVENTION_LOOKAHEAD_DAYS, PREVENTION_MAX_LOOKBACK_DAYS } from '../../lib/prevention.js';
 import { icon } from '../icons.js';
 import { taskList } from '../taskRow.js';
@@ -43,18 +43,23 @@ export async function dashboardView(ctx) {
   /** @type {Map<string, string[]>} item -> dose days, from every completion on record */
   const dosesByItem = new Map();
   for (const [task, list] of await Promise.all(careTasks.map(async (/** @type {any} */ x) => [x, await repo.listCompletionsForTask(x.id)]))) {
-    const days = dosesByItem.get(task.careItem) || [];
-    for (const c of list) if (c.status === 'completed') days.push(doseDate(c));
-    dosesByItem.set(task.careItem, days);
+    // An all-in-one task's doses count for both items.
+    for (const item of CARE_ITEMS.filter((c) => careItemCovers(task.careItem, c.id))) {
+      const days = dosesByItem.get(item.id) || [];
+      for (const c of list) if (c.status === 'completed') days.push(doseDate(c));
+      dosesByItem.set(item.id, days);
+    }
   }
   // Look back to the oldest of the items' last doses (or first days), so an
   // "Overdue since" date is the real first missed day.
   const floor = addDays(t, -PREVENTION_MAX_LOOKBACK_DAYS);
   let from = addDays(t, -31);
   for (const x of careTasks) {
-    const doses = (dosesByItem.get(x.careItem) || []).filter((d) => compare(d, t) <= 0).sort(compare);
-    const since = doses.length ? doses[doses.length - 1] : x.startDate;
-    if (compare(since, from) < 0) from = since;
+    for (const item of CARE_ITEMS.filter((c) => careItemCovers(x.careItem, c.id))) {
+      const doses = (dosesByItem.get(item.id) || []).filter((d) => compare(d, t) <= 0).sort(compare);
+      const since = doses.length ? doses[doses.length - 1] : x.startDate;
+      if (compare(since, from) < 0) from = since;
+    }
   }
   if (compare(from, floor) < 0) from = floor;
   const around = careTasks.length ? await repo.getOccurrences(dog.id, from, addDays(t, PREVENTION_LOOKAHEAD_DAYS)) : [];
@@ -130,7 +135,7 @@ export async function dashboardView(ctx) {
     h('h2', { id: 'prevention-h' }, 'Monthly prevention'),
     h('p', { class: 'muted small' }, "Blue Star's handler manual: heartworm and flea prevention must be given monthly."),
     h('ul', { class: 'simple-list', 'data-prevention': '' }, CARE_ITEMS.map((item) => {
-      const s = preventionStatus(around.filter((/** @type {any} */ o) => o.task?.careItem === item.id), t, dosesByItem.get(item.id) || []);
+      const s = preventionStatus(around.filter((/** @type {any} */ o) => careItemCovers(o.task?.careItem, item.id)), t, dosesByItem.get(item.id) || []);
       const ago = s.lastGiven ? diffDays(s.lastGiven, t) : null;
       const given = s.lastGiven
         ? `Last given ${ago === 0 ? 'today' : ago === 1 ? 'yesterday' : shortDate(s.lastGiven)}`

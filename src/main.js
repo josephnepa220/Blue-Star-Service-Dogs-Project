@@ -63,7 +63,11 @@ function registerRoutes() {
   addRoute('/dog/new', dogFormView);
   addRoute('/dog/:id', dogFormView);
   // The training-program release kept Weekly Homework at #/homework.
-  addRoute('/homework', (/** @type {any} */ ctx) => { ctx.navigate('/library/homework', { replace: true }); return document.createElement('div'); });
+  addRoute('/homework', (/** @type {any} */ ctx) => {
+    const week = typeof ctx.query.week === 'string' ? `?week=${encodeURIComponent(ctx.query.week)}` : '';
+    ctx.navigate(`/library/homework${week}`, { replace: true });
+    return document.createElement('div');
+  });
 }
 
 /** @param {any} err */
@@ -171,6 +175,13 @@ async function boot() {
         await ensureBlueStarContent(rawRepo, await fetchBlueStarPack());
       } catch (err) {
         console.warn('Blue Star standard tasks were not loaded:', err);
+      }
+      try {
+        // Medication reminders from the training-program release count on Home
+        // (a restore also does this, in the data layer).
+        await rawRepo.linkTrainingProgramPresets();
+      } catch (err) {
+        console.warn('Earlier medication reminders were not linked:', err);
       }
     },
     async signOut() {

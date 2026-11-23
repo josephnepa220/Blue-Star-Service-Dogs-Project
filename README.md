@@ -74,11 +74,11 @@ The manual is not stored in this repository. A teacher opens **Library → Handl
 These came from a second update (the training program) and were combined with the accounts above:
 
 - **32 sample commands**, including standard service-dog tasks (wait, block, cover, retrieve a named item, lights, alert to a sound, get help, deep pressure therapy, find the exit, load into a vehicle). All are labeled **Sample** for a trainer to review. A sample you delete stays deleted when the sample pack is updated; **Settings → Restore sample commands** brings them back.
-- **Repetitions:** Log practice records repetitions as well as minutes. Each practice entry shows who logged it, and Progress totals the repetitions.
+- **Repetitions:** Log practice records repetitions as well as minutes. Each practice entry, on the command and in Progress, shows who logged it to anyone allowed to see that name (teachers see everyone; students see themselves, teachers, and classmates on a task they share). Progress totals the repetitions.
 - **Trainer sign-off:** on a command, a teacher presses **Trainer sign-off**. It records the teacher's name and the date and never changes the progress level. Students see it but cannot sign off.
 - **First run:** the welcome screen can add heartworm and flea/tick prevention to the calendar, monthly from that day.
 
-Its handlers-and-trainers list, its behavior checklist, its Homework tab, and its medication presets were replaced by the accounts, the Library's Weekly Homework (from Blue Star's sheet), and Monthly prevention on Home. Anything it saved stays on the device and in backups. See [docs/DECISIONS.md](docs/DECISIONS.md) D14.
+Its handlers-and-trainers list, its behavior checklist, its Homework tab, and its medication presets were replaced by the accounts, the Library's Weekly Homework (from Blue Star's sheet), and Monthly prevention on Home. Anything it saved stays on the device and in backups, and the medication reminders its presets made (including the all-in-one flea, tick, and heartworm one) count under Monthly prevention. See [docs/DECISIONS.md](docs/DECISIONS.md) D13 and D14.
 
 ## Back up your data
 

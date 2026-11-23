@@ -9,7 +9,7 @@ import {
 } from '../lib/recurrence.js';
 import {
   validateTask, validateDog, validateCommand, validateSession, validateFeedback, validateStandardTask,
-  validateManualSection, validateHomework, PROGRESS_STATES, CATEGORY_IDS,
+  validateManualSection, validateHomework, PROGRESS_STATES, CATEGORY_IDS, CARE_ITEMS, CARE_ITEM_BOTH,
 } from '../lib/validate.js';
 import { MAX_VIDEO_BYTES } from '../lib/video.js';
 import { STORE_NAMES } from './db.js';
@@ -36,6 +36,43 @@ export const DEFAULT_SETTINGS = Object.freeze({
 const ALL_TASKS = () => true;
 
 export const OVERDUE_LOOKBACK_DAYS = 7;
+
+/**
+ * The monthly medication tasks the training-program release's presets made
+ * (its Add task buttons and its welcome checkbox), by their exact title. They
+ * are the same prevention Home tracks, so they are linked to it.
+ */
+export const TRAINING_PROGRAM_PRESETS = {
+  'heartworm prevention': CARE_ITEMS[0].id,
+  'flea and tick prevention': CARE_ITEMS[1].id,
+  'flea, tick, and heartworm prevention': CARE_ITEM_BOTH.id,
+};
+
+/**
+ * Links the training-program release's medication preset tasks to
+ * "Monthly prevention" on Home, so their doses count and Home does not offer
+ * to add the same medication again. Only a task that was never marked either
+ * way (no careItem field at all) is changed: a Medication task that repeats
+ * every month and whose title is one of the presets' (ignoring capitals and
+ * spaces at either end). Runs at start-up and after every restore; running it
+ * again changes nothing. A teacher can unlink a task with "Counts as: Nothing".
+ * @param {any} db
+ * @returns {Promise<number>} how many tasks were linked
+ */
+export async function linkTrainingProgramPresets(db) {
+  let linked = 0;
+  await db.tx(['careTasks'], 'readwrite', async (/** @type {any} */ t) => {
+    for (const task of await t.getAll('careTasks')) {
+      const r = task.recurrence;
+      if ('careItem' in task || task.category !== 'medication' || r?.frequency !== 'monthly' || (r.interval ?? 1) !== 1) continue;
+      const item = /** @type {Record<string,string>} */ (TRAINING_PROGRAM_PRESETS)[String(task.title || '').trim().toLowerCase()];
+      if (!item) continue;
+      await t.put('careTasks', { ...task, careItem: item });
+      linked++;
+    }
+  });
+  return linked;
+}
 
 export class ValidationError extends Error {
   /** @param {Record<string,string>} errors */
@@ -571,6 +608,9 @@ export function createRepo(db) {
       if (!by || typeof by.id !== 'string' || typeof by.name !== 'string') throw new ValidationError({ trainerId: 'Sign in as a teacher to sign off.' });
       return repo.updateProgress(dogId, commandId, { signOff: { trainerId: by.id, trainerName: by.name, signedOn: today() } });
     },
+
+    /** See linkTrainingProgramPresets above. */
+    linkTrainingProgramPresets() { return linkTrainingProgramPresets(db); },
 
     /** @param {string} id */
     getSession(id) { return db.get('trainingSessions', id); },

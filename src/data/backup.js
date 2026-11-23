@@ -2,7 +2,7 @@
 // Export and import of all app data as one JSON file. See docs/DATA_MODEL.md.
 import { BACKUP_STORE_NAMES } from './db.js';
 import { nowIso, isValidDate } from '../lib/dates.js';
-import { DEFAULT_SETTINGS } from './repo.js';
+import { DEFAULT_SETTINGS, linkTrainingProgramPresets } from './repo.js';
 import { CARE_ITEM_IDS } from '../lib/validate.js';
 
 export const APP_ID = 'service-dog-companion';
@@ -270,16 +270,6 @@ function isNewer(a, b) {
 }
 
 /**
- * Stores only the training-program release wrote (handlers and trainers, its
- * behavior list and ticks). No screen shows or recreates them now, so a
- * backup with no section for one (made by a version that never had it)
- * leaves that store as it is, even when replacing.
- */
-const PROGRAM_STORES = ['people', 'behaviors', 'behaviorChecks'];
-/** @param {any} data */
-const programStoresKept = (data) => new Set(PROGRAM_STORES.filter((n) => !Array.isArray(data.stores[n])));
-
-/**
  * Counts what an import would change, without writing.
  * @param {import('./db.js').Database} db @param {any} data @param {'replace'|'merge'} mode
  */
@@ -295,11 +285,10 @@ export async function previewImport(db, data, mode) {
     match = matchAccounts(await db.getAll('users'), data.stores.users ?? []);
     source = applyRemap(data.stores, match.remap);
   }
-  const programKept = programStoresKept(data);
   for (const name of STORE_NAMES) {
     const incoming = source[name] ?? [];
     if (mode === 'replace') {
-      const kept = (name === 'users' && incoming.length === 0) || programKept.has(name);
+      const kept = name === 'users' && incoming.length === 0;
       summary[name] = { incoming: incoming.length, added: incoming.length, updated: 0, ...(kept ? { kept: true } : {}) };
       continue;
     }
@@ -332,9 +321,7 @@ export async function previewImport(db, data, mode) {
  * account whose sign-in name is already used here; when the role matches, the
  * backup's tasks, feedback, homework, and history for that person are moved
  * onto the account here so nothing is left pointing at a missing account.
- * Sign-in sessions are never part of a backup. The training program's people,
- * behaviors, and behavior ticks are kept when the backup has no section for
- * them (see PROGRAM_STORES).
+ * Sign-in sessions are never part of a backup.
  * @param {import('./db.js').Database} db @param {any} data @param {'replace'|'merge'} mode
  */
 export async function importBackup(db, data, mode) {
@@ -346,12 +333,10 @@ export async function importBackup(db, data, mode) {
   /** @type {{remap: Map<string,string>, conflicts: string[]}} */
   let match = { remap: new Map(), conflicts: [] };
   const keepUsers = stores.users.length === 0;
-  const programKept = programStoresKept(data);
   await db.tx(STORE_NAMES, 'readwrite', async (t) => {
     if (mode === 'replace') {
       for (const name of STORE_NAMES) {
         if (name === 'users' && keepUsers) continue;
-        if (programKept.has(name)) continue;
         await t.clear(name);
       }
     }
@@ -386,6 +371,9 @@ export async function importBackup(db, data, mode) {
       }
     }
   });
+  // Medication reminders from the training-program release in the backup
+  // count under Monthly prevention straight away, as they do at start-up.
+  await linkTrainingProgramPresets(db);
   return {
     added,
     updated,

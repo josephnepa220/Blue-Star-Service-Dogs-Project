@@ -31,10 +31,22 @@ export const CARE_ITEMS = [
   { id: 'heartworm-prevention', label: 'Heartworm prevention' },
   { id: 'flea-tick-prevention', label: 'Flea/tick prevention' },
 ];
-export const CARE_ITEM_IDS = CARE_ITEMS.map((c) => c.id);
+/** One task for an all-in-one product, which counts as a dose of both items. */
+export const CARE_ITEM_BOTH = { id: 'heartworm-flea-tick-prevention', label: 'Heartworm and flea/tick prevention (all-in-one)' };
+/** Every value a task's careItem may hold. */
+export const CARE_ITEM_IDS = [...CARE_ITEMS.map((c) => c.id), CARE_ITEM_BOTH.id];
 /** @param {string} id */
 export function careItemLabel(id) {
+  if (id === CARE_ITEM_BOTH.id) return CARE_ITEM_BOTH.label;
   return CARE_ITEMS.find((c) => c.id === id)?.label ?? '';
+}
+/**
+ * Whether a task marked `careItem` counts as a dose of the Home item `itemId`.
+ * @param {string|null|undefined} careItem @param {string} itemId
+ */
+export function careItemCovers(careItem, itemId) {
+  if (!CARE_ITEMS.some((c) => c.id === itemId)) return false;
+  return careItem === itemId || careItem === CARE_ITEM_BOTH.id;
 }
 
 export const PROGRESS_STATES = [

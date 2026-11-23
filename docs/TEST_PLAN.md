@@ -63,8 +63,8 @@ Tests run in the browser with no installed tooling. Each test uses a throwaway I
 | Suite | Result |
 |---|---|
 | Static check (imports, service-worker precache list, JSON) | Pass |
-| Unit and integration, `tests/index.html` | 112 passed, 0 failed |
-| End-to-end, `tests/e2e.html` | 41 passed, 0 failed |
+| Unit and integration, `tests/index.html` | 114 passed, 0 failed |
+| End-to-end, `tests/e2e.html` | 42 passed, 0 failed |
 
 The training-program update was merged into `main` first (merge `c47d26f`), so this branch merges `main` in. Where both updates built the same thing, this update's version stayed (DECISIONS D14). The training-program tests were kept where their feature was kept, rewritten where the feature now works through accounts, and removed only where the feature itself was replaced:
 
@@ -74,12 +74,14 @@ The training-program update was merged into `main` first (merge `c47d26f`), so t
 | Version 1 database upgrades and keeps its data | Kept, now for version 3 and every store. New: a device on either version 2 upgrades and keeps that version's records |
 | Medication presets repeat monthly (short months) | Rewritten for Monthly prevention: the same dates, plus the prevention item and the manual's rule |
 | Handlers and trainers recorded on practice; trainer sign-off | Rewritten: practice records repetitions and the signed-in account; a sign-off records the teacher and never changes progress; only teachers sign off (unit and end-to-end), and a progress update cannot set or clear one |
-| Behavior ticks go with the dog; program data survives export and import | Rewritten against records the training-program release saved: deleting a dog removes its ticks, and its people, behaviors, and ticks survive export and import, including from backups that have no section for them |
+| Behavior ticks go with the dog; program data survives export and import | Rewritten against records the training-program release saved: deleting a dog removes its ticks, and its people, behaviors, and ticks survive export and import; replacing from an older backup clears them like everything else, and merging leaves them |
 | Weekly homework sums and "day meets homework" (unit); homework grid and behavior checklist (end-to-end) | Removed with the per-command homework targets and the made-up checklist. The Library's Weekly Homework has its own tests above. Its old address now opens the Library's (end-to-end) |
 | Handlers and trainers added and assigned to a dog; a removed handler kept on dog save | Removed with that list. New: saving a dog keeps the handler and trainer it already had (unit) |
-| Medication preset on Add task (end-to-end) | Removed with the presets. New: first-run setup can add both prevention tasks (end-to-end) |
+| Medication preset on Add task (end-to-end) | Removed with the presets. New: first-run setup can add both prevention tasks (end-to-end), and the tasks the presets made count under Monthly prevention, the all-in-one one for both (unit and end-to-end) |
 
-Each new rule was broken on purpose, one at a time, and its test failed: progress updates passing a sign-off through, students allowed to sign off, students shown the sign-off or Remove buttons, replace clearing training-program records a backup has no section for, the database staying at version 2 (3 tests fail), deleting a dog leaving its ticks, repetitions dropped, the first-run prevention box doing nothing, and the old Weekly Homework address not redirecting. Comparing the new deleted-samples setting by reference made a fresh device ignore a backup's settings; 2 tests fail, so the check now compares values.
+An independent check of the combined version found that the training-program release's medication reminders did not count under Monthly prevention (so Home invited a second task for the same medication), and five smaller things: samples deleted before deletions were tracked came back with the new pack, Replace kept the training-program records although its confirmation says everything is replaced, Progress did not name who logged new practice, the Remove sign-off button could break mid-word on a phone, and an old Weekly Homework link to one week lost the week. All six are fixed and tested. A second independent check of those fixes found that a Merge restore did not link the old reminders until the app was next opened (and saving one in that window unlinked it for good), plus three doc sentences that said more or less than the code does; the link now runs after every restore, and the docs match.
+
+Each new rule was broken on purpose, one at a time, and its test failed: progress updates passing a sign-off through, students allowed to sign off, students shown the sign-off or Remove buttons, the all-in-one reminder counting for one item only, old reminders never linked (in the data layer, at start-up, and after a restore), reminders every 3 months or with typed titles handled wrongly, a task marked Nothing being linked, samples deleted before tracking coming back, Replace keeping training-program records, the sign-off banner not wrapping (its button broke onto 3 lines), an old homework link dropping its week, Progress showing no name, the database staying at version 2 (3 tests fail), deleting a dog leaving its ticks, repetitions dropped, the first-run prevention box doing nothing, and the old Weekly Homework address not redirecting. Comparing the new deleted-samples setting by reference made a fresh device ignore a backup's settings; 2 tests fail, so the check now compares values.
 
 Not run: Safari on a real iPad, Firefox, and printing on paper.
 

@@ -953,7 +953,8 @@ describe('training program', () => {
     assert.equal(saved.loggedBy, state.ids.teacher);
     await go('/progress');
     assert.ok(text(main()).includes('Repetitions'), 'Progress totals the repetitions');
-    assert.ok(text(main()).includes('12 reps'));
+    const item = $$('.history-item').find((x) => text(x).includes('12 reps'));
+    assert.ok(item && text(item).includes(TEACHER.name), 'Progress names who logged it too');
   });
 
   test('a teacher signs off a command; students see it but cannot sign off', async () => {
@@ -986,6 +987,16 @@ describe('training program', () => {
     await signIn(TEACHER);
 
     await go('/training/sit');
+    frame.style.width = '320px';
+    await sleep(80);
+    try {
+      const btn = byText('main button', 'Remove sign-off');
+      // One line is 44px; two lines are about 55px.
+      assert.ok(btn.getBoundingClientRect().height < 50, `the button keeps its label on one line on a phone (${Math.round(btn.getBoundingClientRect().height)}px)`);
+    } finally {
+      frame.style.width = '1024px';
+      await sleep(80);
+    }
     byText('main button', 'Remove sign-off').click();
     dlg = await openDialog();
     await rendered(() => byText('button', 'Remove', dlg).click(), '/training/sit');
@@ -996,6 +1007,8 @@ describe('training program', () => {
   test("the training program's Weekly Homework address opens the Library's Weekly Homework", async () => {
     await rendered(() => { win().location.hash = '#/homework'; }, '/library/homework');
     assert.equal(h1(), 'Weekly Homework');
+    await rendered(() => { win().location.hash = '#/homework?week=2026-11-16'; }, '/library/homework');
+    assert.ok(win().location.hash.includes('week=2026-11-16'), 'a link to one week keeps its week');
   });
 });
 
@@ -1153,6 +1166,35 @@ describe('monthly prevention', () => {
     assert.deepEqual(audit(), []);
     await signOut();
     await signIn(TEACHER);
+  });
+
+  test("the training program's all-in-one medication reminder counts for both", async () => {
+    const row = (id) => $(`[data-care-item="${id}"]`);
+    const before = app().dog.id;
+    const dog = await app().repo.saveDog({ name: 'Pepper' });
+    await app().repo.updateSettings({ activeDogId: dog.id });
+    try {
+      // Saved the way the training-program release saved it: no careItem field.
+      const made = await app().repo.createTask(dog.id, {
+        title: 'Flea, tick, and heartworm prevention', category: 'medication', startDate: T, time: null,
+        recurrence: { frequency: 'monthly', interval: 1, dayOfMonth: Number(T.slice(8)), endDate: null },
+      });
+      const { careItem, ...old } = await app().db.get('careTasks', made.id);
+      await app().db.put('careTasks', old);
+      await app().restoreBuiltInContent();
+      await app().reload();
+      await go('/');
+      await waitFor(() => row('heartworm-prevention'), { message: 'the Monthly prevention card' });
+      assert.equal(row('heartworm-prevention').dataset.state, 'due-today');
+      assert.equal(row('flea-tick-prevention').dataset.state, 'due-today', 'one task covers both');
+      assert.ok(!$('[data-prevention] a[href*="care="]'), 'Home does not offer to add the same medication again');
+      assert.equal((await app().db.get('careTasks', made.id)).careItem, 'heartworm-flea-tick-prevention');
+      await go(`/task/${made.id}/edit?d=${T}&scope=all`);
+      assert.equal(control('Counts as').value, 'heartworm-flea-tick-prevention');
+    } finally {
+      await app().repo.updateSettings({ activeDogId: before });
+      await app().reload();
+    }
   });
 });
 
