@@ -1,0 +1,336 @@
+// Accounts, roles, and the guarded data layer. All people and PINs here are
+// made up; each test uses its own throwaway database.
+import { describe, test, assert } from './runner.js';
+import { openDatabase, deleteDatabase } from '../src/data/db.js';
+import { createRepo } from '../src/data/repo.js';
+import { createAccounts, SESSION_IDLE_MINUTES, MAX_FAILED_SIGNINS } from '../src/data/accounts.js';
+import { createGuardedRepo } from '../src/data/guard.js';
+import { can, canSeeTask, canManageTask, canSeeFeedback, canEditHomework, PERMISSIONS } from '../src/data/policy.js';
+import { hashSecret, pbkdf2Js, toHex, sha256, safeEqual } from '../src/lib/crypto.js';
+import { pinProblem, validateUser, validateHomework, homeworkTotalMinutes } from '../src/lib/validate.js';
+import { buildExport, importBackup } from '../src/data/backup.js';
+import { setNow } from '../src/lib/clock.js';
+import { addDays } from '../src/lib/dates.js';
+
+const TODAY = '2026-11-02';
+const enc = new TextEncoder();
+let counter = 0;
+
+const TEACHER = { role: 'teacher', name: 'Test Teacher', username: 'tteacher', pin: 'maple-cedar-91' };
+const STUDENT_A = { role: 'student', name: 'Student Alpha', username: 'salpha', pin: '4826' };
+const STUDENT_B = { role: 'student', name: 'Student Bravo', username: 'sbravo', pin: '7351' };
+
+/** Fresh database with a teacher, two students, a dog, and a guarded repo. */
+async function withWorld(fn) {
+  const name = `sdc-auth-test-${Date.now()}-${++counter}`;
+  const db = await openDatabase(name);
+  const raw = createRepo(db);
+  const accounts = createAccounts(db);
+  const repo = createGuardedRepo(raw, accounts);
+  setNow(`${TODAY}T10:00:00`);
+  try {
+    const teacher = (await accounts.createUser(TEACHER)).user;
+    const a = (await accounts.createUser(STUDENT_A)).user;
+    const b = (await accounts.createUser(STUDENT_B)).user;
+    const dog = await raw.saveDog({ name: 'Rex' });
+    const as = async (who) => { const u = { teacher: TEACHER, a: STUDENT_A, b: STUDENT_B }[who]; await accounts.authenticate(u.role, u.username, u.pin); };
+    await fn({ db, raw, accounts, repo, teacher, a, b, dog, as });
+  } finally {
+    setNow(null);
+    db.close();
+    await deleteDatabase(name);
+  }
+}
+
+const taskInput = (over = {}) => ({ title: 'Practice Back', category: 'training', startDate: TODAY, time: null, recurrence: null, ...over });
+
+describe('crypto: PBKDF2-SHA256', () => {
+  test('SHA-256 matches the standard test vector', () => {
+    assert.equal(toHex(sha256(enc.encode('abc'))), 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad');
+  });
+  test('the JavaScript version matches published PBKDF2-HMAC-SHA256 vectors', () => {
+    const salt = enc.encode('salt');
+    assert.equal(toHex(pbkdf2Js(enc.encode('password'), salt, 1)), '120fb6cffcf8b32c43e7225256c4f837a86548c92ccc35480805987cb70be17b');
+    assert.equal(toHex(pbkdf2Js(enc.encode('password'), salt, 2)), 'ae4d0c95af6b46d32d0adff928f06dd02a303f8ef3c251dfd6e2d85a95474c43');
+    assert.equal(toHex(pbkdf2Js(enc.encode('password'), salt, 4096)), 'c5e478d59288c841aa530db6845c4c8d962893a001ce4e11a4963873aa98134a');
+    assert.equal(toHex(pbkdf2Js(enc.encode('passwd'), salt, 1)), '55ac046e56e3089fec1691c22544b605f94185216dde0465e68b9d57c20dacbc');
+  });
+  test('Web Crypto and the JavaScript fallback give the same hash', async () => {
+    const salt = '0123456789abcdef0123456789abcdef';
+    const web = await hashSecret('4826', salt, 1000);
+    const js = await hashSecret('4826', salt, 1000, { forceJs: true });
+    assert.equal(web, js);
+    assert.equal(web.length, 64);
+    assert.ok(web !== await hashSecret('4827', salt, 1000), 'different PINs, different hashes');
+  });
+  test('safeEqual compares whole strings', () => {
+    assert.ok(safeEqual('abcd', 'abcd'));
+    assert.ok(!safeEqual('abcd', 'abce'));
+    assert.ok(!safeEqual('abc', 'abcd'));
+    assert.ok(!safeEqual(undefined, 'abcd'));
+  });
+});
+
+describe('account validation', () => {
+  test('PINs: length by role, and easy ones are refused', () => {
+    assert.equal(pinProblem('4826', 'student'), '');
+    assert.match(pinProblem('482', 'student'), /at least 4/);
+    assert.match(pinProblem('4826', 'teacher'), /at least 6/);
+    assert.match(pinProblem('1111', 'student'), /too easy/);
+    assert.match(pinProblem('123456', 'teacher'), /too easy/);
+  });
+  test('sign-in names are normalized and checked', () => {
+    const ok = validateUser({ role: 'student', name: ' Alex ', username: ' AlexR ', pin: '4826', pinConfirm: '4826' });
+    assert.ok(ok.ok);
+    assert.equal(ok.value.username, 'alexr');
+    assert.equal(ok.value.name, 'Alex');
+    assert.ok(!validateUser({ role: 'admin', name: 'X', username: 'xx1', pin: '4826' }).ok, 'unknown role');
+    assert.ok(!validateUser({ role: 'student', name: 'X', username: 'a b', pin: '4826' }).ok, 'space in name');
+    assert.equal(validateUser({ role: 'student', name: 'X', username: 'abc', pin: '4826', pinConfirm: '4827' }).errors.pinConfirm, 'The two PINs do not match.');
+  });
+});
+
+describe('role rules (policy)', () => {
+  const teacher = { id: 't', role: 'teacher' };
+  const student = { id: 's', role: 'student' };
+  test('students cannot manage people, data, or the Library', () => {
+    for (const action of ['people.manage', 'data.export', 'data.import', 'data.deleteAll', 'library.manage', 'dogs.manage', 'tasks.assign', 'settings.app', 'homework.review']) {
+      assert.ok(!can(student, action), action);
+      assert.ok(can(teacher, action), `teacher ${action}`);
+    }
+    assert.ok(!can({ ...teacher, active: false }, 'people.manage'), 'turned-off accounts can do nothing');
+    assert.ok(!can({ id: 'x', role: 'admin' }, 'tasks.create'), 'unknown roles can do nothing');
+    assert.ok(Object.keys(PERMISSIONS).length === 2);
+  });
+  test('task visibility and management', () => {
+    const mine = { assigneeId: 's', createdBy: 's' };
+    const fromTeacher = { assigneeId: 's', createdBy: 't' };
+    const everyone = { assigneeId: null, createdBy: 't' };
+    const other = { assigneeId: 'o', createdBy: 't' };
+    assert.ok(canSeeTask(student, mine) && canSeeTask(student, fromTeacher) && canSeeTask(student, everyone));
+    assert.ok(!canSeeTask(student, other));
+    assert.ok(canManageTask(student, mine));
+    assert.ok(!canManageTask(student, fromTeacher) && !canManageTask(student, everyone));
+    assert.ok(canManageTask(teacher, other));
+  });
+  test('feedback and homework privacy', () => {
+    const task = { assigneeId: null };
+    assert.ok(canSeeFeedback(student, { studentId: 's' }, task));
+    assert.ok(canSeeFeedback(student, { studentId: null }, task));
+    assert.ok(!canSeeFeedback(student, { studentId: 'o' }, task));
+    assert.ok(canSeeFeedback(teacher, { studentId: 'o' }, task));
+    assert.ok(canEditHomework(student, { studentId: 's' }) && !canEditHomework(student, { studentId: 'o' }));
+  });
+});
+
+describe('weekly homework validation', () => {
+  const week = Array.from({ length: 7 }, (_, i) => addDays('2026-11-02', i));
+  test('times and minutes are whole numbers in range and totals add up', () => {
+    const ok = validateHomework({ team: 'Alpha and Rex', checks: ['pottied', 'not-a-check'], rows: [{ label: 'Back', days: { [week[0]]: { times: '3', minutes: '15' }, [week[2]]: { times: 1, minutes: 5 } } }] }, week);
+    assert.ok(ok.ok);
+    assert.deepEqual(ok.value.checks, ['pottied'], 'unknown checks are dropped');
+    assert.equal(homeworkTotalMinutes(ok.value), 20);
+    const bad = validateHomework({ rows: [{ label: 'Back', days: { [week[0]]: { times: '-1', minutes: '2.5' } } }] }, week);
+    assert.ok(!bad.ok);
+    assert.ok(Object.keys(bad.errors).some((k) => k.endsWith('-times')) && Object.keys(bad.errors).some((k) => k.endsWith('-minutes')));
+    assert.ok(!validateHomework({ rows: [{ label: '', days: {} }] }, week).ok, 'rows need a name');
+  });
+});
+
+describe('accounts and sessions', () => {
+  test('wrong PIN, wrong role, and unknown names all get the same message', () => withWorld(async ({ accounts }) => {
+    const e1 = await assert.rejects(() => accounts.authenticate('student', 'salpha', '0000'));
+    const e2 = await assert.rejects(() => accounts.authenticate('teacher', 'salpha', '4826'));
+    const e3 = await assert.rejects(() => accounts.authenticate('teacher', 'nobody', 'whatever1'));
+    assert.equal(e1.code, 'invalid');
+    assert.equal(e2.message.replace('a teacher', 'X'), e3.message.replace('a teacher', 'X'));
+    assert.ok(!(await accounts.currentSession()).user, 'nobody is signed in');
+    const ok = await accounts.authenticate('student', ' SALPHA ', '4826');
+    assert.equal(ok.user.role, 'student');
+    assert.equal(ok.user.pinHash, undefined, 'secrets never leave the accounts module');
+  }));
+
+  test('choosing Teacher Login never grants teacher access', () => withWorld(async ({ accounts, repo }) => {
+    await assert.rejects(() => accounts.authenticate('teacher', STUDENT_A.username, STUDENT_A.pin), /match a teacher/);
+    await accounts.authenticate('student', STUDENT_A.username, STUDENT_A.pin);
+    assert.equal((await repo.whoAmI()).role, 'student');
+    await assert.rejects(() => repo.listPeople().then(() => repo.createPerson({ ...STUDENT_B, username: 'sneaky1' })), /not allowed/);
+  }));
+
+  test(`${MAX_FAILED_SIGNINS} wrong PINs lock that name for a minute`, () => withWorld(async ({ accounts }) => {
+    for (let i = 0; i < MAX_FAILED_SIGNINS; i++) await assert.rejects(() => accounts.authenticate('student', 'salpha', '0000'));
+    const e = await assert.rejects(() => accounts.authenticate('student', 'salpha', '4826'), /Too many tries/);
+    assert.equal(e.code, 'locked');
+    setNow(`${TODAY}T10:01:05`);
+    assert.ok((await accounts.authenticate('student', 'salpha', '4826')).user, 'works again after the wait');
+  }));
+
+  test('sessions end after inactivity, after 12 hours, and on sign-out', () => withWorld(async ({ accounts, as }) => {
+    await as('a');
+    setNow(`${TODAY}T10:${String(SESSION_IDLE_MINUTES - 1).padStart(2, '0')}:00`);
+    assert.ok((await accounts.currentSession()).user, 'still signed in just before the limit');
+    setNow(`${TODAY}T11:15:00`);
+    const r = await accounts.currentSession();
+    assert.equal(r.user, null);
+    assert.equal(r.reason, 'expired');
+    await as('a');
+    for (let hr = 11; hr <= 23; hr++) { setNow(`${TODAY}T${String(hr).padStart(2, '0')}:20:00`); await accounts.touch(); }
+    assert.equal((await accounts.currentSession()).reason, 'expired', '12-hour maximum');
+    setNow(`${TODAY}T10:00:00`);
+    await as('a');
+    setNow(`${TODAY}T11:00:00`);
+    await accounts.touch();
+    assert.equal((await accounts.currentSession()).reason, 'expired', 'a tap after the idle limit does not revive the session');
+    setNow(`${TODAY}T10:00:00`);
+    await as('a');
+    await accounts.signOut();
+    assert.equal((await accounts.currentSession()).reason, 'signed_out');
+  }));
+
+  test('turning an account off ends its session and blocks sign-in', () => withWorld(async ({ accounts, repo, a, as }) => {
+    await as('a');
+    await accounts.signOut();
+    await as('teacher');
+    await repo.updatePerson(a.id, { active: false });
+    await assert.rejects(() => accounts.authenticate('student', 'salpha', '4826'), /don't match/);
+    const me = await repo.whoAmI();
+    await assert.rejects(() => repo.updatePerson(me.id, { active: false }), /your own account/);
+  }));
+
+  test('a teacher recovery code resets the PIN once', () => withWorld(async ({ accounts }) => {
+    const { recoveryCode } = await accounts.createUser({ role: 'teacher', name: 'Second Teacher', username: 'tsecond', pin: 'oak-birch-27' }, { withRecoveryCode: true });
+    assert.match(recoveryCode, /^[A-Z2-9]{4}-[A-Z2-9]{4}-[A-Z2-9]{4}-[A-Z2-9]{4}$/);
+    const next = await accounts.recoverWithCode('tsecond', recoveryCode.toLowerCase(), 'pine-elm-638', 'pine-elm-638');
+    assert.ok(next && next !== recoveryCode, 'a new code replaces the used one');
+    await assert.rejects(() => accounts.recoverWithCode('tsecond', recoveryCode, 'pine-elm-639', 'pine-elm-639'), /don't match/);
+    assert.ok((await accounts.authenticate('teacher', 'tsecond', 'pine-elm-638')).user);
+  }));
+});
+
+describe('guarded data layer: cross-role denial', () => {
+  test('signed-out and expired sessions are refused', () => withWorld(async ({ repo, dog, as }) => {
+    const e = await assert.rejects(() => repo.listTasks(dog.id));
+    assert.equal(e.code, 'signed_out');
+    await as('a');
+    setNow(`${TODAY}T12:00:00`);
+    const e2 = await assert.rejects(() => repo.listTasks(dog.id));
+    assert.equal(e2.code, 'expired');
+  }));
+
+  test('students see only their own and everyone tasks', () => withWorld(async ({ repo, accounts, dog, a, b, as }) => {
+    await as('teacher');
+    const forA = await repo.createTask(dog.id, taskInput({ title: 'For A', assigneeId: a.id }));
+    const forB = await repo.createTask(dog.id, taskInput({ title: 'For B', assigneeId: b.id }));
+    await repo.createTask(dog.id, taskInput({ title: 'For everyone' }));
+    assert.equal(forA.createdBy, (await repo.whoAmI()).id);
+    await accounts.signOut();
+    await as('a');
+    const titles = (await repo.getOccurrences(dog.id, TODAY, TODAY)).map((o) => o.title).sort();
+    assert.deepEqual(titles, ['For A', 'For everyone']);
+    assert.equal(await repo.getTask(forB.id), null, 'cannot open another student’s task');
+    assert.equal(await repo.getOccurrence(forB.id, TODAY), null);
+    await assert.rejects(() => repo.setStatus(forB.id, TODAY, 'completed'), /no longer exists/);
+    await assert.rejects(() => repo.updateTask(forA.id, taskInput({ title: 'Changed' })), /Only a teacher/);
+    await assert.rejects(() => repo.deleteOccurrence(forA.id, TODAY, 'all'), /Only a teacher/);
+    // Teacher filter by student works too.
+    await accounts.signOut();
+    await as('teacher');
+    const onlyB = (await repo.getOccurrences(dog.id, TODAY, TODAY, { studentId: b.id })).map((o) => o.title).sort();
+    assert.deepEqual(onlyB, ['For B', 'For everyone']);
+  }));
+
+  test('students can add tasks only for themselves, and teachers can assign only to current students', () => withWorld(async ({ repo, accounts, dog, a, b, teacher, as }) => {
+    await as('a');
+    await assert.rejects(() => repo.createTask(dog.id, taskInput({ assigneeId: b.id })), /only add tasks for themselves/);
+    const own = await repo.createTask(dog.id, taskInput({ title: 'My practice' }));
+    assert.equal(own.assigneeId, a.id, 'assigned to themselves automatically');
+    assert.ok((await repo.taskAbilities(own)).manage, 'they can change their own task');
+    await repo.updateTask(own.id, taskInput({ title: 'My practice, longer' }));
+    await accounts.signOut();
+    await as('teacher');
+    await assert.rejects(() => repo.createTask(dog.id, taskInput({ assigneeId: teacher.id })), /current student/);
+    await repo.updatePerson(b.id, { active: false });
+    await assert.rejects(() => repo.createTask(dog.id, taskInput({ assigneeId: b.id })), /current student/);
+  }));
+
+  test('completion and feedback are independent and private', () => withWorld(async ({ repo, accounts, dog, a, as }) => {
+    await as('teacher');
+    const everyone = await repo.createTask(dog.id, taskInput({ title: 'Everyone task' }));
+    const fb = await repo.addFeedback({ taskId: everyone.id, occurrenceDate: TODAY, studentId: a.id, body: 'Nice heel work, Alpha.' });
+    assert.equal(fb.studentId, a.id);
+    assert.equal((await repo.getOccurrence(everyone.id, TODAY)).status, 'pending', 'feedback does not complete the task');
+    await accounts.signOut();
+    await as('b');
+    assert.equal((await repo.listFeedback(everyone.id)).length, 0, 'Bravo cannot see feedback meant for Alpha');
+    await repo.setStatus(everyone.id, TODAY, 'completed');
+    assert.equal((await repo.listFeedback(everyone.id)).length, 0, 'completing adds no feedback');
+    await accounts.signOut();
+    await as('a');
+    const mine = await repo.listFeedback(everyone.id);
+    assert.equal(mine.length, 1);
+    assert.equal(mine[0].authorName, 'Test Teacher');
+    await assert.rejects(() => repo.clearStatus(everyone.id, TODAY), /Only the person who marked this day/);
+    const own = await repo.addFeedback({ taskId: everyone.id, occurrenceDate: TODAY, studentId: 'someone-else', body: 'Question about this.' });
+    assert.equal(own.studentId, a.id, 'student feedback is always about themselves');
+    await assert.rejects(() => repo.addFeedback({ taskId: everyone.id, occurrenceDate: TODAY, body: '' }), /Write your feedback/);
+  }));
+
+  test('students cannot manage people, the Library, dogs, or backups', () => withWorld(async ({ repo, dog, b, as }) => {
+    await as('a');
+    const denied = [
+      () => repo.createPerson({ ...STUDENT_B, username: 'another1' }),
+      () => repo.resetPin(b.id, '9999', '9999'),
+      () => repo.updatePerson(b.id, { active: false }),
+      () => repo.saveStandardTask({ name: 'X', description: 'Y' }),
+      () => repo.deleteStandardTask('bss-alarm-clock'),
+      () => repo.saveManualSection({ title: 'X', body: 'Y' }),
+      () => repo.importManualPack({ format: 'sdc-manual-pack', sections: [{ id: 'a', title: 'A', body: 'B' }] }),
+      () => repo.saveCommand({ name: 'X' }),
+      () => repo.saveDog({ name: 'Other' }),
+      () => repo.deleteDogPermanently(dog.id),
+      () => repo.exportData(),
+      () => repo.importData({}, 'replace'),
+      () => repo.deleteAllData(),
+      () => repo.updateSettings({ showSampleContent: false }),
+      () => repo.reviewHomework('x', 'Good'),
+      () => repo.saveHomework({ dogId: dog.id, studentId: b.id, weekStart: TODAY, rows: [] }),
+      () => repo.getHomework(dog.id, b.id, TODAY),
+    ];
+    for (const [i, fn] of denied.entries()) {
+      const e = await assert.rejects(fn, undefined, `call ${i + 1} should be refused`);
+      assert.equal(e.code, 'forbidden', `call ${i + 1}: ${e.message}`);
+    }
+    // Display settings are allowed.
+    await repo.updateSettings({ textSize: 'large' });
+    assert.equal((await repo.getSettings()).textSize, 'large');
+  }));
+
+  test('homework: students fill in their own week, teachers review', () => withWorld(async ({ repo, accounts, dog, a, as }) => {
+    await as('a');
+    const hw = await repo.saveHomework({ dogId: dog.id, studentId: a.id, weekStart: TODAY, team: 'Alpha and Rex', checks: ['pottied'], rows: [{ label: 'Back', days: { [TODAY]: { times: 2, minutes: 10 } } }] });
+    assert.equal(homeworkTotalMinutes(hw), 10);
+    await accounts.signOut();
+    await as('teacher');
+    const list = await repo.listHomework(dog.id);
+    assert.equal(list.length, 1);
+    const reviewed = await repo.reviewHomework(hw.id, 'Good consistency.');
+    assert.equal(reviewed.review, 'Good consistency.');
+    await accounts.signOut();
+    await as('b');
+    assert.equal((await repo.listHomework(dog.id)).length, 0, 'Bravo sees only their own homework');
+  }));
+
+  test('backups carry accounts but never sessions, and an account-less backup keeps current accounts', () => withWorld(async ({ db, accounts, as }) => {
+    await as('teacher');
+    const data = JSON.parse(JSON.stringify(await buildExport(db)));
+    assert.equal(data.schemaVersion, 2);
+    assert.equal(data.stores.users.length, 3);
+    assert.equal(data.stores.authState, undefined);
+    const noUsers = { ...data, schemaVersion: 1, stores: { ...data.stores, users: [] } };
+    await importBackup(db, noUsers, 'replace');
+    assert.equal(await accounts.countUsers(), 3, 'accounts kept');
+    const clash = { ...data, stores: { ...data.stores, users: [{ ...data.stores.users[0], id: 'different-id' }] } };
+    await importBackup(db, clash, 'merge');
+    assert.equal(await accounts.countUsers(), 3, 'an incoming account with a taken sign-in name is skipped');
+  }));
+});

@@ -1,7 +1,7 @@
 // Integration tests: the repository and backup against real IndexedDB.
 // Each test uses its own throwaway database and deletes it afterwards.
 import { describe, test, assert } from './runner.js';
-import { openDatabase, deleteDatabase, STORE_NAMES } from '../src/data/db.js';
+import { openDatabase, deleteDatabase, STORE_NAMES, BACKUP_STORE_NAMES } from '../src/data/db.js';
 import { createRepo } from '../src/data/repo.js';
 import { applyContentPack, fetchSeedPack, ensureSeed } from '../src/data/seed.js';
 import { buildExport, importBackup, validateBackup, previewImport } from '../src/data/backup.js';
@@ -284,11 +284,13 @@ describe('backup', () => {
       await repo.saveCommand({ ...sit, video: { type: 'file', pendingFile: new File([new Uint8Array([9, 8, 7, 6])], 'v.webm', { type: 'video/webm' }) } });
       exported = JSON.parse(JSON.stringify(await buildExport(db)));
       assert.ok(validateBackup(exported).ok);
+      // Sign-in sessions and lockouts stay on the device they belong to.
+      assert.equal(exported.stores.authState, undefined);
     });
     await withRepo(async (repo, db) => {
       const res = await importBackup(db, exported, 'replace');
       assert.ok(res.added > 0);
-      for (const store of STORE_NAMES) {
+      for (const store of BACKUP_STORE_NAMES) {
         assert.equal((await db.getAll(store)).length, exported.stores[store].length, store);
       }
       const dog = await repo.getActiveDog();
