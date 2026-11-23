@@ -19,11 +19,13 @@ export async function dogFormView(ctx) {
   const birthInput = h('input', { type: 'date', class: 'input', value: dog?.birthDate || '', max: today() });
   const breedInput = textInput({ value: dog?.breed || '', maxlength: 60 });
   const notesInput = textArea({ value: dog?.notes || '', maxlength: 2000 });
-  const people = await repo.listPeople();
+  const allPeople = await repo.listPeople({ includeArchived: true });
+  const people = allPeople.filter((/** @type {any} */ p) => !p.archivedAt);
   /** @param {string} role @param {string|null|undefined} current */
   const personSelect = (role, current) => {
-    const list = people.filter((/** @type {any} */ p) => p.role === role || p.id === current);
-    const sel = selectInput([{ value: '', label: 'Not assigned' }, ...list.map((/** @type {any} */ p) => ({ value: p.id, label: p.name }))]);
+    // A removed person stays assigned until someone picks another, so saving never clears them silently.
+    const list = allPeople.filter((/** @type {any} */ p) => (p.role === role && !p.archivedAt) || p.id === current);
+    const sel = selectInput([{ value: '', label: 'Not assigned' }, ...list.map((/** @type {any} */ p) => ({ value: p.id, label: p.archivedAt ? `${p.name} (removed)` : p.name }))]);
     sel.value = list.some((/** @type {any} */ p) => p.id === current) ? /** @type {string} */ (current) : '';
     return sel;
   };

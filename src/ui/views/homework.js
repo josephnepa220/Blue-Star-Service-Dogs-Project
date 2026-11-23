@@ -215,7 +215,7 @@ export async function homeworkView(ctx) {
 
   async function editBehaviors() {
     const nameInput = textInput({ maxlength: 80, autocomplete: 'off' });
-    const list = h('ul', { class: 'simple-list' }, behaviors.map((/** @type {any} */ b) =>
+    const item = (/** @type {any} */ b) =>
       h('li', null, h('span', null, b.name),
         h('button', {
           type: 'button', class: 'btn btn-ghost btn-small', 'aria-label': `Remove ${b.name}`,
@@ -228,7 +228,8 @@ export async function homeworkView(ctx) {
               changed = true;
             } catch (err) { toastError(err); }
           },
-        }, icon('trash'), 'Remove'))));
+        }, icon('trash'), 'Remove'));
+    const list = h('ul', { class: 'simple-list' }, behaviors.map(item));
     const body = h('div', null,
       field({ name: 'name', label: 'Add a behavior', control: nameInput, hint: 'For example: Settles on a mat during meals.' }),
       h('h3', { class: 'section-title' }, 'On the checklist'),
@@ -243,7 +244,7 @@ export async function homeworkView(ctx) {
         if (value !== 'add') return true;
         try {
           const b = await repo.saveBehavior({ name: nameInput.value });
-          list.appendChild(h('li', null, h('span', null, b.name)));
+          list.appendChild(item(b));
           nameInput.value = '';
           showErrors(body, {});
           nameInput.focus();

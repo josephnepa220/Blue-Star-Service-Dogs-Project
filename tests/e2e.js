@@ -557,6 +557,7 @@ describe('training program', () => {
     setValue(control('Add a behavior', dlg), 'Settles on a mat during meals');
     byText('button', 'Add', dlg).click();
     await waitFor(() => text(dlg).includes('Settles on a mat during meals') && control('Add a behavior', dlg).value === '', { message: 'behavior added' });
+    assert.ok($('button[aria-label="Remove Settles on a mat during meals"]', dlg), 'a just-added behavior can be removed');
     await rendered(() => byText('button', 'Done', dlg).click(), '/homework');
     assert.ok($$('tr[data-behavior]').some((r) => text(r).includes('Settles on a mat during meals')));
 
@@ -565,6 +566,17 @@ describe('training program', () => {
     assert.ok($('tr[data-behavior="loose-leash"] td.is-today input').checked, 'tick persisted');
     await rendered(() => byText('main a', 'Previous week').click(), '/homework');
     assert.ok(!$('tr[data-behavior="loose-leash"] input:checked'), 'last week has its own checklist');
+  });
+
+  test('saving a dog keeps a handler who was removed from the program', async () => {
+    const sam = (await app().repo.listPeople()).find((p) => p.name === 'Sam');
+    await app().repo.archivePerson(sam.id);
+    await go(`/dog/${app().dog.id}`);
+    assert.equal(control('Handler').value, sam.id);
+    assert.ok(text(control('Handler')).includes('Sam (removed)'));
+    await rendered(() => $('main form').requestSubmit(), '/settings');
+    assert.equal((await app().repo.getDog(app().dog.id)).handlerId, sam.id, 'handler kept');
+    await app().repo.archivePerson(sam.id, false);
   });
 });
 

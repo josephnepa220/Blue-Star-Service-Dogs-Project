@@ -25,6 +25,8 @@ export const DEFAULT_SETTINGS = Object.freeze({
   lastExportAt: null,
   seedVersionApplied: null,
   activePersonId: null,
+  /** sample command and category IDs the user deleted, so a new sample pack does not bring them back */
+  deletedSampleIds: /** @type {string[]} */ ([]),
 });
 
 export const OVERDUE_LOOKBACK_DAYS = 7;
@@ -46,6 +48,12 @@ function compact(o) {
 
 /** @param {import('./db.js').Database} db */
 export function createRepo(db) {
+  /** @param {string} id */
+  const rememberDeletedSample = async (id) => {
+    const s = await repo.getSettings();
+    const ids = Array.isArray(s.deletedSampleIds) ? s.deletedSampleIds : [];
+    if (!ids.includes(id)) await repo.updateSettings({ deletedSampleIds: [...ids, id] });
+  };
   const repo = {
     db,
 
@@ -377,7 +385,9 @@ export function createRepo(db) {
     async deleteCategory(id) {
       const cmds = await db.getAllBy('trainingCommands', 'categoryId', id);
       if (cmds.length) throw new Error('Move or delete the commands in this category first.');
+      const cat = await db.get('trainingCategories', id);
       await db.delete('trainingCategories', id);
+      if (cat?.isSample) await rememberDeletedSample(id);
     },
     async listCommands() {
       const all = await db.getAll('trainingCommands');
@@ -452,14 +462,17 @@ export function createRepo(db) {
     },
     /** @param {string} id */
     async deleteCommand(id) {
+      let wasSample = false;
       await db.tx(['trainingCommands', 'videoAssets', 'commandProgress', 'trainingSessions'], 'readwrite', async (t) => {
         const cmd = await t.get('trainingCommands', id);
         if (!cmd) return;
+        wasSample = !!cmd.isSample;
         if (cmd.video && cmd.video.type === 'file') await t.delete('videoAssets', cmd.video.assetId);
         for (const p of await t.getAllBy('commandProgress', 'commandId', id)) await t.delete('commandProgress', p.id);
         for (const s of await t.getAllBy('trainingSessions', 'commandId', id)) await t.delete('trainingSessions', s.id);
         await t.delete('trainingCommands', id);
       });
+      if (wasSample) await rememberDeletedSample(id);
     },
 
     /** @param {string} dogId @param {string} commandId */
@@ -521,7 +534,7 @@ export function createRepo(db) {
     async signOff(dogId, commandId, trainerId) {
       if (trainerId === null) return repo.updateProgress(dogId, commandId, { signOff: null });
       const trainer = await db.get('people', trainerId);
-      if (!trainer || trainer.role !== 'trainer') throw new ValidationError({ trainerId: 'Choose a trainer.' });
+      if (!trainer || trainer.role !== 'trainer' || trainer.archivedAt) throw new ValidationError({ trainerId: 'Choose a trainer.' });
       return repo.updateProgress(dogId, commandId, { signOff: { trainerId, trainerName: trainer.name, signedOn: today() } });
     },
 
@@ -605,7 +618,8 @@ export function createRepo(db) {
       const id = `${dogId}|${behaviorId}|${date}`;
       if (!checked) { await db.delete('behaviorChecks', id); return null; }
       if (!(await db.get('behaviors', behaviorId))) throw new Error('This behavior is no longer on the list.');
-      const rec = { id, dogId, behaviorId, date, personId: personId || null, checkedAt: nowIso() };
+      const ts = nowIso();
+      const rec = { id, dogId, behaviorId, date, personId: personId || null, checkedAt: ts, updatedAt: ts };
       await db.put('behaviorChecks', rec);
       return rec;
     },

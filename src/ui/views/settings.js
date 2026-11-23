@@ -186,6 +186,7 @@ export async function settingsView(ctx) {
         onClick: async () => {
           try {
             const res = await applyContentPack(repo, await fetchSeedPack(), { markSample: true });
+            await repo.updateSettings({ deletedSampleIds: [] });
             toast(res.commandsAdded ? `Restored ${res.commandsAdded} sample command${res.commandsAdded === 1 ? '' : 's'}.` : 'All sample commands are already here.', { type: 'info' });
           } catch (err) { toastError(err); }
         },

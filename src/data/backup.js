@@ -108,6 +108,9 @@ export function validateBackup(data) {
       if (name === 'trainingCommands' && (typeof rec.name !== 'string' || typeof rec.categoryId !== 'string')) {
         return { ok: false, error: `Command ${i + 1} in the backup is missing its name or category.` };
       }
+      if ((name === 'people' || name === 'behaviors') && (typeof rec.name !== 'string' || !rec.name.trim())) {
+        return { ok: false, error: `Record ${i + 1} in "${name}" is missing its name.` };
+      }
     }
     counts[name] = list.length;
   }

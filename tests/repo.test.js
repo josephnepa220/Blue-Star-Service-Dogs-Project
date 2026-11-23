@@ -485,3 +485,48 @@ describe('training program', () => {
     assert.equal((await repo.listPeople()).length, 0);
   }));
 });
+
+describe('training program: review fixes', () => {
+  test('a deleted sample stays deleted when a new sample pack arrives, until restored', () => withRepo(async (repo) => {
+    await ensureSeed(repo);
+    await repo.deleteCommand('sit');
+    const cat = (await repo.listCommands()).find((c) => c.id === 'dpt').categoryId;
+    for (const c of (await repo.listCommands()).filter((x) => x.categoryId === cat)) await repo.deleteCommand(c.id);
+    await repo.deleteCategory(cat);
+    const mine = await repo.saveCommand({ name: 'My own cue', summary: 'A cue of my own.', steps: 'Say it.', successCriteria: 'Dog responds.', categoryId: (await repo.listCategories())[0].id });
+    await repo.deleteCommand(mine.id);
+    assert.ok((await repo.getSettings()).deletedSampleIds.includes('sit'));
+    assert.ok(!(await repo.getSettings()).deletedSampleIds.includes(mine.id), 'only samples are tracked');
+
+    await repo.updateSettings({ seedVersionApplied: 'older-pack' });
+    await ensureSeed(repo);
+    assert.ok(!(await repo.getCommand('sit')), 'not brought back by a pack update');
+    assert.ok(!(await repo.getCommand('dpt')));
+    assert.ok(!(await repo.listCategories()).some((c) => c.id === cat));
+
+    const res = await applyContentPack(repo, await fetchSeedPack(), { markSample: true });
+    assert.ok(res.commandsAdded >= 2, 'Restore sample commands still brings them back');
+    assert.ok(await repo.getCommand('sit'));
+  }));
+
+  test('sign-off refuses a removed trainer, and backups need names on people and behaviors', () => withRepo(async (repo, db) => {
+    await ensureSeed(repo);
+    const dog = await repo.saveDog({ name: 'Rex' });
+    const lee = await repo.savePerson({ name: 'Ms. Lee', role: 'trainer' });
+    await repo.archivePerson(lee.id);
+    await assert.rejects(() => repo.signOff(dog.id, 'sit', lee.id), /trainer/);
+
+    const rec = await repo.setBehaviorCheck(dog.id, 'loose-leash', TODAY, true);
+    assert.equal(rec.updatedAt, rec.checkedAt, 'ticks carry updatedAt for merge imports');
+
+    const data = await buildExport(db);
+    for (const store of ['people', 'behaviors']) {
+      const bad = JSON.parse(JSON.stringify(data));
+      bad.stores[store] = [{ id: 'x1' }];
+      const v = validateBackup(bad);
+      assert.equal(v.ok, false, store);
+      assert.ok(/name/.test(v.error), store);
+    }
+    assert.equal(validateBackup(JSON.parse(JSON.stringify(data))).ok, true);
+  }));
+});

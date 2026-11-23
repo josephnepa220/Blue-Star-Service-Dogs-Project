@@ -612,6 +612,7 @@ input[type='file'].input { padding: 8px; }
 .sheet thead th { font-size: 0.85rem; }
 .sheet thead th span { display: block; }
 .sheet tbody th { text-align: left; font-weight: 650; min-width: 150px; }
+.sheet tbody th, .sheet thead th:first-child { position: sticky; left: 0; z-index: 1; background: var(--surface); }
 .sheet tbody th > * { display: block; }
 .sheet tbody th .btn { display: inline-flex; margin-top: 2px; }
 .sheet .is-today { background: var(--accent-soft); }
