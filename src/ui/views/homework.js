@@ -89,6 +89,8 @@ export async function homeworkView(ctx) {
     })),
   );
   const comments = textArea({ value: hw.comments || '', rows: 4, maxlength: 4000 });
+  const commentsPrint = h('p', { class: 'pre print-only hw-comments-print' }, hw.comments || '');
+  comments.addEventListener('input', () => { commentsPrint.textContent = comments.value; });
 
   // --- Practice grid: one row per task, X times and M minutes per day.
   /** @type {{id:string, label:string, standardTaskId:string|null, days:Record<string,{times:number, minutes:number}>}[]} */
@@ -227,8 +229,9 @@ export async function homeworkView(ctx) {
       checkGroup('behavior', 'What you saw this week'),
       checkGroup('health', 'Health'),
       field({ name: 'comments', label: 'Comments and concerns', control: comments, optional: true }),
-      // A textarea prints only its first lines, so the whole comment prints as text.
-      hw.comments ? h('p', { class: 'pre print-only hw-comments-print' }, hw.comments) : null,
+      // A textarea prints only its first lines, so the whole comment prints as
+      // text, kept up to date as the person types.
+      commentsPrint,
     ),
     h('section', { class: 'card', 'aria-labelledby': 'hw-grid-h' },
       h('div', { class: 'card-header' },
@@ -248,6 +251,7 @@ export async function homeworkView(ctx) {
   let reviewCard = null;
   if (teacher) {
     const review = textArea({ value: hw.review || '', rows: 3, maxlength: 2000 });
+    const reviewPrint = h('p', { class: 'pre print-only' }, hw.review || '');
     const saveReview = h('button', { type: 'submit', class: 'btn btn-secondary', 'data-action': 'save-review' }, 'Save review');
     const reviewForm = h('form', {
       class: 'form no-print',
@@ -264,14 +268,18 @@ export async function homeworkView(ctx) {
       field({ name: 'review', label: 'Your review for the student', control: review, optional: true }),
       saveReview,
     );
-    // With no saved review there is nothing to print, so the card is screen-only.
+    // With no review there is nothing to print, so the card is screen-only.
     reviewCard = h('section', { class: ['card', !hw.review && 'no-print'], 'aria-labelledby': 'hw-review-h' },
       h('h2', { id: 'hw-review-h' }, 'Teacher review'),
       existing?.reviewedAt ? h('p', { class: 'muted small' }, `Last reviewed ${formatDateLong(isoToLocalDate(existing.reviewedAt))}.`) : null,
       reviewForm,
-      // On paper, the saved review prints as text instead of the form.
-      hw.review ? h('p', { class: 'pre print-only' }, hw.review) : null,
+      // On paper, the review prints as text instead of the form.
+      reviewPrint,
     );
+    review.addEventListener('input', () => {
+      reviewPrint.textContent = review.value;
+      reviewCard?.classList.toggle('no-print', !review.value.trim());
+    });
   } else if (hw.review) {
     reviewCard = h('section', { class: 'card banner-info', 'aria-labelledby': 'hw-review-h' },
       h('h2', { id: 'hw-review-h' }, 'From your teacher'),

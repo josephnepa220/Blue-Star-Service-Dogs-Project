@@ -98,7 +98,7 @@ export async function progressView(ctx) {
         list.map((it) => it.kind === 'care'
           ? h('div', { class: 'history-item' },
               h('span', { class: it.status === 'completed' ? 'badge badge-success' : 'badge' }, it.status === 'completed' ? 'Completed' : 'Skipped'),
-              h('a', { href: `#/task/${encodeURIComponent(it.taskId)}?d=${it.originalDate}` }, it.title),
+              h('a', { href: `#/task/${encodeURIComponent(it.taskId)}?d=${it.originalDate}&back=${encodeURIComponent('/progress')}` }, it.title),
               h('span', { class: `cat cat-${it.category}` }, categoryLabel(it.category)),
               it.status === 'completed' ? h('span', { class: 'muted small' }, `at ${formatIsoTime(it.completedAt, settings.hour12)}`) : null,
               it.note ? h('span', { class: 'note' }, it.note) : null,

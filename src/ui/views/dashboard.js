@@ -95,7 +95,7 @@ export async function dashboardView(ctx) {
     comingUp.length
       ? h('ul', { class: 'simple-list' }, comingUp.map((/** @type {any} */ o) =>
           h('li', null,
-            h('a', { href: `#/task/${encodeURIComponent(o.taskId)}?d=${o.originalDate}` }, o.title),
+            h('a', { href: `#/task/${encodeURIComponent(o.taskId)}?d=${o.originalDate}&back=${encodeURIComponent('/')}` }, o.title),
             h('span', { class: 'muted' }, [relativeDay(o.date, t), o.time ? formatTime(o.time, settings.hour12) : null, categoryLabel(o.category)].filter(Boolean).join(' · ')),
           )))
       : h('p', { class: 'muted' }, 'Nothing else is scheduled in the next 7 days.'),

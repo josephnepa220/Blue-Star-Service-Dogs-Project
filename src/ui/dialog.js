@@ -56,6 +56,8 @@ export function openDialog({ title, body, actions, onAction, className, dismissi
     const form = h('form', {
       method: 'dialog',
       class: 'dialog-inner',
+      // The app checks the fields itself and shows its own messages.
+      novalidate: true,
       onSubmit: (/** @type {Event} */ e) => {
         e.preventDefault();
         const primary = actions.findIndex((a) => a.submit || a.variant === 'primary');

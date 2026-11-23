@@ -826,8 +826,10 @@ body.no-nav .topbar { display: none; }
   .hw-form .card { break-inside: auto; }
   .hw-table tr { break-inside: avoid; }
   .print-only.pre { font-weight: 400; }
-  /* The full comment prints as text below, so the cut-off box is hidden. */
-  .field:has(+ .hw-comments-print) textarea { display: none; }
+  /* The full comment prints as text below, so the cut-off box is hidden.
+     With no comment, the empty box prints for writing by hand. */
+  .field:has(+ .hw-comments-print:not(:empty)) textarea { display: none; }
+  .hw-comments-print:empty { display: none !important; }
   .table-scroll { overflow: visible; }
   main { max-width: none; padding: 0; }
 }

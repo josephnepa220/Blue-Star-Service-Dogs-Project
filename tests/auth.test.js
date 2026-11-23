@@ -8,10 +8,11 @@ import { createGuardedRepo } from '../src/data/guard.js';
 import { can, canSeeTask, canManageTask, canSeeFeedback, canEditHomework, PERMISSIONS } from '../src/data/policy.js';
 import { hashSecret, pbkdf2Js, toHex, sha256, safeEqual } from '../src/lib/crypto.js';
 import { pinProblem, validateUser, validateHomework, homeworkTotalMinutes } from '../src/lib/validate.js';
-import { buildExport, importBackup, previewImport } from '../src/data/backup.js';
+import { buildExport, importBackup, previewImport, mergeSettings } from '../src/data/backup.js';
 import { ensureBlueStarContent, BLUE_STAR_FORMAT } from '../src/data/seed.js';
 import { setNow } from '../src/lib/clock.js';
 import { addDays } from '../src/lib/dates.js';
+import { isOccurrence } from '../src/lib/recurrence.js';
 
 const TODAY = '2026-11-02';
 const enc = new TextEncoder();
@@ -433,6 +434,13 @@ describe('review fixes', () => {
     assert.deepEqual(ids, [a.id, b.id, teacher.id].sort(), 'self, the teacher, and the student who marked a shared task');
     assert.ok(!ids.includes(c.id), "a student on another student's task is left out");
     assert.ok(!ids.includes(d.id), 'turned-off accounts are left out');
+    // A task Charlie added, which a teacher then opened to everyone: Alpha
+    // sees who added it, not "Former account".
+    await accounts.signOut();
+    const byC = await raw.createTask(dog.id, taskInput({ title: 'Added by Charlie', assigneeId: c.id }), { createdBy: c.id });
+    await raw.updateTask(byC.id, { assigneeId: null });
+    await as('a');
+    assert.ok((await repo.peopleNames()).some((p) => p.id === c.id), 'the person who added a task Alpha can see is named');
     await accounts.signOut();
     await as('teacher');
     assert.equal((await repo.peopleNames()).length, 5, 'teachers still get everyone');
@@ -507,6 +515,78 @@ describe('review fixes', () => {
     }
   }));
 
+  test('an edit made before another device was set up still reaches that device in a merge', () => withWorld(async ({ db, raw }) => {
+    const pack = { format: BLUE_STAR_FORMAT, version: 'test-1', standardTasks: [{ id: 'bss-test-back', name: 'Back', description: 'Dog backs up.' }] };
+    // This device: set up at 08:00, edited at 09:00.
+    setNow(`${TODAY}T08:00:00`);
+    await ensureBlueStarContent(raw, pack);
+    await db.put('manualSections', { id: 'manual-test', title: 'Test section', body: 'Original text.', sortOrder: 1, source: 'manual-pack', createdAt: `${TODAY}T08:00:00`, updatedAt: `${TODAY}T08:00:00` });
+    setNow(`${TODAY}T09:00:00`);
+    await raw.saveStandardTask({ id: 'bss-test-back', name: 'Back (edited)', description: 'Dog backs up three steps.' });
+    await raw.saveManualSection({ id: 'manual-test', title: 'Test section', body: 'Edited text.' });
+    const data = JSON.parse(JSON.stringify(await buildExport(db)));
+    // A tablet set up later, at 12:00, with untouched copies.
+    const name2 = `sdc-auth-test-seed2-${Date.now()}-${++counter}`;
+    const db2 = await openDatabase(name2);
+    try {
+      setNow(`${TODAY}T12:00:00`);
+      await ensureBlueStarContent(createRepo(db2), pack);
+      await db2.put('manualSections', { id: 'manual-test', title: 'Test section', body: 'Original text.', sortOrder: 1, source: 'manual-pack', createdAt: `${TODAY}T12:00:00`, updatedAt: `${TODAY}T12:00:00` });
+      const preview = await previewImport(db2, data, 'merge');
+      assert.equal(preview.standardTasks.updated, 1, 'the preview counts the edit');
+      assert.equal(preview.manualSections.updated, 1);
+      await importBackup(db2, data, 'merge');
+      assert.equal((await db2.get('standardTasks', 'bss-test-back')).name, 'Back (edited)');
+      assert.equal((await db2.get('manualSections', 'manual-test')).body, 'Edited text.');
+    } finally {
+      db2.close();
+      await deleteDatabase(name2);
+    }
+  }));
+
+  test("merging settings: a new or wiped device takes the backup's settings; a set-up device keeps its own", () => {
+    const fresh = { id: 'app', activeDogId: null, textSize: 'normal', theme: 'system', firstDayOfWeek: 0, hour12: true, showSampleContent: true, lastExportAt: null, seedVersionApplied: 'seed-2', blueStarContentApplied: 'bs-1', manualNotice: null };
+    const backup = { id: 'app', activeDogId: 'dog-1', textSize: 'large', theme: 'dark', firstDayOfWeek: 1, hour12: false, showSampleContent: false, lastExportAt: '2026-11-01T10:00:00', seedVersionApplied: 'seed-1', blueStarContentApplied: null, manualNotice: 'Test notice.' };
+    const a = mergeSettings(fresh, backup);
+    assert.equal(a.textSize, 'large');
+    assert.equal(a.activeDogId, 'dog-1');
+    assert.equal(a.manualNotice, 'Test notice.');
+    assert.equal(a.seedVersionApplied, 'seed-2', "this device's built-in content flags are kept");
+    assert.equal(a.blueStarContentApplied, 'bs-1');
+    const mine = { ...fresh, textSize: 'xlarge', activeDogId: 'dog-2' };
+    const b = mergeSettings(mine, backup);
+    assert.equal(b.textSize, 'xlarge', 'settings chosen here are kept');
+    assert.equal(b.activeDogId, 'dog-2');
+    assert.equal(b.theme, 'system');
+    assert.equal(b.manualNotice, 'Test notice.', "but the manual's notice is filled in");
+    assert.equal(mergeSettings({ ...mine, manualNotice: 'Test notice.', lastExportAt: '2026-11-02T10:00:00' }, backup), null, 'nothing to change');
+  });
+
+  test("a merge into a new device brings over the backup's settings, such as the manual's notice", () => withWorld(async ({ db }) => {
+    const cur = (await db.get('settings', 'app')) || { id: 'app' };
+    await db.put('settings', { ...cur, manualNotice: 'Test notice.', textSize: 'large' });
+    const data = JSON.parse(JSON.stringify(await buildExport(db)));
+    const name2 = `sdc-auth-test-settings2-${Date.now()}-${++counter}`;
+    const db2 = await openDatabase(name2);
+    try {
+      // The new device already has a settings record of its own, from adding
+      // its built-in content.
+      const pack = { format: BLUE_STAR_FORMAT, version: 'test-1', standardTasks: [{ id: 'bss-test-back', name: 'Back', description: 'Dog backs up.' }] };
+      await ensureBlueStarContent(createRepo(db2), pack);
+      assert.ok(await db2.get('settings', 'app'), 'the new device has settings of its own');
+      const preview = await previewImport(db2, data, 'merge');
+      assert.equal(preview.settings.updated, 1, 'the preview counts the settings');
+      await importBackup(db2, data, 'merge');
+      const s = await db2.get('settings', 'app');
+      assert.equal(s.manualNotice, 'Test notice.');
+      assert.equal(s.textSize, 'large');
+      assert.equal(s.blueStarContentApplied, 'test-1', "the device's own built-in content flag is kept");
+    } finally {
+      db2.close();
+      await deleteDatabase(name2);
+    }
+  }));
+
   test('moving a one-off task moves its feedback, so feedback links still open it', () => withWorld(async ({ raw, dog, a }) => {
     const task = await raw.createTask(dog.id, taskInput({ title: 'Vet visit', category: 'appointment', assigneeId: a.id }));
     await raw.addFeedback({ taskId: task.id, occurrenceDate: TODAY, studentId: a.id, authorId: a.id, authorRole: 'student', body: 'Bring the records?' });
@@ -519,6 +599,25 @@ describe('review fixes', () => {
     await raw.editOccurrence(task.id, tomorrow, 'one', { startDate: later });
     fb = await raw.listFeedbackForTask(task.id);
     assert.equal(fb[0].occurrenceDate, later, 'editing the date');
+    // Turned into a weekly task that starts on another day: the feedback goes
+    // to the first day of the new schedule.
+    const weekly = { frequency: 'weekly', interval: 1, weekdays: [3], endDate: null }; // Wednesdays
+    const updated = await raw.updateTask(task.id, { startDate: addDays(TODAY, 4), recurrence: weekly });
+    fb = await raw.listFeedbackForTask(task.id);
+    assert.ok(isOccurrence(updated, fb[0].occurrenceDate), `feedback on ${fb[0].occurrenceDate}, a day of the new schedule`);
+  }));
+
+  test('a one-off task marked done keeps its date until it is unmarked', () => withWorld(async ({ raw, dog }) => {
+    const task = await raw.createTask(dog.id, taskInput({ title: 'Bath', category: 'grooming' }));
+    await raw.setStatus(task.id, TODAY, 'completed');
+    const e = await assert.rejects(() => raw.editOccurrence(task.id, TODAY, 'one', { startDate: addDays(TODAY, 2) }));
+    assert.match(e.errors.startDate, /not done/);
+    assert.equal((await raw.getTask(task.id)).startDate, TODAY, 'nothing changed');
+    await raw.updateTask(task.id, { title: 'Bath and brush' });
+    assert.equal((await raw.getTask(task.id)).title, 'Bath and brush', 'other changes are still fine');
+    await raw.clearStatus(task.id, TODAY);
+    await raw.editOccurrence(task.id, TODAY, 'one', { startDate: addDays(TODAY, 2) });
+    assert.equal((await raw.getTask(task.id)).startDate, addDays(TODAY, 2));
   }));
 
   test("loading the manual file keeps its disclaimer to show with the sections", () => withWorld(async ({ repo, as }) => {

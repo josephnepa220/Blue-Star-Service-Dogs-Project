@@ -289,7 +289,7 @@ export async function taskDetailView(ctx) {
     : h('p', { class: 'muted' }, 'No completed or skipped days yet.');
 
   return h('section', { class: 'page', dataset: { title: occ.title } },
-    backLink(`#${back}`, back.startsWith('/calendar') ? 'Back to Calendar' : back === '/' ? 'Back to Home' : 'Back'),
+    backLink(`#${back}`, back.startsWith('/calendar') ? 'Back to Calendar' : back === '/' ? 'Back to Home' : back.startsWith('/progress') ? 'Back to Progress' : 'Back'),
     h('div', { class: 'page-header' },
       h('div', null,
         h('p', { class: 'eyebrow' }, h('span', { class: `cat cat-${task.category}` }, categoryLabel(task.category))),

@@ -17,7 +17,7 @@ Status: built and tested, waiting for review in a draft pull request. Nothing is
 | 4.1 | Blue primary theme: tokens, hover/pressed/focus states, AA contrast, dark mode, all widths | Done | `css/app.css` tokens; every blue pair passes WCAG AA in light and dark (see `docs/TEST_PLAN.md`); E2E width checks at 360 to 1280 px; light and dark screenshots |
 | 4.2 | Star replaces the branded paw (logo, nav, headers, favicon, app icons) | Done | `index.html`, `manifest.webmanifest`, `assets/` icons, header brand. The old green `#0f6b5c` appears nowhere. The paw remains only as the photo placeholder for a dog (decision D9) |
 | 4.3 | Library subsections with real program content | Done | Commands (the original sample commands, labeled Sample), Standard Tasks (Blue Star's 21-task list, `src/content/blue-star.json`), Handler Manual (loaded from the manual file with its disclaimer, decision D8), Weekly Homework (modeled on the paper sheet, prints on A4). E2E tests for each |
-| 4.4 | Separate Student Login and Teacher Login, enforced in the data layer | Done | `src/data/accounts.js`, `policy.js`, `guard.js`; `tests/auth.test.js` (33 tests incl. cross-role denial, wrong role, lockout, PIN-change lockout, expiry, sign-out race, logout, recovery); E2E sign-in and direct-call denial tests |
+| 4.4 | Separate Student Login and Teacher Login, enforced in the data layer | Done | `src/data/accounts.js`, `policy.js`, `guard.js`; `tests/auth.test.js` (37 tests incl. cross-role denial, wrong role, lockout, PIN-change lockout, expiry, sign-out race, logout, recovery); E2E sign-in and direct-call denial tests |
 | 4.5 | Care tab removed; calendar date menu, Add Task with prefilled due date, assignment, validation, double-submit guard | Done | `src/ui/views/calendar.js`, `taskForm.js`; `#/tracker` redirects to the day view; E2E "clicking a date opens a menu, and Add task starts on that date" and related tests |
 | 4.6 | Feedback per task and student, from task details, independent of completion | Done | `taskFeedback` store, `taskDetail.js`; unit "completion and feedback are independent and private"; E2E feedback tests for both roles |
 | Extra | Role dashboards, Students page, teacher PIN recovery, homework print view, compact phone header, session expiry fix | Done | `docs/SCREENS.md` S13 to S18 |
@@ -26,7 +26,7 @@ Status: built and tested, waiting for review in a draft pull request. Nothing is
 
 | Suite | Result |
 |---|---|
-| Unit and integration (`tests/index.html`) | 86 passed, 0 failed |
+| Unit and integration (`tests/index.html`) | 90 passed, 0 failed |
 | End-to-end (`tests/e2e.html`) | 36 passed, 0 failed |
 | Homework print check at A4 width (a Playwright script, not part of the repository) | Pass |
 | Static check (imports, precache list, JSON) | Pass |
@@ -37,7 +37,7 @@ Bugs found by the tests and fixed: homework page too wide on phones, homework he
 
 ## Independent reviews
 
-Two rounds of independent review. The first found two blockers (an idle device never signed out; a double tap could create two accounts with the same name) and several smaller problems. The second used five reviewers, one each for security, data safety, calendar and dates, design and accessibility, and the match with Blue Star's PDFs. Every finding a second reviewer confirmed (27) was fixed, each with a test. The list is in `docs/TEST_PLAN.md`. Findings the reviewers rejected were left alone: students can read the shared practice log (decision D12), feedback on an "Everyone" task can be for everyone, and the Commands section keeps the original sample commands.
+Three rounds of independent review. The first found two blockers (an idle device never signed out; a double tap could create two accounts with the same name) and several smaller problems. The second used five reviewers, one each for security, data safety, calendar and dates, design and accessibility, and the match with Blue Star's PDFs. Every finding a second reviewer confirmed (27) was fixed, each with a test. A third, separate check of those fixes confirmed 10 smaller follow-ups (mostly about merging backups between devices, moving one-off tasks, and printing unsaved homework); all were fixed, each with a test. The lists are in `docs/TEST_PLAN.md`. Findings the reviewers rejected were left alone: students can read the shared practice log (decision D12), feedback on an "Everyone" task can be for everyone, and the Commands section keeps the original sample commands.
 
 ## Known limits
 

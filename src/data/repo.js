@@ -5,7 +5,7 @@ import {
   nowIso, today, addDays, compare, isValidDate, isValidTime, isoToLocalDate,
 } from '../lib/dates.js';
 import {
-  buildOccurrences, makeOccurrence, isOccurrence,
+  buildOccurrences, makeOccurrence, isOccurrence, occurrenceDates,
 } from '../lib/recurrence.js';
 import {
   validateTask, validateDog, validateCommand, validateSession, validateFeedback, validateStandardTask,
@@ -155,13 +155,22 @@ export function createRepo(db) {
       const { ok, errors, value } = validateTask({ ...existing, ...input });
       if (!ok) throw new ValidationError(errors);
       const task = { ...existing, ...value, updatedAt: nowIso() };
-      if (!existing.recurrence && !task.recurrence && existing.startDate !== task.startDate) {
-        // A one-off task moved to another day: its feedback moves with it, so
-        // links to that feedback still open the task.
-        await db.tx(['careTasks', 'taskFeedback'], 'readwrite', async (t) => {
+      if (!existing.recurrence && !isOccurrence(task, existing.startDate)) {
+        // A one-off task whose day is no longer on the schedule (moved, or
+        // turned into a repeating task that starts elsewhere). A day already
+        // marked done must be unmarked first, as with Reschedule. Its feedback
+        // moves to the new first day, so links to it still open the task.
+        const target = task.recurrence
+          ? (occurrenceDates(task, task.startDate, addDays(task.startDate, 400))[0] || null)
+          : task.startDate;
+        await db.tx(['careTasks', 'taskFeedback', 'taskCompletions'], 'readwrite', async (t) => {
+          if (await t.get('taskCompletions', occurrenceKey(id, existing.startDate))) {
+            throw new ValidationError({ startDate: 'Mark this task as not done before changing its date.' });
+          }
           await t.put('careTasks', task);
+          if (!target) return;
           for (const f of await t.getAllBy('taskFeedback', 'taskId', id)) {
-            if (f.occurrenceDate === existing.startDate) await t.put('taskFeedback', { ...f, occurrenceDate: task.startDate });
+            if (f.occurrenceDate === existing.startDate) await t.put('taskFeedback', { ...f, occurrenceDate: target });
           }
         });
         return task;

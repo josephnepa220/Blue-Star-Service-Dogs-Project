@@ -2,6 +2,7 @@
 // Export and import of all app data as one JSON file. See docs/DATA_MODEL.md.
 import { BACKUP_STORE_NAMES } from './db.js';
 import { nowIso, isValidDate } from '../lib/dates.js';
+import { DEFAULT_SETTINGS } from './repo.js';
 
 export const APP_ID = 'service-dog-companion';
 /** 2 added accounts, task feedback, and the Library subsections. Version 1 files still restore. */
@@ -210,6 +211,48 @@ function isUntouchedBuiltIn(rec) {
     && !!rec.createdAt && rec.createdAt === rec.updatedAt;
 }
 
+/**
+ * Merge keeps the newer copy of a record, with one exception for built-in
+ * Library entries: an untouched copy never replaces anything, and an edited
+ * copy always replaces an untouched one, whatever the timestamps say.
+ * @param {any} rec incoming @param {any} cur on this device
+ */
+function shouldReplace(rec, cur) {
+  if (isUntouchedBuiltIn(rec)) return false;
+  return isUntouchedBuiltIn(cur) || isNewer(rec, cur);
+}
+
+/** Flags that record which built-in content this device already added. */
+const SEED_FLAGS = ['seedVersionApplied', 'blueStarContentApplied'];
+
+/**
+ * Merges the backup's settings into this device's. Settings nobody has
+ * changed here (a new or just-wiped device) take the backup's values. On a
+ * device that has its own settings, those are kept and only empty values
+ * (such as the handler manual's notice) are filled in from the backup.
+ * The device's own seed flags are kept, because its built-in content is
+ * already there.
+ * @param {any} cur @param {any} rec
+ * @returns {any} the merged record, or null when nothing changes
+ */
+export function mergeSettings(cur, rec) {
+  if (!rec) return null;
+  const pristine = Object.entries(cur || {}).every(([k, v]) => k === 'id' || SEED_FLAGS.includes(k)
+    || (k in DEFAULT_SETTINGS && v === /** @type {any} */ (DEFAULT_SETTINGS)[k]));
+  /** @type {any} */
+  const next = pristine ? { ...(cur || {}), ...rec } : { ...(cur || {}) };
+  if (!pristine) {
+    for (const [k, v] of Object.entries(rec)) {
+      if (k === 'id' || SEED_FLAGS.includes(k)) continue;
+      if ((next[k] === undefined || next[k] === null) && v !== undefined && v !== null) next[k] = v;
+    }
+  }
+  for (const k of SEED_FLAGS) next[k] = (cur && cur[k]) || rec[k] || null;
+  next.id = 'app';
+  const changed = Object.keys({ ...(cur || {}), ...next }).some((k) => (cur || {})[k] !== next[k]);
+  return changed ? next : null;
+}
+
 function isNewer(a, b) {
   const ta = Date.parse(a?.updatedAt || '');
   const tb = Date.parse(b?.updatedAt || '');
@@ -248,7 +291,7 @@ export async function previewImport(db, data, mode) {
       const cur = existing.get(rec.id);
       if (!cur && name === 'users' && usernames.has(rec.username)) continue;
       if (!cur) added++;
-      else if (name !== 'settings' && !isUntouchedBuiltIn(rec) && isNewer(rec, cur)) updated++;
+      else if (name === 'settings' ? mergeSettings(cur, rec) : shouldReplace(rec, cur)) updated++;
     }
     summary[name] = { incoming: incoming.length, added, updated };
   }
@@ -305,7 +348,13 @@ export async function importBackup(db, data, mode) {
         if (!cur) {
           await t.put(name, rec);
           added++;
-        } else if (name !== 'settings' && !isUntouchedBuiltIn(rec) && isNewer(rec, cur)) {
+        } else if (name === 'settings') {
+          const merged = mergeSettings(cur, rec);
+          if (merged) {
+            await t.put(name, merged);
+            updated++;
+          }
+        } else if (shouldReplace(rec, cur)) {
           await t.put(name, rec);
           updated++;
         }

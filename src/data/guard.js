@@ -256,8 +256,8 @@ export function createGuardedRepo(raw, accounts, { onSessionEnded } = {}) {
     /**
      * Names and roles (no secrets), for showing who wrote, marked, or was
      * assigned what. Teachers get everyone. A student gets themselves, the
-     * teachers, and anyone who marked a task the student can see, so the
-     * roster of other students stays private.
+     * teachers, and anyone who added or marked a task the student can see,
+     * so the roster of other students stays private.
      */
     async peopleNames() {
       const u = await me();
@@ -267,8 +267,10 @@ export function createGuardedRepo(raw, accounts, { onSessionEnded } = {}) {
       const [tasks, completions, homework] = await Promise.all([
         db.getAll('careTasks'), db.getAll('taskCompletions'), db.getAllBy('homework', 'studentId', u.id),
       ]);
-      const seen = new Set(tasks.filter((t) => canSeeTask(u, t)).map((t) => t.id));
+      const visible = tasks.filter((t) => canSeeTask(u, t));
+      const seen = new Set(visible.map((t) => t.id));
       const ids = new Set([u.id]);
+      for (const t of visible) if (t.createdBy) ids.add(t.createdBy);
       for (const c of completions) if (c.completedBy && seen.has(c.taskId)) ids.add(c.completedBy);
       for (const hw of homework) if (hw.updatedBy) ids.add(hw.updatedBy);
       return all.filter((p) => p.role === 'teacher' || ids.has(p.id));

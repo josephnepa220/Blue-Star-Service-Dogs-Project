@@ -120,12 +120,29 @@ Five independent reviewers (security, data safety, calendar and dates, design an
 
 Each new test was run against the code before its fix and failed, then passed after it (10 end-to-end checks were checked one fix at a time). Also fixed, without a dedicated test: the turned-off student's homework no longer sticks in "Homework to review", and the sign-out message names both limits (30 minutes idle or 12 hours).
 
+### Fixes from the third check
+
+A separate check of the fixes above confirmed 10 smaller follow-ups. All were fixed, each with a test:
+
+| Fix | Test |
+|---|---|
+| A teacher's edit made before a second device was set up did not reach that device in a merge, because the second device's untouched copy looked newer | Unit "an edit made before another device was set up still reaches that device in a merge" |
+| A merge never brought settings over, so a new device lost the manual's notice | Unit "merging settings: a new or wiped device takes the backup's settings; a set-up device keeps its own" and "a merge into a new device brings over the backup's settings, such as the manual's notice" |
+| A student saw "Former account" as the person who added a task they can see | Unit "students get names only for themselves, teachers, and people on tasks they can see" |
+| Turning a one-off task into a repeating one left its feedback on a day no longer on the schedule | Unit "moving a one-off task moves its feedback, so feedback links still open it" |
+| Moving a one-off task that was marked done left the done mark on the old day | Unit "a one-off task marked done keeps its date until it is unmarked" |
+| Enter in a dialog showed the browser's message instead of the app's | E2E reschedule test (Enter on an empty date) |
+| Moving a standard task whose name contains "up" or "down" lost focus | E2E manual test |
+| An unsaved homework comment or review did not print | Print check types a comment and review without saving |
+
+Each of these was checked by breaking its fix again: the five unit tests and the print check fail on the broken code, and the new end-to-end checks fail on the code before this round. Also fixed, without a dedicated test: task links on Home's "Coming up" and on Progress now lead back to where they started.
+
 ## Results (2026-11-23, headless Chromium through Playwright, Linux)
 
 | Suite | Result |
 |---|---|
 | Static check (imports, service-worker precache list, JSON) | Pass. Run with a Python port of `tools/check.ps1`, since PowerShell was not available |
-| Unit and integration, `tests/index.html` | 86 passed, 0 failed |
+| Unit and integration, `tests/index.html` | 90 passed, 0 failed |
 | End-to-end, `tests/e2e.html` | 36 passed, 0 failed |
 | Homework print check at A4 width (a Playwright script, not part of the repository) | Pass |
 | Visual review at 375, 768, and 1280 px, light and dark | Pass, 55 screenshots of teacher and student screens |

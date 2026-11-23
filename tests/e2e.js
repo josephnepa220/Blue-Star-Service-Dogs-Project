@@ -479,6 +479,10 @@ describe('calendar tasks', () => {
     assert.equal($('main .back-link').getAttribute('href'), `#/calendar?view=day&date=${d1}`, 'Back returns to the same calendar day');
     byText('main button', 'Reschedule').click();
     const dlg = await openDialog();
+    setValue(control('New date', dlg), '');
+    control('New date', dlg).dispatchEvent(new (win().KeyboardEvent)('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    await waitFor(() => text($('.field-error', dlg)), { message: "the app's own message for an empty date" });
+    assert.ok(dlg.open, 'the dialog stays open');
     setValue(control('New date', dlg), d2);
     setValue(control('New time', dlg), '14:30');
     await rendered(() => byText('button', 'Save new date', dlg).click());
@@ -667,6 +671,17 @@ describe('library', () => {
   test('a teacher loads the handler manual from a file and the text stays plain text', async () => {
     await signOut();
     await signIn(TEACHER);
+    // Moving a standard task keeps focus on the button that was pressed, even
+    // when the task's name contains "down" or "up".
+    const first = (await app().db.getAll('standardTasks')).sort((x, y) => x.sortOrder - y.sortOrder)[0];
+    await app().db.put('standardTasks', { ...first, name: 'Lie down then pick up' });
+    await go('/library/standard-tasks');
+    await rendered(() => $(`[data-standard="${first.id}"] [data-move="down"]`).click());
+    assert.equal(doc().activeElement?.dataset.move, 'down', 'focus stays on Move down');
+    assert.equal(doc().activeElement?.closest('[data-standard]')?.dataset.standard, first.id);
+    await rendered(() => $(`[data-standard="${first.id}"] [data-move="up"]`).click());
+    assert.equal(doc().activeElement?.dataset.move, 'down', 'back at the top, Move up is disabled, so focus goes to Move down');
+    await app().db.put('standardTasks', { ...(await app().db.get('standardTasks', first.id)), name: first.name });
     await go('/library/manual');
     const pack = {
       format: 'sdc-manual-pack', version: 1, title: 'Test manual',

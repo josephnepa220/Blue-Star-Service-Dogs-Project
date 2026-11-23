@@ -54,8 +54,8 @@ export async function standardTasksView(ctx) {
               h('div', { class: 'button-row' },
                 h('a', { class: 'btn btn-secondary btn-small', href: practice, 'data-action': 'practice' }, icon('calendar'), 'Add to calendar'),
                 teacher && !q ? [
-                  h('button', { type: 'button', class: 'btn btn-ghost btn-small', disabled: i === 0, 'aria-label': `Move ${s.name} up`, onClick: () => move(s.id, -1) }, icon('up'), h('span', { class: 'sr-only' }, 'Up')),
-                  h('button', { type: 'button', class: 'btn btn-ghost btn-small', disabled: i === shown.length - 1, 'aria-label': `Move ${s.name} down`, onClick: () => move(s.id, 1) }, icon('down'), h('span', { class: 'sr-only' }, 'Down')),
+                  h('button', { type: 'button', class: 'btn btn-ghost btn-small', 'data-move': 'up', disabled: i === 0, 'aria-label': `Move ${s.name} up`, onClick: () => move(s.id, -1) }, icon('up'), h('span', { class: 'sr-only' }, 'Up')),
+                  h('button', { type: 'button', class: 'btn btn-ghost btn-small', 'data-move': 'down', disabled: i === shown.length - 1, 'aria-label': `Move ${s.name} down`, onClick: () => move(s.id, 1) }, icon('down'), h('span', { class: 'sr-only' }, 'Down')),
                 ] : null,
                 teacher ? h('a', { class: 'btn btn-ghost btn-small', href: `#/library/standard-tasks/${encodeURIComponent(s.id)}/edit`, 'aria-label': `Edit ${s.name}` }, icon('edit'), 'Edit') : null,
               ),
@@ -70,7 +70,7 @@ export async function standardTasksView(ctx) {
       await app.repo.moveStandardTask(id, dir);
       // Stay on the moved task's button; at the top or bottom of the list
       // that button is disabled, so use the other direction instead.
-      const sel = (/** @type {string} */ d) => `[data-standard="${id}"] button[aria-label*="${d}"]`;
+      const sel = (/** @type {string} */ d) => `[data-standard="${id}"] [data-move="${d}"]`;
       ctx.refresh({ focusSelector: `${sel(dir < 0 ? 'up' : 'down')} || ${sel(dir < 0 ? 'down' : 'up')}` });
     } catch (err) { toastError(err); }
   }
