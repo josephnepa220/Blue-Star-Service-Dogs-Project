@@ -54,9 +54,12 @@ export async function restoreBackupFile(app, file, navigate) {
       const preview = await app.repo.previewImport(data, 'merge');
       const added = Object.values(preview).reduce((n, p) => n + p.added, 0);
       const updated = Object.values(preview).reduce((n, p) => n + p.updated, 0);
+      const u = preview.users || {};
+      const matched = u.matched ? ` ${plural(u.matched, 'account in the backup matches', 'accounts in the backup match')} an account here by sign-in name, so their tasks, feedback, and homework join that account.` : '';
+      const clash = u.conflicts && u.conflicts.length ? ` ${plural(u.conflicts.length, 'account is', 'accounts are')} left out because the sign-in name is used here by a different account type: ${u.conflicts.join(', ')}.` : '';
       const ok = await confirmDialog({
         title: 'Merge backup?',
-        message: `${plural(added, 'item', 'items')} will be added and ${updated} updated.`,
+        message: `${plural(added, 'item', 'items')} will be added and ${updated} updated.${matched}${clash}`,
         confirmLabel: 'Merge',
       });
       if (!ok) return false;

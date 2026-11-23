@@ -118,9 +118,10 @@ export async function standardTaskFormView(ctx) {
         toast(isNew ? 'Standard task added' : 'Changes saved');
         navigate('/library/standard-tasks', { replace: true });
       } catch (err) {
+        saving = false; save.disabled = false;
         if (err && err.errors) showErrors(form, err.errors);
         else toastError(err);
-      } finally { saving = false; save.disabled = false; }
+      }
     },
   },
     field({ name: 'name', label: 'Task name', control: name }),

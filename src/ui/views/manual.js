@@ -177,9 +177,10 @@ export async function manualSectionFormView(ctx) {
         toast(isNew ? 'Section added' : 'Changes saved');
         navigate(`/library/manual/${encodeURIComponent(rec.id)}`, { replace: true });
       } catch (err) {
+        saving = false; save.disabled = false;
         if (err && err.errors) showErrors(form, err.errors);
         else toastError(err);
-      } finally { saving = false; save.disabled = false; }
+      }
     },
   },
     field({ name: 'title', label: 'Section title', control: title }),

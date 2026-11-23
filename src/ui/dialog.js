@@ -23,13 +23,26 @@ export function openDialog({ title, body, actions, onAction, className }) {
       resolve(value);
     };
 
+    // While an action is still saving, further taps are ignored, so a double
+    // tap on "Add account" or similar never runs the action twice.
+    let busy = false;
     const buttons = actions.map((a) =>
       h('button', {
         type: 'button',
         class: `btn ${a.variant === 'danger' ? 'btn-danger' : a.variant === 'primary' ? 'btn-primary' : 'btn-secondary'}`,
-        onClick: async () => {
+        onClick: async (/** @type {Event} */ e) => {
+          if (busy || settled) return;
           if (onAction) {
-            const keep = await onAction(a.value, dialog);
+            const btn = /** @type {HTMLButtonElement} */ (e.currentTarget);
+            busy = true;
+            btn.setAttribute('aria-busy', 'true');
+            let keep;
+            try {
+              keep = await onAction(a.value, dialog);
+            } finally {
+              busy = false;
+              btn.removeAttribute('aria-busy');
+            }
             if (keep === false) return;
           }
           finish(a.value);

@@ -164,7 +164,10 @@ export async function taskDetailView(ctx) {
         }
       },
     },
-      field({ name: 'note', label: occ.status === 'completed' ? 'Note about this completion' : 'Note about why it was skipped', control: noteInput, optional: true }),
+      field({
+        name: 'note', label: occ.status === 'completed' ? 'Note about this completion' : 'Note about why it was skipped', control: noteInput, optional: true,
+        hint: task.assigneeId ? 'Teachers and the assigned student can read this note.' : 'Part of the dog\'s care record: teachers and every student can read it.',
+      }),
       h('button', { type: 'submit', class: 'btn btn-secondary' }, 'Save note'),
     );
     noteSection = h('section', { class: 'card' }, noteForm);
@@ -237,12 +240,12 @@ export async function taskDetailView(ctx) {
         toast('Feedback sent');
         ctx.refresh({ focusSelector: '#fb-h' });
       } catch (err) {
-        if (err && err.errors) showErrors(feedbackForm, err.errors);
-        else toastError(err);
-      } finally {
+        // Unlock only after a failure; on success the card is redrawn.
         sending = false;
         sendButton.disabled = false;
         sendButton.removeAttribute('aria-busy');
+        if (err && err.errors) showErrors(feedbackForm, err.errors);
+        else toastError(err);
       }
     },
   },

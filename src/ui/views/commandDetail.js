@@ -70,7 +70,7 @@ export async function commandDetailView(ctx) {
       field({ name: 'practicedOn', label: 'Date', control: dateInput }),
       resultGroup,
       field({ name: 'durationMinutes', label: 'Minutes practiced', control: minutes, optional: true }),
-      field({ name: 'note', label: 'Note', control: note, optional: true, hint: 'What went well? What will you try next time?' }),
+      field({ name: 'note', label: 'Note', control: note, optional: true, hint: 'What went well? What will you try next time? The practice log is part of the dog\'s record, so teachers and other students can read it.' }),
     );
     let saved = false;
     await openDialog({

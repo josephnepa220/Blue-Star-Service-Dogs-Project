@@ -210,7 +210,7 @@ async function failedSignIn(as, username, pin) {
   return msg;
 }
 
-async function addPerson(person) {
+async function addPerson(person, { doubleTap = false } = {}) {
   byText('main button', 'Add a person').click();
   const dlg = await openDialog();
   pickRadio('role', person.role, dlg);
@@ -218,7 +218,8 @@ async function addPerson(person) {
   setValue(control('Sign-in name', dlg), person.username);
   setValue(control('Starting PIN', dlg), person.pin);
   setValue(control('Type the PIN again', dlg), person.pin);
-  await rendered(() => byText('button', 'Add account', dlg).click(), '/people');
+  const add = byText('button', 'Add account', dlg);
+  await rendered(() => { add.click(); if (doubleTap) add.click(); }, '/people');
   await dialogClosed();
   assert.ok($(`[data-person="${person.username}"]`), `${person.name} is listed`);
 }
@@ -287,8 +288,9 @@ describe('first run and sign-in', () => {
     await go('/people');
     assert.equal(h1(), 'Students and teachers');
     await addPerson(ALPHA);
-    await addPerson(BRAVO);
+    await addPerson(BRAVO, { doubleTap: true });
     const users = await app().db.getAll('users');
+    assert.deepEqual(users.map((u) => u.username).sort(), [ALPHA.username, BRAVO.username, TEACHER.username], 'a double tap adds one account');
     state.ids.alpha = users.find((u) => u.username === ALPHA.username).id;
     state.ids.bravo = users.find((u) => u.username === BRAVO.username).id;
     await signOut();
@@ -480,6 +482,23 @@ describe('calendar tasks', () => {
     await go('/progress?range=7');
     const item = byText('.history-item', 'Feed');
     assert.ok(text(item).includes('Completed'));
+  });
+});
+
+describe('single-day edits', () => {
+  test('changing one day keeps category and assignment for the whole series', async () => {
+    await go(`/task/${state.breakfastId}?d=${addDays(T, 2)}`);
+    byText('main button', 'Edit').click();
+    const dlg = await openDialog();
+    await rendered(() => byText('.choice', 'This day only', dlg).click(), `/task/${state.breakfastId}/edit`);
+    assert.ok(!$('main select[name="assigneeId"]'), 'no student choice for one day');
+    assert.ok(!$('main input[name="category"]'), 'no category choice for one day');
+    assert.ok(text(main()).includes('apply to every day of this task'));
+    setValue(control('Title'), 'Late breakfast');
+    await rendered(() => $('main form').requestSubmit());
+    assert.equal(h1(), 'Late breakfast');
+    const next = await app().repo.getOccurrences(app().dog.id, addDays(T, 2), addDays(T, 3));
+    assert.deepEqual(next.filter((o) => o.taskId === state.breakfastId).map((o) => o.title), ['Late breakfast', 'Breakfast']);
   });
 });
 

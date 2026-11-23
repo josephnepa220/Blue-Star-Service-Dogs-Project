@@ -4,7 +4,7 @@
 import { h, uid } from '../../lib/dom.js';
 import { today, isValidDate, weekday, parts, formatDateLong, weekdayName } from '../../lib/dates.js';
 import { describeRecurrence } from '../../lib/recurrence.js';
-import { CATEGORIES } from '../../lib/validate.js';
+import { CATEGORIES, categoryLabel } from '../../lib/validate.js';
 import { field, chipGroup, textInput, textArea, showErrors, selectInput } from '../forms.js';
 import { toast, toastError } from '../toast.js';
 import { backLink, missing } from '../common.js';
@@ -148,7 +148,9 @@ export async function taskFormView(ctx) {
 
   // Who the task is for. Teachers pick a student or everyone; a student's own
   // tasks are always for themselves.
-  const assigneeSelect = teacher
+  // Category and who the task is for belong to the whole series, so a
+  // "this day only" edit shows them without letting them be changed.
+  const assigneeSelect = teacher && !single
     ? selectInput([{ value: '', label: 'Everyone (all students)' }, ...students.map((/** @type {any} */ s) => ({ value: s.id, label: s.name }))], { value: presetAssignee })
     : null;
   if (assigneeSelect && presetAssignee && !students.some((/** @type {any} */ s) => s.id === presetAssignee)) {
@@ -156,9 +158,17 @@ export async function taskFormView(ctx) {
     assigneeSelect.appendChild(h('option', { value: presetAssignee }, `${app.people.get(presetAssignee)?.name || 'Former student'} (turned off)`));
     assigneeSelect.value = presetAssignee;
   }
+  const assignedText = !teacher ? `You (${user.name})`
+    : task && task.assigneeId ? (app.people.get(task.assigneeId)?.name || 'Former student') : 'Everyone (all students)';
   const assigneeField = assigneeSelect
     ? field({ name: 'assigneeId', label: 'Assigned to', control: assigneeSelect, hint: students.length ? 'The student sees it in their calendar. "Everyone" shows it to all students.' : 'Add students on the Students page to assign tasks to one person.' })
-    : h('div', { class: 'field' }, h('p', { class: 'field-label' }, 'Assigned to'), h('p', null, `You (${user.name})`));
+    : h('div', { class: 'field' }, h('p', { class: 'field-label' }, 'Assigned to'), h('p', null, assignedText));
+  const seriesNote = single
+    ? h('p', { class: 'field-hint' }, 'Category and who it is for apply to every day of this task. To change them, edit "This and future days" or "Every day in the series".')
+    : null;
+  const categoryShown = single
+    ? h('div', { class: 'field' }, h('p', { class: 'field-label' }, 'Category'), h('p', null, h('span', { class: `cat cat-${task.category}` }, categoryLabel(task.category))))
+    : categoryField;
   const dateLabel = h('span', null, single || !(init.recurrence) ? 'Due date' : 'Starts on');
 
   const repeatSection = single ? null : h('section', { class: 'card' },
@@ -215,6 +225,11 @@ export async function taskFormView(ctx) {
           navigate(`/task/${encodeURIComponent(res.taskId)}?d=${res.originalDate}`, { replace: true });
         }
       } catch (err) {
+        // Only a failed save unlocks the form. After a successful save the
+        // screen is leaving, and a second tap must not save again.
+        saving = false;
+        submitButton.disabled = false;
+        submitButton.removeAttribute('aria-busy');
         if (err && err.errors) {
           const mapped = { ...err.errors };
           if (mapped.startDate) { mapped.date = mapped.startDate; delete mapped.startDate; }
@@ -222,10 +237,6 @@ export async function taskFormView(ctx) {
         } else {
           toastError(err);
         }
-      } finally {
-        saving = false;
-        submitButton.disabled = false;
-        submitButton.removeAttribute('aria-busy');
       }
     },
   },
@@ -233,8 +244,9 @@ export async function taskFormView(ctx) {
     h('section', { class: 'card' },
       field({ name: 'title', label: 'Title', control: titleInput, hint: 'For example: Practice Rise & Steady, Evening walk, Vet checkup.' }),
       field({ name: 'notes', label: 'Description', control: notesInput, optional: true, hint: 'What to do, and anything the student should know.' }),
-      categoryField,
+      categoryShown,
       assigneeField,
+      seriesNote,
       h('div', { class: 'inline-fields' },
         field({ name: 'date', label: 'Due date', control: dateInput }),
         h('div', { class: 'field', 'data-field': 'time' },

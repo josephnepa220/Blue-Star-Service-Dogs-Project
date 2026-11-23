@@ -90,7 +90,18 @@ async function boot() {
   const rawRepo = createRepo(db);
   const accounts = createAccounts(db);
   const repo = createGuardedRepo(rawRepo, accounts, {
-    onSessionEnded: () => { if (app.user) { app.user = null; updateShell(app); } },
+    // A data call found the session over (idle, 12 hours, or signed out in
+    // another tab). Leave the screen at once instead of waiting for the next tap.
+    onSessionEnded: (reason) => {
+      if (!app.user) return;
+      app.user = null;
+      updateShell(app);
+      setTimeout(() => {
+        import('./ui/router.js').then(({ navigate }) => {
+          if (!/^#\/(login|setup|recover)\b/.test(location.hash)) navigate(`/login${reason === 'expired' ? '?expired=1' : ''}`, { replace: true });
+        }).catch(() => {});
+      }, 0);
+    },
   });
   const app = {
     version: APP_VERSION,

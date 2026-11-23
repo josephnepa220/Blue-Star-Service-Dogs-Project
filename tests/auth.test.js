@@ -8,7 +8,7 @@ import { createGuardedRepo } from '../src/data/guard.js';
 import { can, canSeeTask, canManageTask, canSeeFeedback, canEditHomework, PERMISSIONS } from '../src/data/policy.js';
 import { hashSecret, pbkdf2Js, toHex, sha256, safeEqual } from '../src/lib/crypto.js';
 import { pinProblem, validateUser, validateHomework, homeworkTotalMinutes } from '../src/lib/validate.js';
-import { buildExport, importBackup } from '../src/data/backup.js';
+import { buildExport, importBackup, previewImport } from '../src/data/backup.js';
 import { setNow } from '../src/lib/clock.js';
 import { addDays } from '../src/lib/dates.js';
 
@@ -174,7 +174,14 @@ describe('accounts and sessions', () => {
     assert.equal(r.user, null);
     assert.equal(r.reason, 'expired');
     await as('a');
-    for (let hr = 11; hr <= 23; hr++) { setNow(`${TODAY}T${String(hr).padStart(2, '0')}:20:00`); await accounts.touch(); }
+    // Busy all day: a tap every 20 minutes. The session still ends at 12 hours.
+    const start = Date.parse(`${TODAY}T11:15:00`);
+    for (let m = 20; m < 12 * 60; m += 20) {
+      setNow(new Date(start + m * 60000));
+      await accounts.touch();
+      assert.ok((await accounts.currentSession()).user, `still signed in after ${m} busy minutes`);
+    }
+    setNow(new Date(start + (12 * 60 + 1) * 60000));
     assert.equal((await accounts.currentSession()).reason, 'expired', '12-hour maximum');
     setNow(`${TODAY}T10:00:00`);
     await as('a');
@@ -185,6 +192,24 @@ describe('accounts and sessions', () => {
     await as('a');
     await accounts.signOut();
     assert.equal((await accounts.currentSession()).reason, 'signed_out');
+  }));
+
+  test('checking the session is not activity, so an untouched device signs out after 30 minutes', () => withWorld(async ({ accounts, as }) => {
+    await as('a');
+    for (const t of ['10:05', '10:10', '10:15', '10:20', '10:25']) {
+      setNow(`${TODAY}T${t}:00`);
+      assert.ok((await accounts.currentSession()).user, `checked at ${t}`);
+    }
+    setNow(`${TODAY}T10:31:00`);
+    assert.equal((await accounts.currentSession()).reason, 'expired', 'the once-a-minute check never kept the session alive');
+  }));
+
+  test('two quick requests for the same sign-in name make one account', () => withWorld(async ({ accounts }) => {
+    const input = { role: 'student', name: 'Student Charlie', username: 'scharlie', pin: '5937', pinConfirm: '5937' };
+    const results = await Promise.allSettled([accounts.createUser(input), accounts.createUser(input), accounts.createUser(input)]);
+    assert.equal(results.filter((r) => r.status === 'fulfilled').length, 1);
+    assert.ok(results.filter((r) => r.status === 'rejected').every((r) => r.reason.errors.username.includes('already taken')));
+    assert.equal(await accounts.countUsers(), 4);
   }));
 
   test('turning an account off ends its session and blocks sign-in', () => withWorld(async ({ accounts, repo, a, as }) => {
@@ -249,8 +274,17 @@ describe('guarded data layer: cross-role denial', () => {
     await accounts.signOut();
     await as('teacher');
     await assert.rejects(() => repo.createTask(dog.id, taskInput({ assigneeId: teacher.id })), /current student/);
+    const forB = await repo.createTask(dog.id, taskInput({ title: 'For B', assigneeId: b.id, recurrence: { frequency: 'daily', interval: 1 } }));
     await repo.updatePerson(b.id, { active: false });
     await assert.rejects(() => repo.createTask(dog.id, taskInput({ assigneeId: b.id })), /current student/);
+    await repo.updateTask(forB.id, taskInput({ title: 'For B, renamed', recurrence: { frequency: 'daily', interval: 1 } }));
+    assert.equal((await repo.getTask(forB.id)).assigneeId, b.id, 'a task can still be edited after its student is turned off');
+    // One-day edits cannot change series-level fields.
+    const tomorrow = addDays(TODAY, 1);
+    await assert.rejects(() => repo.editOccurrence(forB.id, tomorrow, 'one', taskInput({ title: 'X', startDate: tomorrow, assigneeId: a.id })), /applies to every day/);
+    await assert.rejects(() => repo.editOccurrence(forB.id, tomorrow, 'one', taskInput({ title: 'X', startDate: tomorrow, category: 'walk' })), /applies to every day/);
+    await repo.editOccurrence(forB.id, tomorrow, 'one', taskInput({ title: 'Just tomorrow', startDate: tomorrow }));
+    assert.equal((await repo.getOccurrence(forB.id, tomorrow)).title, 'Just tomorrow');
   }));
 
   test('completion and feedback are independent and private', () => withWorld(async ({ repo, accounts, dog, a, as }) => {
@@ -318,6 +352,45 @@ describe('guarded data layer: cross-role denial', () => {
     await accounts.signOut();
     await as('b');
     assert.equal((await repo.listHomework(dog.id)).length, 0, 'Bravo sees only their own homework');
+  }));
+
+  test('merging a backup moves records onto the matching account here', () => withWorld(async ({ db, raw, accounts, dog, a }) => {
+    // Device 1 is this world. Make a task, feedback, and homework for Student Alpha.
+    const task = await raw.createTask(dog.id, taskInput({ title: 'From device 1', assigneeId: a.id }));
+    await raw.addFeedback({ taskId: task.id, occurrenceDate: TODAY, studentId: a.id, authorId: a.id, authorRole: 'student', body: 'Question from device 1' });
+    await raw.saveHomework({ dogId: dog.id, studentId: a.id, weekStart: TODAY, rows: [{ label: 'Back', days: { [TODAY]: { times: 1, minutes: 5 } } }] });
+    const data = JSON.parse(JSON.stringify(await buildExport(db)));
+    // Device 2 has its own Student Alpha (different id) and a teacher whose
+    // sign-in name matches a student in the backup.
+    const name2 = `sdc-auth-test-merge-${Date.now()}-${++counter}`;
+    const db2 = await openDatabase(name2);
+    try {
+      const accounts2 = createAccounts(db2);
+      const a2 = (await accounts2.createUser(STUDENT_A)).user;
+      await accounts2.createUser({ role: 'teacher', name: 'Other Teacher', username: STUDENT_B.username, pin: 'cedar-oak-58' });
+      const preview = await previewImport(db2, data, 'merge');
+      assert.equal(preview.users.matched, 1);
+      assert.deepEqual(preview.users.conflicts, [STUDENT_B.username]);
+      const res = await importBackup(db2, data, 'merge');
+      assert.equal(res.matchedAccounts, 1);
+      const tasks = await db2.getAll('careTasks');
+      assert.equal(tasks.find((t) => t.title === 'From device 1').assigneeId, a2.id, 'the task now belongs to the student here');
+      const fb = await db2.getAll('taskFeedback');
+      assert.equal(fb[0].studentId, a2.id);
+      assert.equal(fb[0].authorId, a2.id);
+      const hw = await db2.getAll('homework');
+      assert.equal(hw.length, 1);
+      assert.equal(hw[0].studentId, a2.id);
+      assert.equal(hw[0].id, `${dog.id}|${a2.id}|${TODAY}`);
+      const users = await db2.getAll('users');
+      assert.equal(users.filter((u) => u.username === STUDENT_A.username).length, 1, 'no duplicate sign-in names');
+      assert.equal(users.filter((u) => u.username === STUDENT_B.username).length, 1);
+      assert.equal(users.find((u) => u.username === STUDENT_B.username).role, 'teacher', 'the account here is kept');
+      assert.ok(users.some((u) => u.username === TEACHER.username), 'new accounts are added');
+    } finally {
+      db2.close();
+      await deleteDatabase(name2);
+    }
   }));
 
   test('backups carry accounts but never sessions, and an account-less backup keeps current accounts', () => withWorld(async ({ db, accounts, as }) => {

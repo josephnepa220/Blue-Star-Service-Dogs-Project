@@ -70,7 +70,9 @@ export function createGuardedRepo(raw, accounts, { onSessionEnded } = {}) {
   async function taskInputFor(u, input, existing = null) {
     if (can(u, 'tasks.assign')) {
       const assigneeId = input.assigneeId !== undefined ? input.assigneeId : existing?.assigneeId ?? null;
-      await checkAssignee(assigneeId);
+      // Keeping the current assignee is always allowed, even if that account
+      // has since been turned off; a new assignee must be a current student.
+      if ((assigneeId || null) !== (existing?.assigneeId ?? null)) await checkAssignee(assigneeId);
       return { ...input, assigneeId: assigneeId || null };
     }
     if (input.assigneeId && input.assigneeId !== u.id) throw forbidden('Students can only add tasks for themselves.');
@@ -184,7 +186,21 @@ export function createGuardedRepo(raw, accounts, { onSessionEnded } = {}) {
     async editOccurrence(taskId, date, scope, input) {
       const u = await me();
       const t = await manageableTask(u, taskId);
-      return raw.editOccurrence(taskId, date, scope, await taskInputFor(u, input, t));
+      const next = await taskInputFor(u, input, t);
+      // Category and who the task is for belong to the whole series. Refuse a
+      // one-day change to them instead of quietly ignoring it.
+      if (scope === 'one') {
+        /** @type {Record<string,string>} */
+        const errors = {};
+        if (next.assigneeId !== undefined && (next.assigneeId || null) !== (t.assigneeId || null)) {
+          errors.assigneeId = 'Who the task is for applies to every day. Edit "This and future days" or "Every day in the series" to change it.';
+        }
+        if (next.category !== undefined && next.category !== t.category) {
+          errors.category = 'The category applies to every day. Edit "This and future days" or "Every day in the series" to change it.';
+        }
+        if (Object.keys(errors).length) throw new ValidationError(errors);
+      }
+      return raw.editOccurrence(taskId, date, scope, next);
     },
     /** @param {string} taskId @param {string} date @param {'one'|'future'|'all'} scope */
     async deleteOccurrence(taskId, date, scope) {

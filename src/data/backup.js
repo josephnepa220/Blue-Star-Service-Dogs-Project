@@ -141,6 +141,62 @@ function reviveStores(stores) {
   return out;
 }
 
+/** Fields in each store that hold an account id. */
+const ACCOUNT_REFS = {
+  careTasks: ['assigneeId', 'createdBy'],
+  taskCompletions: ['completedBy'],
+  trainingSessions: ['loggedBy'],
+  taskFeedback: ['studentId', 'authorId'],
+  homework: ['studentId', 'reviewedBy', 'updatedBy'],
+  users: ['createdBy'],
+};
+
+/**
+ * Matches incoming accounts to accounts already on this device by sign-in
+ * name. Same name and same role: the person is the same, so the backup's
+ * records are moved onto the account here. Same name but a different role:
+ * the incoming account is left out and listed as a conflict.
+ * @param {any[]} localUsers @param {any[]} incomingUsers
+ */
+function matchAccounts(localUsers, incomingUsers) {
+  const byName = new Map(localUsers.map((u) => [u.username, u]));
+  const localIds = new Set(localUsers.map((u) => u.id));
+  /** @type {Map<string,string>} */
+  const remap = new Map();
+  /** @type {string[]} */
+  const conflicts = [];
+  for (const u of incomingUsers) {
+    if (localIds.has(u.id)) continue;
+    const local = byName.get(u.username);
+    if (!local) continue;
+    if (local.role === u.role) remap.set(u.id, local.id);
+    else conflicts.push(u.username);
+  }
+  return { remap, conflicts };
+}
+
+/** Rewrites account ids in incoming records. @param {Record<string, any[]>} stores @param {Map<string,string>} remap */
+function applyRemap(stores, remap) {
+  if (!remap.size) return stores;
+  /** @type {Record<string, any[]>} */
+  const out = { ...stores };
+  for (const [name, fields] of Object.entries(ACCOUNT_REFS)) {
+    out[name] = (stores[name] ?? []).map((rec) => {
+      let copy = rec;
+      for (const f of fields) {
+        if (rec[f] && remap.has(rec[f])) {
+          if (copy === rec) copy = { ...rec };
+          copy[f] = remap.get(rec[f]);
+        }
+      }
+      // Homework is keyed by dog, student, and week.
+      if (name === 'homework' && copy !== rec) copy.id = `${copy.dogId}|${copy.studentId}|${copy.weekStart}`;
+      return copy;
+    });
+  }
+  return out;
+}
+
 /** @param {any} a @param {any} b true when a is newer than b */
 function isNewer(a, b) {
   const ta = Date.parse(a?.updatedAt || '');
@@ -155,10 +211,17 @@ function isNewer(a, b) {
 export async function previewImport(db, data, mode) {
   const check = validateBackup(data);
   if (!check.ok) throw new Error(check.error);
-  /** @type {Record<string,{incoming:number, added:number, updated:number}>} */
+  /** @type {Record<string,{incoming:number, added:number, updated:number, kept?:boolean, matched?:number, conflicts?:string[]}>} */
   const summary = {};
+  let source = data.stores;
+  /** @type {{remap: Map<string,string>, conflicts: string[]}} */
+  let match = { remap: new Map(), conflicts: [] };
+  if (mode === 'merge') {
+    match = matchAccounts(await db.getAll('users'), data.stores.users ?? []);
+    source = applyRemap(data.stores, match.remap);
+  }
   for (const name of STORE_NAMES) {
-    const incoming = data.stores[name] ?? [];
+    const incoming = source[name] ?? [];
     if (mode === 'replace') {
       const kept = name === 'users' && incoming.length === 0;
       summary[name] = { incoming: incoming.length, added: incoming.length, updated: 0, ...(kept ? { kept: true } : {}) };
@@ -177,6 +240,10 @@ export async function previewImport(db, data, mode) {
     }
     summary[name] = { incoming: incoming.length, added, updated };
   }
+  if (mode === 'merge') {
+    summary.users.matched = match.remap.size;
+    summary.users.conflicts = match.conflicts;
+  }
   return summary;
 }
 
@@ -185,17 +252,21 @@ export async function previewImport(db, data, mode) {
  * replace: clears everything first. merge: adds missing records and keeps the
  * newer copy of records found in both; current settings are kept.
  * Accounts: a backup with no accounts (for example one made before sign-in
- * existed) never removes the accounts on this device, and merge skips an
- * incoming account whose sign-in name is already used here.
+ * existed) never removes the accounts on this device. Merge skips an incoming
+ * account whose sign-in name is already used here; when the role matches, the
+ * backup's tasks, feedback, homework, and history for that person are moved
+ * onto the account here so nothing is left pointing at a missing account.
  * Sign-in sessions are never part of a backup.
  * @param {import('./db.js').Database} db @param {any} data @param {'replace'|'merge'} mode
  */
 export async function importBackup(db, data, mode) {
   const check = validateBackup(data);
   if (!check.ok) throw new Error(check.error);
-  const stores = reviveStores(data.stores);
+  let stores = reviveStores(data.stores);
   let added = 0;
   let updated = 0;
+  /** @type {{remap: Map<string,string>, conflicts: string[]}} */
+  let match = { remap: new Map(), conflicts: [] };
   const keepUsers = stores.users.length === 0;
   await db.tx(STORE_NAMES, 'readwrite', async (t) => {
     if (mode === 'replace') {
@@ -204,7 +275,12 @@ export async function importBackup(db, data, mode) {
         await t.clear(name);
       }
     }
-    const usernames = new Set((await t.getAll('users')).map((u) => u.username));
+    const localUsers = await t.getAll('users');
+    if (mode === 'merge') {
+      match = matchAccounts(localUsers, stores.users);
+      stores = applyRemap(stores, match.remap);
+    }
+    const usernames = new Set(localUsers.map((u) => u.username));
     for (const name of STORE_NAMES) {
       for (const rec of stores[name]) {
         if (mode === 'replace') {
@@ -224,5 +300,11 @@ export async function importBackup(db, data, mode) {
       }
     }
   });
-  return { added, updated, omittedVideoAssets: Array.isArray(data.omittedVideoAssets) ? data.omittedVideoAssets : [] };
+  return {
+    added,
+    updated,
+    matchedAccounts: match.remap.size,
+    skippedAccounts: match.conflicts,
+    omittedVideoAssets: Array.isArray(data.omittedVideoAssets) ? data.omittedVideoAssets : [],
+  };
 }

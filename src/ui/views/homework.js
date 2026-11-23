@@ -209,9 +209,10 @@ export async function homeworkView(ctx) {
         toast('Homework saved');
         ctx.refresh();
       } catch (err) {
+        saving = false; save.disabled = false; save.removeAttribute('aria-busy');
         if (err && err.errors) showErrors(form, err.errors);
         else toastError(err);
-      } finally { saving = false; save.disabled = false; save.removeAttribute('aria-busy'); }
+      }
     },
   },
     h('section', { class: 'card', 'aria-labelledby': 'hw-sheet-h' },

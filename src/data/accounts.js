@@ -101,7 +101,14 @@ export function createAccounts(db) {
         user.recoverySalt = randomHex(16);
         user.recoveryHash = await hashSecret(normalizeCode(recoveryCode), user.recoverySalt);
       }
-      await db.put('users', user);
+      // Check the name again and save in one transaction. Hashing takes a
+      // moment, so two quick taps could otherwise both pass the first check.
+      await db.tx(['users'], 'readwrite', async (t) => {
+        if ((await t.getAllBy('users', 'username', value.username)).length) {
+          throw new ValidationError({ username: 'That sign-in name is already taken. Choose another.' });
+        }
+        await t.put('users', user);
+      });
       return { user: publicUser(user), recoveryCode };
     },
     /** @param {string} id @param {{name?: string, active?: boolean}} patch */
@@ -228,7 +235,9 @@ export function createAccounts(db) {
         await db.delete('authState', SESSION_KEY);
         return { user: null, reason: 'expired' };
       }
-      if (idle > TOUCH_EVERY_MS) await db.put('authState', { ...s, lastActiveAt: nowIso() });
+      // Reading the session never counts as activity. Only touch() does, and it
+      // is called for real taps and key presses, so the once-a-minute check
+      // below can actually notice an idle device.
       return { user: publicUser(u), session: s };
     },
     /** Marks the session as in use now (called on taps and key presses). */
