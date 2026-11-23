@@ -5,7 +5,11 @@ import {
   toLocalIso, isoToLocalDate, localDateOf, formatTime, daysInMonth, compare, relativeDay,
 } from '../src/lib/dates.js';
 import { isOccurrence, occurrenceDates, buildOccurrences, describeRecurrence } from '../src/lib/recurrence.js';
-import { validateTask, validateSession, validateCommand, validateDog, lines } from '../src/lib/validate.js';
+import {
+  validateTask, validateSession, validateCommand, validateDog, lines, validateHomework, validatePerson, validateBehavior,
+} from '../src/lib/validate.js';
+import { summarizeWeek, weekTargets, dayMeetsHomework } from '../src/lib/homework.js';
+import { MED_PRESETS, medPresetTask } from '../src/data/seed.js';
 import { parseVideoInput, mediaErrorMessage, formatBytes, embedUrl } from '../src/lib/video.js';
 import { setNow } from '../src/lib/clock.js';
 
@@ -259,5 +263,69 @@ describe('video links', () => {
     assert.match(mediaErrorMessage(2), /network/);
     assert.equal(formatBytes(1536), '1.5 KB');
     assert.equal(formatBytes(200 * 1024 * 1024), '200 MB');
+  });
+});
+
+describe('training program', () => {
+  const week = ['2026-11-01', '2026-11-02', '2026-11-03', '2026-11-04', '2026-11-05', '2026-11-06', '2026-11-07'];
+
+  test('weekly homework adds up repetitions and minutes per command per day', () => {
+    const sessions = [
+      { commandId: 'sit', practicedOn: '2026-11-02', reps: 5, durationMinutes: 3 },
+      { commandId: 'sit', practicedOn: '2026-11-02', reps: 6, durationMinutes: null },
+      { commandId: 'sit', practicedOn: '2026-11-04', reps: null, durationMinutes: 10 },
+      { commandId: 'down', practicedOn: '2026-11-07', reps: 2, durationMinutes: 1 },
+      { commandId: 'sit', practicedOn: '2026-11-08', reps: 99, durationMinutes: 99 },
+    ];
+    const w = summarizeWeek(sessions, week);
+    assert.deepEqual(w.get('sit').days['2026-11-02'], { reps: 11, minutes: 3, sessions: 2 });
+    assert.deepEqual(w.get('sit').days['2026-11-04'], { reps: 0, minutes: 10, sessions: 1 });
+    assert.equal(w.get('sit').reps, 11, 'the day after the week is not counted');
+    assert.equal(w.get('sit').minutes, 13);
+    assert.equal(w.get('down').sessions, 1);
+    assert.equal(w.size, 2);
+  });
+
+  test('a day meets homework only when every assigned target is reached', () => {
+    const hw = { repsPerDay: 10, minutesPerDay: 5 };
+    assert.ok(dayMeetsHomework({ reps: 10, minutes: 5, sessions: 1 }, hw));
+    assert.ok(!dayMeetsHomework({ reps: 10, minutes: 4, sessions: 1 }, hw));
+    assert.ok(!dayMeetsHomework({ reps: 9, minutes: 30, sessions: 2 }, hw));
+    assert.ok(dayMeetsHomework({ reps: 0, minutes: 5, sessions: 1 }, { repsPerDay: null, minutesPerDay: 5 }));
+    assert.ok(!dayMeetsHomework(undefined, hw));
+    assert.ok(!dayMeetsHomework({ reps: 5, minutes: 5, sessions: 1 }, null));
+    assert.deepEqual(weekTargets(hw), { reps: 70, minutes: 35 });
+    assert.deepEqual(weekTargets({ repsPerDay: null, minutesPerDay: 4 }), { reps: null, minutes: 28 });
+  });
+
+  test('homework, people, behaviors, and repetitions are validated', () => {
+    assert.ok(validateHomework({ repsPerDay: '10', minutesPerDay: '' }).ok);
+    assert.deepEqual(validateHomework({ repsPerDay: '10', minutesPerDay: '' }).value, { repsPerDay: 10, minutesPerDay: null });
+    assert.ok(validateHomework({ repsPerDay: '', minutesPerDay: '' }).errors.repsPerDay, 'needs at least one target');
+    assert.ok(validateHomework({ repsPerDay: '0' }).errors.repsPerDay);
+    assert.ok(validateHomework({ minutesPerDay: '241' }).errors.minutesPerDay);
+    assert.ok(validateHomework({ repsPerDay: '2.5' }).errors.repsPerDay);
+    assert.ok(validatePerson({ name: 'Sam', role: 'trainer' }).ok);
+    assert.ok(validatePerson({ name: ' ', role: 'trainer' }).errors.name);
+    assert.ok(validatePerson({ name: 'Sam', role: 'warden' }).errors.role);
+    assert.ok(validateBehavior({ name: 'x'.repeat(81) }).errors.name);
+    const s = validateSession({ practicedOn: '2026-11-01', result: 'good', reps: '12', handlerId: ' p1 ' });
+    assert.ok(s.ok);
+    assert.equal(s.value.reps, 12);
+    assert.equal(s.value.handlerId, 'p1');
+    assert.ok(validateSession({ practicedOn: '2026-11-01', result: 'good', reps: '501' }).errors.reps);
+    assert.equal(validateSession({ practicedOn: '2026-11-01', result: 'good' }).value.reps, null);
+  });
+
+  test('preventive medication presets repeat monthly on the start day', () => {
+    for (const p of MED_PRESETS) {
+      const t = medPresetTask(p.id, '2026-11-30');
+      const v = validateTask(t);
+      assert.ok(v.ok, `${p.id}: ${JSON.stringify(v.errors)}`);
+      assert.equal(t.category, 'medication');
+      assert.deepEqual(occurrenceDates({ ...t, recurrence: v.value.recurrence }, '2026-11-01', '2027-03-31'),
+        ['2026-11-30', '2026-12-30', '2027-01-30', '2027-02-28', '2027-03-30'], 'short months fall on the last day');
+    }
+    assert.throws(() => medPresetTask('nope', '2026-11-01'), /Unknown/);
   });
 });

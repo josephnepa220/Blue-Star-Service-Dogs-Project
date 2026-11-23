@@ -8,7 +8,8 @@ import {
   buildOccurrences, makeOccurrence, isOccurrence,
 } from '../lib/recurrence.js';
 import {
-  validateTask, validateDog, validateCommand, validateSession, PROGRESS_STATES, CATEGORY_IDS,
+  validateTask, validateDog, validateCommand, validateSession, validatePerson, validateHomework, validateBehavior,
+  PROGRESS_STATES, CATEGORY_IDS,
 } from '../lib/validate.js';
 import { MAX_VIDEO_BYTES } from '../lib/video.js';
 import { STORE_NAMES } from './db.js';
@@ -23,6 +24,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
   showSampleContent: true,
   lastExportAt: null,
   seedVersionApplied: null,
+  activePersonId: null,
 });
 
 export const OVERDUE_LOOKBACK_DAYS = 7;
@@ -96,7 +98,8 @@ export function createRepo(db) {
     },
     /** @param {string} id */
     async deleteDogPermanently(id) {
-      await db.tx(['dogs', 'careTasks', 'taskOverrides', 'taskCompletions', 'commandProgress', 'trainingSessions', 'settings'], 'readwrite', async (t) => {
+      await db.tx(['dogs', 'careTasks', 'taskOverrides', 'taskCompletions', 'commandProgress', 'trainingSessions', 'behaviorChecks', 'settings'], 'readwrite', async (t) => {
+        for (const b of await t.getAllBy('behaviorChecks', 'dogId', id)) await t.delete('behaviorChecks', b.id);
         const tasks = await t.getAllBy('careTasks', 'dogId', id);
         for (const task of tasks) {
           for (const ov of await t.getAllBy('taskOverrides', 'taskId', task.id)) await t.delete('taskOverrides', ov.id);
@@ -471,7 +474,7 @@ export function createRepo(db) {
     },
     /**
      * @param {string} dogId @param {string} commandId
-     * @param {{state?:string, isFavorite?:boolean, notes?:string}} patch
+     * @param {{state?:string, isFavorite?:boolean, notes?:string, homework?:any, signOff?:any}} patch
      */
     async updateProgress(dogId, commandId, patch) {
       if (patch.state !== undefined && !PROGRESS_STATES.some((p) => p.id === patch.state)) {
@@ -492,9 +495,119 @@ export function createRepo(db) {
       if (!cmd) throw new Error('This command no longer exists.');
       const { ok, errors, value } = validateSession(input);
       if (!ok) throw new ValidationError(errors);
-      const session = { id: uuid(), dogId, commandId, ...value, loggedAt: nowIso(), commandNameSnapshot: cmd.name };
+      const person = value.handlerId ? await db.get('people', value.handlerId) : null;
+      const session = {
+        id: uuid(), dogId, commandId, ...value, handlerId: person ? person.id : null,
+        handlerNameSnapshot: person ? person.name : '', loggedAt: nowIso(), commandNameSnapshot: cmd.name,
+      };
       await db.put('trainingSessions', session);
       return session;
+    },
+    /**
+     * Assigns daily homework for one command, or clears it with null.
+     * @param {string} dogId @param {string} commandId @param {{repsPerDay?:any, minutesPerDay?:any}|null} input
+     */
+    async setHomework(dogId, commandId, input) {
+      if (!(await db.get('trainingCommands', commandId))) throw new Error('This command no longer exists.');
+      if (input === null) return repo.updateProgress(dogId, commandId, { homework: null });
+      const { ok, errors, value } = validateHomework(input);
+      if (!ok) throw new ValidationError(errors);
+      return repo.updateProgress(dogId, commandId, { homework: value });
+    },
+    /**
+     * Records that a trainer reviewed and signed off a command. Never changes the progress level.
+     * @param {string} dogId @param {string} commandId @param {string|null} trainerId null removes the sign-off
+     */
+    async signOff(dogId, commandId, trainerId) {
+      if (trainerId === null) return repo.updateProgress(dogId, commandId, { signOff: null });
+      const trainer = await db.get('people', trainerId);
+      if (!trainer || trainer.role !== 'trainer') throw new ValidationError({ trainerId: 'Choose a trainer.' });
+      return repo.updateProgress(dogId, commandId, { signOff: { trainerId, trainerName: trainer.name, signedOn: today() } });
+    },
+
+    // ---------------- People (handlers and trainers) ----------------
+    async listPeople({ includeArchived = false } = {}) {
+      const all = await db.getAll('people');
+      return all.filter((p) => includeArchived || !p.archivedAt).sort((a, b) => a.name.localeCompare(b.name));
+    },
+    /** @param {string} id */
+    getPerson(id) { return db.get('people', id); },
+    /** @param {any} input */
+    async savePerson(input) {
+      const { ok, errors, value } = validatePerson(input);
+      if (!ok) throw new ValidationError(errors);
+      const existing = input.id ? await db.get('people', input.id) : null;
+      const ts = nowIso();
+      const person = { id: uuid(), createdAt: ts, archivedAt: null, ...(existing || {}), ...value, updatedAt: ts };
+      await db.put('people', person);
+      return person;
+    },
+    /** Archived people stay on past records. @param {string} id @param {boolean} [archived] */
+    async archivePerson(id, archived = true) {
+      const p = await db.get('people', id);
+      if (!p) throw new Error('That person no longer exists.');
+      const ts = nowIso();
+      await db.tx(['people', 'settings'], 'readwrite', async (t) => {
+        await t.put('people', { ...p, archivedAt: archived ? ts : null, updatedAt: ts });
+        const s = await t.get('settings', 'app');
+        if (archived && s && s.activePersonId === id) await t.put('settings', { ...s, activePersonId: null });
+      });
+    },
+    /** Who new practice and checklist entries are recorded for: the chosen person, else the dog's handler. @param {any} dog */
+    async currentPersonId(dog) {
+      const s = await repo.getSettings();
+      const pick = s.activePersonId || dog?.handlerId || null;
+      if (!pick) return null;
+      const p = await db.get('people', pick);
+      return p && !p.archivedAt ? p.id : null;
+    },
+
+    // ---------------- Behavior checklist ----------------
+    async listBehaviors({ includeArchived = false } = {}) {
+      const all = await db.getAll('behaviors');
+      return all
+        .filter((b) => includeArchived || !b.archivedAt)
+        .sort((a, b) => (a.sortOrder ?? 999) - (b.sortOrder ?? 999) || a.name.localeCompare(b.name));
+    },
+    /** @param {any} input */
+    async saveBehavior(input) {
+      const { ok, errors, value } = validateBehavior(input);
+      if (!ok) throw new ValidationError(errors);
+      const existing = input.id ? await db.get('behaviors', input.id) : null;
+      const all = await db.getAll('behaviors');
+      const dup = all.find((b) => !b.archivedAt && b.id !== input.id && b.name.toLowerCase() === value.name.toLowerCase());
+      if (dup) throw new ValidationError({ name: 'That behavior is already on the list.' });
+      const behavior = {
+        id: uuid(), sortOrder: all.length + 1, isSample: false, archivedAt: null,
+        ...(existing || {}), ...value, ...(existing ? { isSample: false } : {}), updatedAt: nowIso(),
+      };
+      await db.put('behaviors', behavior);
+      return behavior;
+    },
+    /** Hidden from the checklist; past ticks stay. @param {string} id */
+    async archiveBehavior(id) {
+      const b = await db.get('behaviors', id);
+      if (!b) return;
+      await db.put('behaviors', { ...b, archivedAt: nowIso(), updatedAt: nowIso() });
+    },
+    /** Checklist ticks for a dog between two dates (inclusive). @param {string} dogId @param {string} from @param {string} to */
+    async listBehaviorChecks(dogId, from, to) {
+      const all = await db.getAllBy('behaviorChecks', 'dogId', dogId);
+      return all.filter((c) => compare(c.date, from) >= 0 && compare(c.date, to) <= 0);
+    },
+    /**
+     * Ticks or unticks one behavior on one day.
+     * @param {string} dogId @param {string} behaviorId @param {string} date @param {boolean} checked @param {string|null} [personId]
+     */
+    async setBehaviorCheck(dogId, behaviorId, date, checked, personId = null) {
+      if (!isValidDate(date)) throw new ValidationError({ date: 'Choose a valid date.' });
+      if (compare(date, today()) > 0) throw new ValidationError({ date: 'You cannot tick a day that has not happened yet.' });
+      const id = `${dogId}|${behaviorId}|${date}`;
+      if (!checked) { await db.delete('behaviorChecks', id); return null; }
+      if (!(await db.get('behaviors', behaviorId))) throw new Error('This behavior is no longer on the list.');
+      const rec = { id, dogId, behaviorId, date, personId: personId || null, checkedAt: nowIso() };
+      await db.put('behaviorChecks', rec);
+      return rec;
     },
     /** @param {string} id */
     deleteSession(id) { return db.delete('trainingSessions', id); },
@@ -540,7 +653,8 @@ export function createRepo(db) {
           .filter((s) => inRange(s.practicedOn))
           .map((s) => ({
             kind: 'training', id: s.id, date: s.practicedOn, sortTime: s.loggedAt, result: s.result,
-            durationMinutes: s.durationMinutes, note: s.note, title: s.commandNameSnapshot, commandId: s.commandId,
+            durationMinutes: s.durationMinutes, reps: s.reps || null, handlerName: s.handlerNameSnapshot || '',
+            note: s.note, title: s.commandNameSnapshot, commandId: s.commandId,
           })),
       ];
       return items.sort((a, b) => compare(b.date, a.date) || compare(b.sortTime, a.sortTime));

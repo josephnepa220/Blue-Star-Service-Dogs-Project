@@ -15,7 +15,7 @@ Related: [ARCHITECTURE.md](ARCHITECTURE.md) · [DATA_MODEL.md](DATA_MODEL.md) ·
 3. Need zero technical knowledge: no accounts, no servers to configure, no paid services.
 4. Never lose data silently: everything persists on the device and can be exported and restored.
 
-**Non-goals for the first version (MVP):** cloud sync, multiple caregivers, user accounts, push notifications, veterinary integrations, automatic skill assessment, AI features.
+**Non-goals for the first version (MVP):** cloud sync, multiple caregivers on separate devices, user accounts, push notifications, veterinary integrations, automatic skill assessment, AI features.
 
 ---
 
@@ -92,6 +92,16 @@ IDs (FR-x) are referenced by the test plan. **MVP** = must ship. **Opt** = ship 
 - **FR-25 (MVP)** Export everything as one JSON file, including stored videos and photos when the total is under 100 MB.
 - **FR-26 (MVP)** Import with "Replace everything" or "Merge", after a summary and confirmation. Invalid files change nothing.
 - **FR-27 (MVP)** Delete all data after typing DELETE.
+
+### 4.9 Training program (added in v1.1)
+- **FR-28** People: add, edit, remove, and restore handlers and trainers (name, role, notes). Assign a handler and a trainer to a dog. *Accept:* the dog form saves both; removing a person clears them as the active recorder.
+- **FR-29** Practice records repetitions (1–500) and who logged it (name snapshot). *Accept:* renaming a person never rewrites past sessions.
+- **FR-30** Weekly homework: per dog and command, repetitions and/or minutes a day. The Homework screen shows a week grid of practice per day, marks days that meet the homework, and logs practice from a cell. *Accept:* a logged cell persists after refresh and shows as met.
+- **FR-31** Behavior checklist: a shared, editable list (12 samples); one tick per dog, behavior, and day. Future days are locked. *Accept:* ticks persist; removing a behavior keeps past ticks.
+- **FR-32** Printable week and blank sheet with handler and trainer signature lines.
+- **FR-33** Trainer sign-off on a command records trainer and date and never changes the progress level.
+- **FR-34** Monthly flea/tick, heartworm, and combined medication presets on Add task and the welcome screen.
+- **FR-35** Standard service-dog task library: 32 sample commands in 8 categories.
 
 ---
 

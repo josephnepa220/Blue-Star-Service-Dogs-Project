@@ -1,7 +1,7 @@
 // Service worker: lets the app open without internet after the first visit.
 // Network first (so updates appear right away), cached copy when offline.
 // Bump CACHE when the file list changes.
-const CACHE = 'sdc-v1';
+const CACHE = 'sdc-v2';
 
 const SHELL = [
   './',
@@ -21,6 +21,7 @@ const SHELL = [
   'src/data/seed.js',
   'src/lib/clock.js',
   'src/lib/dates.js',
+  'src/lib/homework.js',
   'src/lib/dom.js',
   'src/lib/ids.js',
   'src/lib/recurrence.js',
@@ -42,6 +43,8 @@ const SHELL = [
   'src/ui/views/commandForm.js',
   'src/ui/views/dashboard.js',
   'src/ui/views/dogForm.js',
+  'src/ui/views/homework.js',
+  'src/ui/views/personForm.js',
   'src/ui/views/progress.js',
   'src/ui/views/settings.js',
   'src/ui/views/taskDetail.js',

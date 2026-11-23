@@ -6,7 +6,8 @@ import { PROGRESS_STATES, RESULTS, progressLabel, resultLabel } from '../../lib/
 import { icon } from '../icons.js';
 import { videoPlayer } from '../videoPlayer.js';
 import { openDialog, confirmDialog } from '../dialog.js';
-import { field, chipGroup, textArea, showErrors } from '../forms.js';
+import { field, chipGroup, textArea, selectInput, showErrors } from '../forms.js';
+import { describeHomework } from './homework.js';
 import { toast, toastError } from '../toast.js';
 import { backLink, missing, sampleBanner } from '../common.js';
 
@@ -16,9 +17,11 @@ export async function commandDetailView(ctx) {
   const { repo, dog, settings } = app;
   const cmd = await repo.getCommand(params.id);
   if (!cmd) return missing('Command not found', 'This command no longer exists. It may have been deleted.', '#/training', 'Go to Training Library');
-  const [categories, progress, sessions] = await Promise.all([
+  const [categories, progress, sessions, people, personId] = await Promise.all([
     repo.listCategories(), repo.getProgress(dog.id, cmd.id), repo.listSessions(dog.id, { commandId: cmd.id }),
+    repo.listPeople(), repo.currentPersonId(dog),
   ]);
+  const trainers = people.filter((/** @type {any} */ p) => p.role === 'trainer');
   const category = categories.find((/** @type {any} */ c) => c.id === cmd.categoryId);
   const t = today();
   const editHref = `#/training/${encodeURIComponent(cmd.id)}/edit`;
@@ -62,12 +65,14 @@ export async function commandDetailView(ctx) {
   async function logPractice() {
     const dateInput = h('input', { type: 'date', class: 'input', value: t, max: t, required: true });
     const minutes = h('input', { type: 'number', class: 'input', min: 1, max: 240, step: 1, inputmode: 'numeric' });
+    const reps = h('input', { type: 'number', class: 'input', min: 1, max: 500, step: 1, inputmode: 'numeric' });
     let result = '';
     const resultGroup = chipGroup({ name: 'result', legend: 'How did it go?', options: RESULTS.map((r) => ({ value: r.id, label: r.label })), onChange: (v) => { result = v; } });
     const note = textArea({ rows: 3, maxlength: 2000 });
     const body = h('div', null,
       field({ name: 'practicedOn', label: 'Date', control: dateInput }),
       resultGroup,
+      field({ name: 'reps', label: 'Repetitions', control: reps, optional: true }),
       field({ name: 'durationMinutes', label: 'Minutes practiced', control: minutes, optional: true }),
       field({ name: 'note', label: 'Note', control: note, optional: true, hint: 'What went well? What will you try next time?' }),
     );
@@ -79,7 +84,7 @@ export async function commandDetailView(ctx) {
       onAction: async (value) => {
         if (value !== 'save') return true;
         try {
-          await repo.logSession(dog.id, cmd.id, { practicedOn: dateInput.value, durationMinutes: minutes.value, result, note: note.value });
+          await repo.logSession(dog.id, cmd.id, { practicedOn: dateInput.value, reps: reps.value, durationMinutes: minutes.value, result, note: note.value, handlerId: personId });
           saved = true;
           return true;
         } catch (err) {
@@ -95,12 +100,62 @@ export async function commandDetailView(ctx) {
     }
   }
 
+  async function signOff() {
+    const sel = selectInput(trainers.map((/** @type {any} */ p) => ({ value: p.id, label: p.name })));
+    if (trainers.some((/** @type {any} */ p) => p.id === dog.trainerId)) sel.value = dog.trainerId;
+    const body = h('div', null,
+      h('p', null, `The trainer confirms ${dog.name} meets the success criteria for ${cmd.name}. This does not change the progress level.`),
+      field({ name: 'trainerId', label: 'Trainer', control: sel }),
+    );
+    let saved = false;
+    await openDialog({
+      title: `Trainer sign-off: ${cmd.name}`,
+      body,
+      actions: [{ label: 'Cancel', value: null }, { label: 'Sign off', value: 'save', variant: 'primary', submit: true }],
+      onAction: async (value) => {
+        if (value !== 'save') return true;
+        try {
+          await repo.signOff(dog.id, cmd.id, sel.value);
+          saved = true;
+          return true;
+        } catch (err) {
+          if (err && err.errors) { showErrors(body, err.errors); return false; }
+          toastError(err);
+          return false;
+        }
+      },
+    });
+    if (saved) { toast('Signed off'); ctx.refresh(); }
+  }
+
+  function signOffBlock() {
+    if (progress.signOff) {
+      return h('div', { class: 'banner banner-info', role: 'note', style: { marginTop: '12px' } },
+        h('p', null, h('strong', null, 'Trainer sign-off: '), `${progress.signOff.trainerName}, ${formatDate(progress.signOff.signedOn, { month: 'short', day: 'numeric', year: 'numeric' })}`),
+        h('button', {
+          type: 'button', class: 'btn btn-ghost btn-small',
+          onClick: async () => {
+            const ok = await confirmDialog({ title: 'Remove the sign-off?', message: 'The progress level stays the same.', confirmLabel: 'Remove' });
+            if (!ok) return;
+            try { await repo.signOff(dog.id, cmd.id, null); toast('Sign-off removed'); ctx.refresh(); } catch (err) { toastError(err); }
+          },
+        }, 'Remove sign-off'));
+    }
+    return trainers.length
+      ? h('button', { type: 'button', class: 'btn btn-secondary btn-block', style: { marginTop: '12px' }, onClick: signOff }, icon('check'), 'Trainer sign-off')
+      : null;
+  }
+
   const progressCard = h('section', { class: 'card', 'aria-labelledby': 'prog-h' },
     h('h2', { id: 'prog-h' }, 'Your progress'),
     h('p', { class: 'muted small' }, 'Only you decide when a skill moves forward. Logging practice never changes this.'),
     stateGroup,
     h('p', null, h('strong', null, 'Last practiced: '), lastSession ? relativeDay(lastSession.practicedOn, t) : 'Not practiced yet'),
     h('button', { type: 'button', class: 'btn btn-primary btn-block', onClick: logPractice }, icon('plus'), 'Log practice'),
+    h('p', { style: { marginTop: '12px' } }, h('strong', null, 'Homework: '),
+      progress.homework ? describeHomework(progress.homework) : 'None assigned', ' ',
+      h('a', { href: '#/homework' }, progress.homework ? 'Open weekly homework' : 'Assign homework')),
+    signOffBlock(),
   );
 
   // --- Notes
@@ -132,7 +187,9 @@ export async function commandDetailView(ctx) {
             h('div', null,
               h('strong', null, formatDate(s.practicedOn, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })),
               ' · ', h('span', { class: s.result === 'good' ? 'badge badge-success' : s.result === 'struggled' ? 'badge badge-warn' : 'badge' }, resultLabel(s.result)),
+              s.reps ? ` · ${s.reps} reps` : '',
               s.durationMinutes ? ` · ${s.durationMinutes} min` : '',
+              s.handlerNameSnapshot ? ` · ${s.handlerNameSnapshot}` : '',
               s.note ? h('p', { class: 'muted', style: { margin: '4px 0 0' } }, s.note) : null,
             ),
             h('button', {

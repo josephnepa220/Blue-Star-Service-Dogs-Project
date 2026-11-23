@@ -4,7 +4,7 @@ import { STORE_NAMES } from './db.js';
 import { nowIso, isValidDate } from '../lib/dates.js';
 
 export const APP_ID = 'service-dog-companion';
-export const SCHEMA_VERSION = 1;
+export const SCHEMA_VERSION = 2;
 export const MAX_EMBEDDED_BYTES = 100 * 1024 * 1024;
 
 /** @param {Blob} blob */

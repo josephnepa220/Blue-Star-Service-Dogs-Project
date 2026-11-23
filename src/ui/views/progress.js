@@ -36,6 +36,7 @@ export async function progressView(ctx) {
   const items = history.filter((/** @type {any} */ x) => type === 'all' || x.kind === type);
   const sessions = history.filter((/** @type {any} */ x) => x.kind === 'training');
   const minutes = sessions.reduce((/** @type {number} */ n, /** @type {any} */ s) => n + (s.durationMinutes || 0), 0);
+  const reps = sessions.reduce((/** @type {number} */ n, /** @type {any} */ s) => n + (s.reps || 0), 0);
   /** @type {Record<string,number>} */
   const stateCounts = { not_started: 0, learning: 0, practicing: 0, mastered: 0 };
   for (const c of commands.filter((/** @type {any} */ c) => settings.showSampleContent || !c.isSample)) {
@@ -70,6 +71,7 @@ export async function progressView(ctx) {
     h('div', { class: 'stat-row' },
       h('div', { class: 'stat' }, h('span', { class: 'stat-value' }, String(sessions.length)), h('span', { class: 'stat-label' }, 'Sessions logged')),
       h('div', { class: 'stat' }, h('span', { class: 'stat-value' }, String(minutes)), h('span', { class: 'stat-label' }, 'Minutes practiced')),
+      h('div', { class: 'stat' }, h('span', { class: 'stat-value' }, String(reps)), h('span', { class: 'stat-label' }, 'Repetitions')),
     ),
     h('h3', { class: 'section-title' }, 'Commands by progress (all time)'),
     h('div', { class: 'stat-row' },
@@ -107,7 +109,9 @@ export async function progressView(ctx) {
               h('span', { class: 'badge badge-info' }, 'Training'),
               h('a', { href: `#/training/${encodeURIComponent(it.commandId)}` }, it.title),
               h('span', null, resultLabel(it.result)),
+              it.reps ? h('span', { class: 'muted small' }, `${it.reps} reps`) : null,
               it.durationMinutes ? h('span', { class: 'muted small' }, `${it.durationMinutes} min`) : null,
+              it.handlerName ? h('span', { class: 'muted small' }, it.handlerName) : null,
               it.note ? h('span', { class: 'note' }, it.note) : null,
             )),
       ));

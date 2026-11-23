@@ -8,8 +8,9 @@ const NAV = [
   { href: '#/calendar', label: 'Calendar', icon: 'calendar', match: (/** @type {string} */ p) => p.startsWith('/calendar') },
   { href: '#/tracker', label: 'Care', icon: 'care', match: (/** @type {string} */ p) => p.startsWith('/tracker') || p.startsWith('/task') },
   { href: '#/training', label: 'Training', icon: 'training', match: (/** @type {string} */ p) => p.startsWith('/training') },
+  { href: '#/homework', label: 'Homework', icon: 'homework', match: (/** @type {string} */ p) => p.startsWith('/homework') },
   { href: '#/progress', label: 'Progress', icon: 'progress', match: (/** @type {string} */ p) => p.startsWith('/progress') },
-  { href: '#/settings', label: 'Settings', icon: 'settings', match: (/** @type {string} */ p) => p.startsWith('/settings') || p.startsWith('/dog') },
+  { href: '#/settings', label: 'Settings', icon: 'settings', match: (/** @type {string} */ p) => p.startsWith('/settings') || p.startsWith('/dog') || p.startsWith('/person') },
 ];
 
 /** @type {any} */

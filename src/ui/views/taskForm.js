@@ -8,6 +8,7 @@ import { CATEGORIES } from '../../lib/validate.js';
 import { field, chipGroup, textInput, textArea, showErrors } from '../forms.js';
 import { toast, toastError } from '../toast.js';
 import { backLink, missing } from '../common.js';
+import { MED_PRESETS, medPresetTask } from '../../data/seed.js';
 
 /** @param {any} ctx */
 export async function taskFormView(ctx) {
@@ -216,10 +217,35 @@ export async function taskFormView(ctx) {
   dateInput.setAttribute('name', 'date');
   syncRepeat();
 
+  /** Fills the form with a monthly preventive-medication preset. @param {string} id */
+  function applyPreset(id) {
+    const p = medPresetTask(id, isValidDate(dateInput.value) ? dateInput.value : today());
+    titleInput.value = p.title;
+    category = 'medication';
+    const radio = /** @type {HTMLInputElement|null} */ (categoryField.querySelector('input[value="medication"]'));
+    if (radio) radio.checked = true;
+    freqSelect.value = 'monthly';
+    intervalInput.value = '1';
+    domInput.value = String(p.recurrence.dayOfMonth);
+    if (!notesInput.value.trim()) notesInput.value = p.notes;
+    syncRepeat();
+    toast(`${p.title} filled in. Check the date, then press Add task.`, { type: 'info' });
+    titleInput.focus();
+  }
+  const presetCard = isNew
+    ? h('section', { class: 'card', 'aria-labelledby': 'preset-h' },
+        h('h2', { id: 'preset-h' }, 'Quick add: preventive medication'),
+        h('p', { class: 'muted small' }, 'Fills in a monthly reminder. Ask your veterinarian which product and dose to use.'),
+        h('div', { class: 'chips' }, MED_PRESETS.map((p) =>
+          h('button', { type: 'button', class: 'btn btn-secondary btn-small', 'data-preset': p.id, onClick: () => applyPreset(p.id) }, p.label))),
+      )
+    : null;
+
   const title = isNew ? 'Add a care task' : 'Edit task';
   return h('section', { class: 'page', dataset: { title } },
     isNew ? backLink(`#${back}`, 'Back') : backLink(`#/task/${encodeURIComponent(task.id)}?d=${occ ? occ.originalDate : task.startDate}`, 'Back to task'),
     h('h1', null, title),
+    presetCard,
     form,
   );
 }

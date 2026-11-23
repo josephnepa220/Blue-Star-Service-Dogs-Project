@@ -4,7 +4,8 @@ import { h } from '../../lib/dom.js';
 import { today, nowIso, isoToLocalDate, relativeDay } from '../../lib/dates.js';
 import { formatBytes } from '../../lib/video.js';
 import { icon } from '../icons.js';
-import { chipGroup } from '../forms.js';
+import { chipGroup, field } from '../forms.js';
+import { roleLabel } from '../../lib/validate.js';
 import { confirmDialog } from '../dialog.js';
 import { toast, toastError } from '../toast.js';
 import { pageHeader } from '../common.js';
@@ -83,6 +84,52 @@ export async function settingsView(ctx) {
                   },
                 }, 'Delete permanently'),
               ),
+            ))),
+        )
+      : null,
+  );
+
+  // --- Training program: handlers and trainers
+  const people = await repo.listPeople({ includeArchived: true });
+  const activePeople = people.filter((/** @type {any} */ p) => !p.archivedAt);
+  const archivedPeople = people.filter((/** @type {any} */ p) => p.archivedAt);
+  const recorder = h('select', {
+    class: 'input', id: 'active-person',
+    value: activePeople.some((/** @type {any} */ p) => p.id === settings.activePersonId) ? settings.activePersonId : '',
+    onChange: (/** @type {Event} */ e) => {
+      const v = /** @type {HTMLSelectElement} */ (e.target).value;
+      save({ activePersonId: v || null }, v ? `Entries are now recorded for ${activePeople.find((/** @type {any} */ p) => p.id === v)?.name}` : "Entries are recorded for the dog's handler");
+    },
+  },
+    h('option', { value: '' }, "The dog's assigned handler"),
+    activePeople.map((/** @type {any} */ p) => h('option', { value: p.id }, `${p.name} (${roleLabel(p.role)})`)),
+  );
+  const programCard = h('section', { class: 'card settings-section', 'aria-labelledby': 'program-h' },
+    h('div', { class: 'card-header' },
+      h('h2', { id: 'program-h' }, 'Handlers and trainers'),
+      h('a', { class: 'btn btn-secondary btn-small', href: '#/person/new' }, icon('plus'), 'Add a person'),
+    ),
+    h('p', { class: 'muted small' }, 'For training programs: add each handler and trainer, then assign them to a dog with Edit. Practice and checklist entries record who did them.'),
+    activePeople.length
+      ? h('ul', { class: 'dog-list' }, activePeople.map((/** @type {any} */ p) =>
+          h('li', null,
+            h('span', null, h('strong', null, p.name), ' ', h('span', { class: p.role === 'trainer' ? 'badge badge-info' : 'badge' }, roleLabel(p.role))),
+            h('a', { class: 'btn btn-secondary btn-small', href: `#/person/${encodeURIComponent(p.id)}`, 'aria-label': `Edit ${p.name}` }, icon('edit'), 'Edit'),
+          )))
+      : h('p', { class: 'muted' }, 'No handlers or trainers yet.'),
+    activePeople.length ? field({ name: 'activePerson', label: 'Record new entries for', control: recorder, hint: 'Choose who is using this device right now.' }) : null,
+    archivedPeople.length
+      ? h('details', { style: { marginTop: '12px' } },
+          h('summary', { class: 'btn btn-ghost btn-small' }, `Removed people (${archivedPeople.length})`),
+          h('ul', { class: 'dog-list' }, archivedPeople.map((/** @type {any} */ p) =>
+            h('li', null,
+              h('strong', null, p.name),
+              h('button', {
+                type: 'button', class: 'btn btn-secondary btn-small', 'aria-label': `Restore ${p.name}`,
+                onClick: async () => {
+                  try { await repo.archivePerson(p.id, false); toast(`${p.name} restored`); ctx.refresh(); } catch (err) { toastError(err); }
+                },
+              }, 'Restore'),
             ))),
         )
       : null,
@@ -238,7 +285,7 @@ export async function settingsView(ctx) {
   return h('section', { class: 'page', dataset: { title: 'Settings' } },
     pageHeader({ title: 'Settings' }),
     h('div', { class: 'grid-2' },
-      h('div', { class: 'stack' }, dogsCard, displayCard, contentCard),
+      h('div', { class: 'stack' }, dogsCard, programCard, displayCard, contentCard),
       h('div', { class: 'stack' }, backupCard, dangerCard, aboutCard),
     ),
   );
