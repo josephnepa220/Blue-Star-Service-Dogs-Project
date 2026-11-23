@@ -167,7 +167,22 @@ export async function render({ focus = true, focusSelector } = {}) {
     }
   } else {
     window.scrollTo(0, scrollY);
-    if (focusSelector) /** @type {HTMLElement|null} */ (main.querySelector(focusSelector))?.focus({ preventScroll: true });
+    if (focusSelector) {
+      // "a || b" tries each selector in turn. Disabled controls cannot take
+      // focus, so they are skipped; the page heading is the last resort, so
+      // focus never falls back to the top of the document.
+      /** @type {HTMLElement|null} */
+      let el = null;
+      for (const sel of focusSelector.split('||')) {
+        el = /** @type {HTMLElement[]} */ ([...main.querySelectorAll(sel.trim())]).find((e) => !(/** @type {any} */ (e).disabled)) || null;
+        if (el) break;
+      }
+      if (!el) {
+        el = /** @type {HTMLElement|null} */ (main.querySelector('h1'));
+        el?.setAttribute('tabindex', '-1');
+      }
+      el?.focus({ preventScroll: true });
+    }
   }
 }
 

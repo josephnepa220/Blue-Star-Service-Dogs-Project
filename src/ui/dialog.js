@@ -5,11 +5,14 @@ import { h, uid } from '../lib/dom.js';
 
 /**
  * @typedef {{label:string, value:any, variant?:'primary'|'danger'|'secondary', submit?:boolean}} DialogAction
- * @param {{title:string, body?:any, actions:DialogAction[], onAction?:(value:any, dialog:HTMLDialogElement)=>boolean|Promise<boolean>|void, className?:string}} opts
+ * @param {{title:string, body?:any, actions:DialogAction[], onAction?:(value:any, dialog:HTMLDialogElement)=>boolean|Promise<boolean>|void, className?:string, dismissible?:boolean}} opts
  *   onAction may return false to keep the dialog open (e.g. validation failed).
+ *   dismissible: false means Escape and a tap outside do not close it, so the
+ *   person has to use one of the actions (for example to confirm a one-time code).
+ *   Enter in any text field presses the action marked submit (or primary).
  * @returns {Promise<any>} resolves with the chosen value, or null when cancelled.
  */
-export function openDialog({ title, body, actions, onAction, className }) {
+export function openDialog({ title, body, actions, onAction, className, dismissible = true }) {
   return new Promise((resolve) => {
     const titleId = uid('dlg');
     /** @type {HTMLDialogElement} */
@@ -63,9 +66,28 @@ export function openDialog({ title, body, actions, onAction, className }) {
       body ? h('div', { class: 'dialog-body' }, body) : null,
       h('div', { class: 'dialog-actions' }, buttons),
     );
+    // Browsers only submit on Enter by themselves when a form has a single
+    // text field. Dialogs with several fields (name, sign-in name, PIN) get
+    // the same behavior here. preventDefault stops a single-field dialog
+    // from submitting twice.
+    form.addEventListener('keydown', (/** @type {KeyboardEvent} */ e) => {
+      const el = /** @type {any} */ (e.target);
+      if (e.key !== 'Enter' || e.isComposing || !(el instanceof HTMLInputElement)) return;
+      if (['checkbox', 'radio', 'button', 'submit', 'reset', 'file'].includes(el.type)) return;
+      e.preventDefault();
+      form.requestSubmit();
+    });
     dialog.appendChild(form);
-    dialog.addEventListener('cancel', (e) => { e.preventDefault(); finish(null); });
-    dialog.addEventListener('click', (e) => { if (e.target === dialog) finish(null); });
+    dialog.addEventListener('cancel', (e) => { e.preventDefault(); if (dismissible) finish(null); });
+    dialog.addEventListener('click', (e) => { if (dismissible && e.target === dialog) finish(null); });
+    // Some browsers close a dialog on a repeated Escape even when the cancel
+    // event is stopped. Treat that as Cancel, or reopen a dialog that must
+    // be answered.
+    dialog.addEventListener('close', () => {
+      if (settled) return;
+      if (dismissible) finish(null);
+      else dialog.showModal();
+    });
     document.body.appendChild(dialog);
     dialog.showModal();
     const first = /** @type {HTMLElement|null} */ (dialog.querySelector('[autofocus], input:not([type=hidden]), select, textarea, .choice'));

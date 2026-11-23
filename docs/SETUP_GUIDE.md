@@ -15,19 +15,28 @@ If the browser does not open by itself, type this into the address bar: `http://
 
 ## 2. First time
 
-1. Type your dog's name and press **Continue**. Leave "Add a starter routine" ticked to get meals, walks, training practice, and weekly brushing to start with. You can change or delete any of them.
-2. Or press **Try it with a sample dog** to explore first.
+1. The first screen is **Welcome to Blue Star**. Create the teacher account: your name, a sign-in name (for example `jsmith`), and a PIN of at least 6 characters.
+2. The app shows a **recovery code**. Write it down and keep it away from the device. It is the only way to set a new teacher PIN if you forget yours. Tick the box, then press **Done**.
+3. Add your dog. Type the dog's name and press **Continue**. Leave "Add a starter routine" ticked to get meals, walks, training practice, and weekly brushing to start with. Or press **Try it with a sample dog** to explore first.
+4. Go to **Students** and press **Add a person** for each student. Give each one a sign-in name and a starting PIN (at least 4 characters).
 
-## 3. Everyday use
+## 3. Signing in
 
-- **Home** shows today's progress, anything overdue, what is coming up, and recent training.
-- **Care** is the daily checklist. Tap the round button next to a task to tick it off. Tap the task name for more options: skip, reschedule, edit, or delete.
-- **Calendar** shows a day, a week, or a month. Tap a day to see its tasks.
-- **Training** lists every command. Open one to watch its video, read the steps, set your progress, write notes, and log practice.
+- Students use **Student Login**. Teachers use **Teacher Login**. Each person signs in with their own sign-in name and PIN.
+- Five wrong tries lock that sign-in name for one minute.
+- The app signs people out after 30 minutes without use, or after 12 hours. Press **Sign out** at the top when you hand the tablet to someone else.
+- A student who forgets their PIN asks a teacher, who resets it on the **Students** page. A teacher who forgets their PIN uses **Forgot your PIN? Use your recovery code** on the Teacher Login screen.
+
+## 4. Everyday use
+
+- **Home** shows today's progress, anything overdue, what is coming up, feedback, and homework. Teachers also see each student's tasks for today.
+- **Calendar** shows a day, a week, or a month. Tap a date to open its menu, then **Add task** to add a task on that date, or **Open this day** to see its tasks. Tap the round button next to a task to tick it off. Tap the task name to skip it, reschedule it, edit it, delete it, or leave feedback. Teachers can show one student's tasks with **Show tasks for**.
+- **Library** has four parts: **Commands** (videos, steps, progress, and practice notes), **Standard Tasks** (Blue Star's standard task list), **Handler Manual** (a teacher loads the manual file once on each device), and **Weekly Homework** (the weekly sheet, with a Print button).
 - **Progress** shows what was done and when.
-- **Settings** has larger text, dark colors, extra dogs, backups, and more.
+- **Students** (teachers only) is where you add people, reset PINs, and turn accounts off.
+- **Settings** has larger text, dark colors, extra dogs, your PIN, backups, and more.
 
-## 4. Open it on a tablet at home
+## 5. Open it on a tablet at home
 
 This works when the tablet and the computer are on the same Wi-Fi.
 
@@ -42,7 +51,7 @@ Things to know about this mode:
 - Offline mode and "Add to Home Screen" as an app are not available this way. Browsers only allow them on secure `https` sites.
 - The tablet keeps its **own** data, separate from the computer. To copy data across, export a backup on one device and import it on the other.
 
-## 5. Use it on a tablet anywhere, with offline support
+## 6. Use it on a tablet anywhere, with offline support
 
 For a home-screen icon that opens without the computer and works offline, the app needs to live on a secure (`https`) website. Free services such as GitHub Pages or Netlify can host it. Only the app's code is published; your dog's information stays on your tablet.
 
@@ -53,9 +62,9 @@ Once it is hosted:
 - **iPad:** open the address in Safari, tap the Share button, then **Add to Home Screen**.
 - **Android tablet:** open it in Chrome, tap the menu, then **Install app** or **Add to Home screen**.
 
-## 6. Add your trainer's videos
+## 7. Add your trainer's videos
 
-1. Go to **Training** and open a command.
+1. Go to **Library**, then **Commands**, and open a command.
 2. Press **Add a video** or **Edit**.
 3. Under **Video**, choose **Link** and paste a YouTube, Vimeo, or video link, or choose **File from this device**.
 4. Tick "This content is checked by me or my trainer" if it is your trainer's material.
@@ -63,7 +72,9 @@ Once it is hosted:
 
 You can also add brand-new commands with **Add command**.
 
-## 7. Keep a backup
+## 8. Keep a backup
+
+Only teachers can export or restore backups. A backup holds student names and accounts (never PINs), so keep it private.
 
 1. Go to **Settings**.
 2. Press **Export my data**. A file named like `service-dog-companion-backup-2026-11-02.json` is saved to your Downloads.

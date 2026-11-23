@@ -33,7 +33,7 @@ export function createGuardedRepo(raw, accounts, { onSessionEnded } = {}) {
       const reason = /** @type {any} */ (r).reason;
       try { onSessionEnded?.(reason); } catch { /* the screen will redirect */ }
       throw new AuthError(
-        reason === 'expired' ? 'You were signed out because the app was not used for a while. Sign in again to continue.' : 'Please sign in to continue.',
+        reason === 'expired' ? 'You were signed out after 30 minutes without use, or after 12 hours signed in. Sign in again to continue.' : 'Please sign in to continue.',
         reason,
       );
     }
@@ -253,10 +253,25 @@ export function createGuardedRepo(raw, accounts, { onSessionEnded } = {}) {
     },
 
     // ---------------- People ----------------
-    /** Names and roles of everyone (no secrets), for showing who wrote or was assigned what. */
+    /**
+     * Names and roles (no secrets), for showing who wrote, marked, or was
+     * assigned what. Teachers get everyone. A student gets themselves, the
+     * teachers, and anyone who marked a task the student can see, so the
+     * roster of other students stays private.
+     */
     async peopleNames() {
-      await me();
-      return [...(await nameMap()).entries()].map(([id, p]) => ({ id, ...p }));
+      const u = await me();
+      const map = await nameMap();
+      const all = [...map.entries()].map(([id, p]) => ({ id, ...p }));
+      if (can(u, 'people.manage')) return all;
+      const [tasks, completions, homework] = await Promise.all([
+        db.getAll('careTasks'), db.getAll('taskCompletions'), db.getAllBy('homework', 'studentId', u.id),
+      ]);
+      const seen = new Set(tasks.filter((t) => canSeeTask(u, t)).map((t) => t.id));
+      const ids = new Set([u.id]);
+      for (const c of completions) if (c.completedBy && seen.has(c.taskId)) ids.add(c.completedBy);
+      for (const hw of homework) if (hw.updatedBy) ids.add(hw.updatedBy);
+      return all.filter((p) => p.role === 'teacher' || ids.has(p.id));
     },
     /** Teachers get every account; students only see themselves. */
     async listPeople() {
@@ -297,7 +312,7 @@ export function createGuardedRepo(raw, accounts, { onSessionEnded } = {}) {
     /** @param {string} currentPin @param {string} pin @param {string} [pinConfirm] */
     async changeOwnPin(currentPin, pin, pinConfirm) {
       const u = await me();
-      if (!(await accounts.checkPin(u.id, currentPin))) throw new ValidationError({ currentPin: 'That is not your current PIN.' });
+      if (!(await accounts.verifyOwnPin(u.id, currentPin))) throw new ValidationError({ currentPin: 'That is not your current PIN.' });
       return accounts.setPin(u.id, pin, pinConfirm);
     },
     async newRecoveryCode() {
@@ -393,6 +408,11 @@ export function createGuardedRepo(raw, accounts, { onSessionEnded } = {}) {
           added++;
         }
       });
+      // The manual's disclaimer and copyright line is printed on every page of
+      // the paper manual. Keep it so it can be shown with the sections.
+      if (typeof pack.notice === 'string' && pack.notice.trim()) {
+        await raw.updateSettings({ manualNotice: pack.notice.replace(/\s+/g, ' ').trim().slice(0, 1000) });
+      }
       return { added, skipped: pack.sections.length - added };
     },
 

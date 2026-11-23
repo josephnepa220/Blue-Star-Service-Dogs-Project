@@ -68,7 +68,10 @@ export async function standardTasksView(ctx) {
   async function move(id, dir) {
     try {
       await app.repo.moveStandardTask(id, dir);
-      ctx.refresh({ focusSelector: `[data-standard="${id}"] button[aria-label*="${dir < 0 ? 'up' : 'down'}"]` });
+      // Stay on the moved task's button; at the top or bottom of the list
+      // that button is disabled, so use the other direction instead.
+      const sel = (/** @type {string} */ d) => `[data-standard="${id}"] button[aria-label*="${d}"]`;
+      ctx.refresh({ focusSelector: `${sel(dir < 0 ? 'up' : 'down')} || ${sel(dir < 0 ? 'down' : 'up')}` });
     } catch (err) { toastError(err); }
   }
   search.addEventListener('input', debounce(() => { setQuery({ q: search.value.trim() || null }); draw(); }, 150));

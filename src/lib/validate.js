@@ -316,8 +316,10 @@ export function validateManualSection(input) {
 }
 
 /**
- * Behaviors and health checks exactly as printed on Blue Star's Weekly Homework sheet.
- * `group` only controls layout.
+ * Behaviors and health checks from Blue Star's Weekly Homework sheet. The words
+ * match the sheet; capitalization and spacing were made consistent (for
+ * example the sheet's "Nuisance Barking" reads "Nuisance barking").
+ * `group` only controls layout; the paper sheet has three unheaded columns.
  */
 export const HOMEWORK_CHECKS = [
   { id: 'pottied', label: 'Pottied', group: 'behavior' },

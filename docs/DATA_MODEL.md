@@ -155,7 +155,9 @@ Last practiced is computed from sessions.
   hour12: boolean,
   showSampleContent: boolean,
   lastExportAt: ISO | null,
-  seedVersionApplied: string | null
+  seedVersionApplied: string | null,
+  blueStarContentApplied: string | null,  // version of Blue Star's standard task list added
+  manualNotice: string | null             // the handler manual's disclaimer, saved when the manual file is loaded
 }
 ```
 
@@ -269,4 +271,10 @@ Loading a pack inserts categories and commands whose IDs are missing. It never o
 ```
 Blobs are written as `{ "__blob": true, "type": "video/mp4", "base64": "…" }`.
 
-Version 1 files (from before accounts) still import. `authState` is never exported. A restore that brings no accounts keeps the device's accounts; an incoming account whose sign-in name already exists under a different id is skipped.
+Version 1 files (from before accounts) still import. `authState` is never exported.
+
+- **Replace** clears the device and writes the backup. A backup with no accounts keeps the device's accounts. Afterwards the sample commands and Blue Star's standard tasks are added again if the backup did not have them.
+- **Merge** adds records that are missing and keeps the newer copy (by `updatedAt`) of records found on both sides. Settings on the device are kept. An incoming account whose sign-in name is already used here is skipped; when it is the same role, the backup's tasks, completions, feedback, homework, and practice records for that person are moved onto the account here so nothing points at a missing account.
+- A built-in Library entry nobody changed (a Blue Star standard task, a handler-manual section, or a sample command whose `createdAt` equals its `updatedAt`) never replaces a copy on the device in a merge. Its `updatedAt` only says when that device added it, so it must not undo a teacher's edits here.
+
+Moving a one-off task to another day moves its feedback (`occurrenceDate`) with it, so links to that feedback keep working.

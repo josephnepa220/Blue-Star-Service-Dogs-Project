@@ -198,6 +198,18 @@ function applyRemap(stores, remap) {
 }
 
 /** @param {any} a @param {any} b true when a is newer than b */
+/**
+ * A built-in Library entry nobody has changed since it was added: a Blue Star
+ * standard task, a section loaded from the manual file, or a sample command.
+ * Its updatedAt only says when this device added it, so in a merge it must
+ * never replace a copy here (which may hold a teacher's edits).
+ * @param {any} rec
+ */
+function isUntouchedBuiltIn(rec) {
+  return !!rec && (rec.source === 'blue-star' || rec.source === 'manual-pack' || rec.isSample === true)
+    && !!rec.createdAt && rec.createdAt === rec.updatedAt;
+}
+
 function isNewer(a, b) {
   const ta = Date.parse(a?.updatedAt || '');
   const tb = Date.parse(b?.updatedAt || '');
@@ -236,7 +248,7 @@ export async function previewImport(db, data, mode) {
       const cur = existing.get(rec.id);
       if (!cur && name === 'users' && usernames.has(rec.username)) continue;
       if (!cur) added++;
-      else if (name !== 'settings' && isNewer(rec, cur)) updated++;
+      else if (name !== 'settings' && !isUntouchedBuiltIn(rec) && isNewer(rec, cur)) updated++;
     }
     summary[name] = { incoming: incoming.length, added, updated };
   }
@@ -293,7 +305,7 @@ export async function importBackup(db, data, mode) {
         if (!cur) {
           await t.put(name, rec);
           added++;
-        } else if (name !== 'settings' && isNewer(rec, cur)) {
+        } else if (name !== 'settings' && !isUntouchedBuiltIn(rec) && isNewer(rec, cur)) {
           await t.put(name, rec);
           updated++;
         }

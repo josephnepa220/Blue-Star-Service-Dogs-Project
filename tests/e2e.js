@@ -127,6 +127,19 @@ async function makeWebm(ms = 1500) {
   return new Blob(chunks, { type: 'video/webm' });
 }
 
+/** WCAG contrast ratio of two CSS rgb() colors. */
+function contrast(a, b) {
+  const lum = (c) => {
+    const [r, g, bl] = c.match(/[\d.]+/g).slice(0, 3).map(Number).map((v) => {
+      const x = v / 255;
+      return x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * bl;
+  };
+  const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x);
+  return (hi + 0.05) / (lo + 0.05);
+}
+
 function accessibleName(el) {
   const d = doc();
   const aria = el.getAttribute('aria-label');
@@ -158,7 +171,7 @@ function audit({ checkTargets = true } = {}) {
   const dups = [...new Set(ids.filter((id, i) => ids.indexOf(id) !== i))];
   if (dups.length) problems.push(`duplicate ids: ${dups.join(', ')}`);
   if (checkTargets) {
-    for (const el of $$('main button, main .btn, main .filter-chip, main .chip span, nav a')) {
+    for (const el of $$('main button, main .btn, main .filter-chip, main .chip span, nav a, main li > a[href]')) {
       if (!visible(el)) continue;
       const r = el.getBoundingClientRect();
       if (r.height < 43.5 || r.width < 43.5) problems.push(`touch target ${Math.round(r.width)}x${Math.round(r.height)} px: "${text(el).slice(0, 30)}"`);
@@ -210,7 +223,7 @@ async function failedSignIn(as, username, pin) {
   return msg;
 }
 
-async function addPerson(person, { doubleTap = false } = {}) {
+async function addPerson(person, { doubleTap = false, enter = false } = {}) {
   byText('main button', 'Add a person').click();
   const dlg = await openDialog();
   pickRadio('role', person.role, dlg);
@@ -219,7 +232,8 @@ async function addPerson(person, { doubleTap = false } = {}) {
   setValue(control('Starting PIN', dlg), person.pin);
   setValue(control('Type the PIN again', dlg), person.pin);
   const add = byText('button', 'Add account', dlg);
-  await rendered(() => { add.click(); if (doubleTap) add.click(); }, '/people');
+  const pressEnter = () => control('Type the PIN again', dlg).dispatchEvent(new (win().KeyboardEvent)('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+  await rendered(() => { if (enter) pressEnter(); else add.click(); if (doubleTap) add.click(); }, '/people');
   await dialogClosed();
   assert.ok($(`[data-person="${person.username}"]`), `${person.name} is listed`);
 }
@@ -251,6 +265,10 @@ describe('first run and sign-in', () => {
     assert.match(code, /^[A-Z2-9]{4}-[A-Z2-9]{4}-[A-Z2-9]{4}-[A-Z2-9]{4}$/);
     byText('button', 'Done', dlg).click();
     await waitFor(() => text($('.field-error', dlg)).includes('Tick the box'), { message: 'must confirm the code is saved' });
+    dlg.dispatchEvent(new (win().Event)('cancel', { cancelable: true }));
+    dlg.click(); // a tap on the backdrop
+    await sleep(50);
+    assert.ok(dlg.open && dlg.isConnected, 'Escape or a tap outside does not close the one-time code');
     setChecked($('input[name="saved"]', dlg), true);
     await rendered(() => byText('button', 'Done', dlg).click(), '/welcome');
     assert.deepEqual(whoAmI(), { role: 'teacher', name: TEACHER.name });
@@ -287,7 +305,7 @@ describe('first run and sign-in', () => {
   test('teachers add students, and each login checks the account type', async () => {
     await go('/people');
     assert.equal(h1(), 'Students and teachers');
-    await addPerson(ALPHA);
+    await addPerson(ALPHA, { enter: true });
     await addPerson(BRAVO, { doubleTap: true });
     const users = await app().db.getAll('users');
     assert.deepEqual(users.map((u) => u.username).sort(), [ALPHA.username, BRAVO.username, TEACHER.username], 'a double tap adds one account');
@@ -334,7 +352,9 @@ describe('calendar tasks', () => {
     await dialogClosed();
     assert.equal(doc().activeElement?.dataset.date, d, 'focus returns to the date');
 
-    cell.click();
+    const space = new (win().KeyboardEvent)('keydown', { key: ' ', bubbles: true, cancelable: true });
+    cell.dispatchEvent(space);
+    assert.ok(space.defaultPrevented, 'Space does not scroll the page');
     const dlg2 = await openDialog();
     await rendered(() => $('[data-action="add-task"]', dlg2).click(), '/task/new');
     assert.match(h1(), /^Add a task for /);
@@ -342,10 +362,14 @@ describe('calendar tasks', () => {
     const assignee = control('Assigned to');
     assert.deepEqual([...assignee.options].map((o) => o.textContent), ['Everyone (all students)', ALPHA.name, BRAVO.name]);
 
+    setChecked(control('Any time of day'), false);
+    setValue(control('Time'), '');
     $('main form').requestSubmit();
     await waitFor(() => text($('[data-error-for="title"]')) === 'Enter a name for this task.', { message: 'title error' });
     assert.equal(text($('[data-error-for="category"]')), 'Choose a category.');
-    assert.equal(doc().activeElement.getAttribute('name'), 'title');
+    assert.ok(text($('[data-error-for="time"]')).includes('Any time of day'), 'the missing time is reported with the other problems');
+    assert.equal(doc().activeElement.getAttribute('name'), 'title', 'focus goes to the first problem on screen');
+    setChecked(control('Any time of day'), true);
     assert.equal((await app().db.getAll('careTasks')).length, 0, 'nothing saved');
 
     setValue(control('Title'), 'Practice Back');
@@ -364,6 +388,12 @@ describe('calendar tasks', () => {
     state.practiceId = saved[0].id;
     assert.ok(win().location.hash.includes('view=month'), 'back on the same calendar view');
     assert.ok(text($(`a.day-cell[data-date="${d}"]`)).includes('Practice Back'), 'the task shows on its date');
+    $(`a.day-cell[data-date="${d}"]`).click();
+    const menu = await openDialog();
+    const link = byText('.date-menu-tasks a', 'Practice Back', menu);
+    assert.ok(link.getBoundingClientRect().height >= 43.5, 'task links in the date menu are easy to tap');
+    menu.dispatchEvent(new (win().Event)('cancel', { cancelable: true }));
+    await dialogClosed();
   });
 
   test('Cancel leaves the calendar unchanged, and week view has an Add button per day', async () => {
@@ -385,6 +415,16 @@ describe('calendar tasks', () => {
     await rendered(() => $('main form').requestSubmit(), '/calendar');
     state.bravoTaskId = (await findTask('Bravo only task')).id;
     assert.ok(text(byText('.task-row', 'Bravo only task')).includes(`For ${BRAVO.name}`), 'teachers see who it is for');
+
+    // The student filter redraws in place and keeps keyboard focus.
+    const filter = $('main select[name="student"]');
+    filter.focus();
+    await rendered(() => setValue(filter, state.ids.alpha), '/calendar');
+    assert.equal(doc().activeElement?.getAttribute('name'), 'student', 'focus stays on the filter');
+    assert.ok(win().location.hash.includes(`student=${state.ids.alpha}`) && win().location.hash.includes('view=day'));
+    assert.ok(!$$('.task-row').some((r) => text(r).includes('Bravo only task')), "Bravo's task is hidden for Alpha");
+    await rendered(() => setValue($('main select[name="student"]'), ''), '/calendar');
+    assert.ok(byText('.task-row', 'Bravo only task'));
   });
 
   test('a recurring daily task can be completed and the record survives a refresh', async () => {
@@ -415,6 +455,13 @@ describe('calendar tasks', () => {
     assert.equal(completions[0].completedBy, state.ids.teacher);
   });
 
+  test("Home's Students today counts tasks for everyone too, as the student's calendar does", async () => {
+    await go('/');
+    const row = (name) => text(byText('section[aria-labelledby="students-home-h"] li', name));
+    assert.ok(row(ALPHA.name).includes('1 of 1 tasks done'), row(ALPHA.name));
+    assert.ok(row(BRAVO.name).includes('1 of 2 tasks done'), row(BRAVO.name));
+  });
+
   test('an appointment can be rescheduled and every calendar view shows the new date', async () => {
     const d1 = addDays(T, 3);
     const d2 = addDays(T, 5);
@@ -429,6 +476,7 @@ describe('calendar tasks', () => {
 
     await rendered(() => byText('.task-row a', 'Vet checkup').click(), `/task/${(await findTask('Vet checkup')).id}`);
     assert.equal(h1(), 'Vet checkup');
+    assert.equal($('main .back-link').getAttribute('href'), `#/calendar?view=day&date=${d1}`, 'Back returns to the same calendar day');
     byText('main button', 'Reschedule').click();
     const dlg = await openDialog();
     setValue(control('New date', dlg), d2);
@@ -575,7 +623,7 @@ describe('feedback and student access', () => {
     const old = new Date(Date.now() - 2 * 3600 * 1000).toISOString();
     await app().db.put('authState', { ...s, lastActiveAt: old });
     await rendered(() => { win().location.hash = '#/calendar'; }, '/login');
-    assert.ok(text(main()).includes('You were signed out because the app was not used for a while'));
+    assert.ok(text(main()).includes('You were signed out after 30 minutes without use'));
     assert.equal(await app().db.get('authState', 'session'), undefined, 'the session is removed');
     await signIn(ALPHA);
   });
@@ -610,6 +658,7 @@ describe('library', () => {
     setChecked($('main input[name="checks"]'), true);
     await rendered(() => byText('main button', 'Save homework').click());
     await waitFor(() => toastText().includes('Homework saved'), { message: 'saved' });
+    assert.equal(doc().activeElement?.dataset.action, 'save-homework', 'focus stays on Save, not the top of the page');
     await loadApp('/library/homework');
     assert.equal($(`main [data-day="${day}"][data-kind="times"]`).value, '3', 'kept after refresh');
     assert.equal(text($('[data-total-minutes]')), '25');
@@ -621,6 +670,7 @@ describe('library', () => {
     await go('/library/manual');
     const pack = {
       format: 'sdc-manual-pack', version: 1, title: 'Test manual',
+      notice: 'Test notice: this is not a real manual.',
       sections: [
         { id: 'intro', title: 'Test introduction', body: 'Welcome to the test manual.\n\n## Getting started\n• First point\n• Second point' },
         { id: 'safety', title: 'Test safety rules', body: 'Never leave the dog alone. <img src=x onerror="window.__xss=1">' },
@@ -630,6 +680,7 @@ describe('library', () => {
     await rendered(() => setFiles($('#manual-file'), [file]), '/library/manual');
     await waitFor(() => toastText().includes('2 new sections'), { message: 'manual loaded' });
     assert.equal($$('.manual-toc li').length, 2);
+    assert.equal(text($('main .manual-notice')), 'Test notice: this is not a real manual.', "the manual's notice is shown");
     await rendered(() => setFiles($('#manual-file'), [new (win().File)([JSON.stringify(pack)], 'manual.json', { type: 'application/json' })]), '/library/manual');
     await waitFor(() => toastText().includes('2 already here'), { message: 'loading again adds nothing' });
     assert.equal($$('.manual-toc li').length, 2);
@@ -645,6 +696,13 @@ describe('library', () => {
     await go('/library/manual/manual-intro');
     assert.equal($$('.manual-text .manual-list li').length, 2, 'bullets become a list');
     assert.equal(text($('.manual-text h3')), 'Getting started');
+    assert.equal(text($('main .manual-notice')), 'Test notice: this is not a real manual.', 'and on each section');
+    // Moving a section keeps focus on a move button. At either end the
+    // clicked one is disabled, so focus goes to the other one.
+    await rendered(() => $('main [data-move="later"]').click());
+    assert.equal(doc().activeElement?.dataset.move, 'earlier', 'now last: focus on Move earlier');
+    await rendered(() => $('main [data-move="earlier"]').click());
+    assert.equal(doc().activeElement?.dataset.move, 'later', 'first again: focus on Move later');
   });
 
   test('a teacher reviews a student\'s homework', async () => {
@@ -654,6 +712,7 @@ describe('library', () => {
     setValue(control('Your review for the student'), 'Great week. Add one more Back session.');
     await rendered(() => byText('main button', 'Save review').click());
     await waitFor(() => toastText().includes('Review saved'), { message: 'review saved' });
+    assert.equal(doc().activeElement?.dataset.action, 'save-review', 'focus stays on Save review');
     const hw = await app().db.getAll('homework');
     assert.equal(hw.length, 1);
     assert.equal(hw[0].studentId, state.ids.alpha);
@@ -816,6 +875,27 @@ describe('backup and settings', () => {
     setFiles($('#backup-file'), [bad]);
     await waitFor(() => toastText().includes("isn't a Service Dog Companion backup"), { message: 'error message' });
     assert.equal((await app().repo.listDogs()).length, 1);
+    // The error toast must stay readable in the dark theme (WCAG AA, 4.5:1).
+    const toastEl = await waitFor(() => $('.toast-error'), { message: 'error toast' });
+    const root = doc().documentElement;
+    const theme = root.dataset.theme;
+    try {
+      for (const t of ['light', 'dark']) {
+        root.dataset.theme = t;
+        const cs = win().getComputedStyle(toastEl);
+        const ratio = contrast(cs.color, cs.backgroundColor);
+        assert.ok(ratio >= 4.5, `${t} error toast contrast ${ratio.toFixed(2)}:1`);
+        // ...and it still looks like an error: the theme's danger color.
+        const probe = doc().createElement('span');
+        probe.style.background = 'var(--danger)';
+        doc().body.appendChild(probe);
+        const danger = win().getComputedStyle(probe).backgroundColor;
+        probe.remove();
+        assert.equal(cs.backgroundColor, danger, `${t} error toast uses the danger color`);
+      }
+    } finally {
+      root.dataset.theme = theme;
+    }
   });
 
   test('text size setting applies immediately and persists', async () => {
@@ -889,10 +969,23 @@ describe('layout and accessibility', () => {
     return problems;
   }
 
+  /** Gives an account a long name for a layout check, then puts it back. */
+  async function withLongName(id, fn) {
+    const before = await app().db.get('users', id);
+    await app().db.put('users', { ...before, name: 'Alexandria Montgomery-Fitzgerald' });
+    await app().reload();
+    try { return await fn(); } finally {
+      await app().db.put('users', before);
+      await app().reload();
+    }
+  }
+
   test('no horizontal scrolling at phone, tablet, and desktop widths (teacher)', async () => {
     await signOut();
     await signIn(TEACHER);
-    assert.deepEqual(await checkWidths(teacherRoutes(), [360, 375, 768, 1024, 1280]), []);
+    // A long student name must not widen the calendar's student filter.
+    const problems = await withLongName(state.ids.bravo, () => checkWidths(teacherRoutes(), [320, 360, 375, 768, 1024, 1280]));
+    assert.deepEqual(problems, []);
   });
 
   test('every teacher screen has labeled controls, one heading, and large touch targets', async () => {
@@ -912,8 +1005,20 @@ describe('layout and accessibility', () => {
   test('student screens pass the same checks', async () => {
     await signOut();
     await signIn(ALPHA);
-    assert.deepEqual(await checkWidths(studentRoutes(), [360, 768, 1280]), []);
+    assert.deepEqual(await checkWidths(studentRoutes(), [320, 360, 768, 1280]), []);
     assert.deepEqual(await auditWidths(studentRoutes(), [375, 1024]), []);
+  });
+
+  test('a long name at Extra large text keeps the account bar on screen', async () => {
+    await app().repo.updateSettings({ textSize: 'xlarge' });
+    await app().reload();
+    try {
+      const problems = await withLongName(state.ids.alpha, () => checkWidths(['/', `/calendar?view=day&date=${T}`, '/settings'], [320, 375]));
+      assert.deepEqual(problems, []);
+    } finally {
+      await app().repo.updateSettings({ textSize: 'normal' });
+      await app().reload();
+    }
   });
 
   test('sign-in screens pass the same checks', async () => {
@@ -937,6 +1042,8 @@ describe('danger zone', () => {
     await rendered(() => byText('button', 'Delete everything', dlg).click(), '/setup');
     assert.equal((await app().db.getAll('dogs')).length, 0);
     assert.equal((await app().db.getAll('users')).length, 0);
+    assert.equal((await app().db.getAll('standardTasks')).length, 21, "Blue Star's standard tasks are back without a reload");
+    assert.equal((await app().db.getAll('trainingCommands')).length, 16, 'and the sample commands');
   });
 });
 

@@ -152,6 +152,25 @@ async function boot() {
       applyDisplaySettings(app.settings);
       updateShell(app);
     },
+    /**
+     * Adds the sample commands and Blue Star's standard tasks when they are
+     * missing: at start-up, and again after "Delete all data" or a Replace
+     * restore empties the Library. Existing entries are never changed. Uses
+     * the plain repository because nobody may be signed in at that point.
+     */
+    async restoreBuiltInContent() {
+      try {
+        await ensureSeed(rawRepo);
+      } catch (err) {
+        // Sample content is optional; the app works without it.
+        console.warn('Sample training content was not loaded:', err);
+      }
+      try {
+        await ensureBlueStarContent(rawRepo, await fetchBlueStarPack());
+      } catch (err) {
+        console.warn('Blue Star standard tasks were not loaded:', err);
+      }
+    },
     async signOut() {
       await accounts.signOut();
       await app.reload();
@@ -165,17 +184,7 @@ async function boot() {
     /** @type {any} */ (app).db = db;
   }
 
-  try {
-    await ensureSeed(rawRepo);
-  } catch (err) {
-    // Sample content is optional; the app works without it.
-    console.warn('Sample training content was not loaded:', err);
-  }
-  try {
-    await ensureBlueStarContent(rawRepo, await fetchBlueStarPack());
-  } catch (err) {
-    console.warn('Blue Star standard tasks were not loaded:', err);
-  }
+  await app.restoreBuiltInContent();
   await app.reload();
   renderShell(app);
   registerRoutes();

@@ -1,7 +1,7 @@
 {
   "name": "Service Dog Companion",
   "short_name": "Dog Companion",
-  "description": "Care calendar, daily tracker, and training library for service dog handlers. Your data stays on this device.",
+  "description": "Calendar, tasks, feedback, and training library for Blue Star service dog students and teachers. Your data stays on this device.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

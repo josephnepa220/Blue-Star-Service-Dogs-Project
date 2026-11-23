@@ -25,6 +25,8 @@ export const DEFAULT_SETTINGS = Object.freeze({
   lastExportAt: null,
   seedVersionApplied: null,
   blueStarContentApplied: null,
+  /** The handler manual's disclaimer and copyright line, from the manual file. */
+  manualNotice: null,
 });
 
 /** @typedef {(task: any) => boolean} TaskFilter */
@@ -153,6 +155,17 @@ export function createRepo(db) {
       const { ok, errors, value } = validateTask({ ...existing, ...input });
       if (!ok) throw new ValidationError(errors);
       const task = { ...existing, ...value, updatedAt: nowIso() };
+      if (!existing.recurrence && !task.recurrence && existing.startDate !== task.startDate) {
+        // A one-off task moved to another day: its feedback moves with it, so
+        // links to that feedback still open the task.
+        await db.tx(['careTasks', 'taskFeedback'], 'readwrite', async (t) => {
+          await t.put('careTasks', task);
+          for (const f of await t.getAllBy('taskFeedback', 'taskId', id)) {
+            if (f.occurrenceDate === existing.startDate) await t.put('taskFeedback', { ...f, occurrenceDate: task.startDate });
+          }
+        });
+        return task;
+      }
       await db.put('careTasks', task);
       return task;
     },

@@ -9,6 +9,7 @@ import { can, canSeeTask, canManageTask, canSeeFeedback, canEditHomework, PERMIS
 import { hashSecret, pbkdf2Js, toHex, sha256, safeEqual } from '../src/lib/crypto.js';
 import { pinProblem, validateUser, validateHomework, homeworkTotalMinutes } from '../src/lib/validate.js';
 import { buildExport, importBackup, previewImport } from '../src/data/backup.js';
+import { ensureBlueStarContent, BLUE_STAR_FORMAT } from '../src/data/seed.js';
 import { setNow } from '../src/lib/clock.js';
 import { addDays } from '../src/lib/dates.js';
 
@@ -405,5 +406,124 @@ describe('guarded data layer: cross-role denial', () => {
     const clash = { ...data, stores: { ...data.stores, users: [{ ...data.stores.users[0], id: 'different-id' }] } };
     await importBackup(db, clash, 'merge');
     assert.equal(await accounts.countUsers(), 3, 'an incoming account with a taken sign-in name is skipped');
+  }));
+});
+
+describe('review fixes', () => {
+  test('a tap that races Sign out never brings the session back', () => withWorld(async ({ accounts, as }) => {
+    await as('a');
+    // Two minutes since the last activity, so touch() wants to write.
+    setNow(`${TODAY}T10:02:00`);
+    const touching = accounts.touch();
+    const signingOut = accounts.signOut();
+    await Promise.all([touching, signingOut]);
+    assert.equal((await accounts.currentSession()).reason, 'signed_out');
+  }));
+
+  test('students get names only for themselves, teachers, and people on tasks they can see', () => withWorld(async ({ raw, accounts, repo, dog, a, b, teacher, as }) => {
+    const c = (await accounts.createUser({ role: 'student', name: 'Student Charlie', username: 'scharlie', pin: '5937' })).user;
+    const d = (await accounts.createUser({ role: 'student', name: 'Student Delta', username: 'sdelta', pin: '6148' })).user;
+    await accounts.updateUser(d.id, { active: false });
+    const shared = await raw.createTask(dog.id, taskInput({ title: 'Everyone walk', category: 'walk' }));
+    await raw.setStatus(shared.id, TODAY, 'completed', '', { completedBy: b.id });
+    const cOnly = await raw.createTask(dog.id, taskInput({ title: 'Charlie only', assigneeId: c.id }));
+    await raw.setStatus(cOnly.id, TODAY, 'completed', '', { completedBy: c.id });
+    await as('a');
+    const ids = (await repo.peopleNames()).map((p) => p.id).sort();
+    assert.deepEqual(ids, [a.id, b.id, teacher.id].sort(), 'self, the teacher, and the student who marked a shared task');
+    assert.ok(!ids.includes(c.id), "a student on another student's task is left out");
+    assert.ok(!ids.includes(d.id), 'turned-off accounts are left out');
+    await accounts.signOut();
+    await as('teacher');
+    assert.equal((await repo.peopleNames()).length, 5, 'teachers still get everyone');
+  }));
+
+  test(`changing your own PIN locks after ${MAX_FAILED_SIGNINS} wrong current PINs`, () => withWorld(async ({ repo, as }) => {
+    await as('a');
+    for (let i = 1; i < MAX_FAILED_SIGNINS; i++) {
+      const e = await assert.rejects(() => repo.changeOwnPin('0000', '9137', '9137'));
+      assert.match(e.errors.currentPin, /not your current PIN/, `try ${i}`);
+    }
+    const locked = await assert.rejects(() => repo.changeOwnPin('0000', '9137', '9137'));
+    assert.equal(locked.code, 'locked');
+    const still = await assert.rejects(() => repo.changeOwnPin(STUDENT_A.pin, '9137', '9137'));
+    assert.equal(still.code, 'locked', 'the right PIN is refused while locked');
+    setNow(`${TODAY}T10:02:00`);
+    await repo.changeOwnPin(STUDENT_A.pin, '9137', '9137');
+  }));
+
+  test('a recovery attempt hashes the code even for unknown and student names', () => withWorld(async ({ accounts }) => {
+    // The same work is done whatever the name, so timing does not reveal which
+    // names are teachers with a recovery code. Compare the slowest of three
+    // tries for an unknown name with a real teacher's.
+    const { recoveryCode } = await accounts.createUser({ role: 'teacher', name: 'Second Teacher', username: 'tsecond', pin: 'oak-birch-27' }, { withRecoveryCode: true });
+    const time = async (name, code) => {
+      let best = Infinity;
+      for (let i = 0; i < 3; i++) {
+        const t0 = performance.now();
+        await accounts.recoverWithCode(name, code, 'pine-elm-638', 'pine-elm-638').catch(() => {});
+        best = Math.min(best, performance.now() - t0);
+        setNow(`${TODAY}T1${i}:00:00`);
+      }
+      return best;
+    };
+    const wrong = recoveryCode.replace(/^./, (ch) => (ch === 'A' ? 'B' : 'A'));
+    const teacherTime = await time('tsecond', wrong);
+    const unknownTime = await time('nobody-here', wrong);
+    const studentTime = await time(STUDENT_A.username, wrong);
+    assert.ok(unknownTime > teacherTime * 0.5, `unknown name ${unknownTime.toFixed(1)} ms vs teacher ${teacherTime.toFixed(1)} ms`);
+    assert.ok(studentTime > teacherTime * 0.5, `student name ${studentTime.toFixed(1)} ms vs teacher ${teacherTime.toFixed(1)} ms`);
+  }));
+
+  test("merging another device's backup keeps a teacher's edits to Blue Star tasks and manual sections", () => withWorld(async ({ db, raw }) => {
+    const pack = { format: BLUE_STAR_FORMAT, version: 'test-1', standardTasks: [{ id: 'bss-test-back', name: 'Back', description: 'Dog backs up.' }] };
+    setNow(`${TODAY}T08:00:00`);
+    await ensureBlueStarContent(raw, pack);
+    await db.put('manualSections', { id: 'manual-test', title: 'Test section', body: 'Original text.', sortOrder: 1, source: 'manual-pack', createdAt: `${TODAY}T08:00:00`, updatedAt: `${TODAY}T08:00:00` });
+    setNow(`${TODAY}T09:00:00`);
+    await raw.saveStandardTask({ id: 'bss-test-back', name: 'Back (edited)', description: 'Dog backs up three steps.' });
+    await raw.saveManualSection({ id: 'manual-test', title: 'Test section', body: 'Edited text.' });
+    // Device 2 was set up later and has the untouched copies.
+    const name2 = `sdc-auth-test-seed-${Date.now()}-${++counter}`;
+    const db2 = await openDatabase(name2);
+    try {
+      setNow(`${TODAY}T12:00:00`);
+      await ensureBlueStarContent(createRepo(db2), pack);
+      await db2.put('manualSections', { id: 'manual-test', title: 'Test section', body: 'Original text.', sortOrder: 1, source: 'manual-pack', createdAt: `${TODAY}T12:00:00`, updatedAt: `${TODAY}T12:00:00` });
+      const data = JSON.parse(JSON.stringify(await buildExport(db2)));
+      const preview = await previewImport(db, data, 'merge');
+      assert.equal(preview.standardTasks.updated, 0, 'the preview does not count untouched copies as updates');
+      await importBackup(db, data, 'merge');
+      assert.equal((await db.get('standardTasks', 'bss-test-back')).name, 'Back (edited)');
+      assert.equal((await db.get('manualSections', 'manual-test')).body, 'Edited text.');
+      // An edit made on the other device still comes across.
+      setNow(`${TODAY}T13:00:00`);
+      await createRepo(db2).saveStandardTask({ id: 'bss-test-back', name: 'Back (device 2)', description: 'Edited on device 2.' });
+      await importBackup(db, JSON.parse(JSON.stringify(await buildExport(db2))), 'merge');
+      assert.equal((await db.get('standardTasks', 'bss-test-back')).name, 'Back (device 2)', 'a newer real edit wins');
+    } finally {
+      db2.close();
+      await deleteDatabase(name2);
+    }
+  }));
+
+  test('moving a one-off task moves its feedback, so feedback links still open it', () => withWorld(async ({ raw, dog, a }) => {
+    const task = await raw.createTask(dog.id, taskInput({ title: 'Vet visit', category: 'appointment', assigneeId: a.id }));
+    await raw.addFeedback({ taskId: task.id, occurrenceDate: TODAY, studentId: a.id, authorId: a.id, authorRole: 'student', body: 'Bring the records?' });
+    const tomorrow = addDays(TODAY, 1);
+    await raw.reschedule(task.id, TODAY, tomorrow, null);
+    let fb = await raw.listFeedbackForTask(task.id);
+    assert.equal(fb[0].occurrenceDate, tomorrow, 'reschedule');
+    assert.equal(fb[0].body, 'Bring the records?');
+    const later = addDays(TODAY, 3);
+    await raw.editOccurrence(task.id, tomorrow, 'one', { startDate: later });
+    fb = await raw.listFeedbackForTask(task.id);
+    assert.equal(fb[0].occurrenceDate, later, 'editing the date');
+  }));
+
+  test("loading the manual file keeps its disclaimer to show with the sections", () => withWorld(async ({ repo, as }) => {
+    await as('teacher');
+    await repo.importManualPack({ format: 'sdc-manual-pack', notice: '  Disclaimer:  test notice.\n Not real. ', sections: [{ id: 'a', title: 'A', body: 'B' }] });
+    assert.equal((await repo.getSettings()).manualNotice, 'Disclaimer: test notice. Not real.');
   }));
 });

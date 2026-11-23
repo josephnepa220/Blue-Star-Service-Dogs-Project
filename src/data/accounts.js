@@ -145,6 +145,30 @@ export function createAccounts(db) {
       if (!u) return false;
       return safeEqual(await hashSecret(String(pin || ''), u.pinSalt, u.pinIterations || PIN_ITERATIONS), u.pinHash);
     },
+    /**
+     * Checks the signed-in person's current PIN before a change, with the same
+     * limit as signing in: 5 wrong tries lock the account for a minute. This
+     * stops someone at an unattended device from guessing the PIN.
+     * @param {string} id @param {string} pin
+     */
+    async verifyOwnPin(id, pin) {
+      const u = await db.get('users', id);
+      if (!u) throw new AuthError('That account no longer exists.', 'signed_out');
+      const lockKey = `lock:${u.username}`;
+      const lock = await readLock(lockKey);
+      const t = now().getTime();
+      if (lock.lockedUntil > t) throw new AuthError('Too many tries. Wait a minute, then try again.', 'locked');
+      const ok = safeEqual(await hashSecret(String(pin || ''), u.pinSalt, u.pinIterations || PIN_ITERATIONS), u.pinHash);
+      if (ok) {
+        await db.delete('authState', lockKey);
+        return true;
+      }
+      const failures = (lock.failures || 0) + 1;
+      const locked = failures >= MAX_FAILED_SIGNINS;
+      await db.put('authState', { id: lockKey, failures: locked ? 0 : failures, lockedUntil: locked ? t + LOCKOUT_SECONDS * 1000 : 0 });
+      if (locked) throw new AuthError(`Too many tries. Wait ${LOCKOUT_SECONDS} seconds, then try again.`, 'locked');
+      return false;
+    },
     /** Issues a new recovery code for a teacher; the old one stops working. @param {string} id */
     async newRecoveryCode(id) {
       const u = await db.get('users', id);
@@ -202,8 +226,11 @@ export function createAccounts(db) {
       const t = now().getTime();
       if (lock.lockedUntil > t) throw new AuthError(`Too many tries. Wait a minute, then try again.`, 'locked');
       const u = name ? await findByUsername(name) : null;
-      const valid = !!u && u.role === 'teacher' && !!u.recoveryHash
-        && safeEqual(await hashSecret(normalizeCode(code), u.recoverySalt), u.recoveryHash);
+      // Always hash, as authenticate() does, so the time taken does not show
+      // which names are teacher accounts with a recovery code.
+      const hasCode = !!u && u.role === 'teacher' && !!u.recoveryHash;
+      const hash = await hashSecret(normalizeCode(code), hasCode ? u.recoverySalt : '00'.repeat(16));
+      const valid = hasCode && safeEqual(hash, u.recoveryHash);
       if (!valid) {
         const failures = (lock.failures || 0) + 1;
         const locked = failures >= MAX_FAILED_SIGNINS;
@@ -242,14 +269,19 @@ export function createAccounts(db) {
     },
     /** Marks the session as in use now (called on taps and key presses). */
     async touch() {
-      const s = await db.get('authState', SESSION_KEY);
-      if (!s) return;
-      const t = now().getTime();
-      const idle = t - Date.parse(s.lastActiveAt);
-      // A session that has already run out is never brought back by a tap;
-      // currentSession() ends it on the next check.
-      if (!(idle <= SESSION_IDLE_MINUTES * 60000) || !(t - Date.parse(s.startedAt) <= SESSION_MAX_HOURS * 3600000)) return;
-      if (idle > TOUCH_EVERY_MS) await db.put('authState', { ...s, lastActiveAt: nowIso() });
+      // Read and write in one transaction. A sign-out queued behind it then
+      // runs after the write, so a tap on Sign out can never bring the
+      // session back.
+      await db.tx(['authState'], 'readwrite', async (tx) => {
+        const s = await tx.get('authState', SESSION_KEY);
+        if (!s) return;
+        const t = now().getTime();
+        const idle = t - Date.parse(s.lastActiveAt);
+        // A session that has already run out is never brought back by a tap;
+        // currentSession() ends it on the next check.
+        if (!(idle <= SESSION_IDLE_MINUTES * 60000) || !(t - Date.parse(s.startedAt) <= SESSION_MAX_HOURS * 3600000)) return;
+        if (idle > TOUCH_EVERY_MS) await tx.put('authState', { ...s, lastActiveAt: nowIso() });
+      });
     },
     async signOut() {
       await db.delete('authState', SESSION_KEY);

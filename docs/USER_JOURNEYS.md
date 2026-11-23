@@ -43,19 +43,19 @@ flowchart TD
 
 ```mermaid
 flowchart TD
-    A[Calendar, month view] --> B[Tap a day] --> C[Day view] --> D[Add task]
+    A[Calendar, month view] --> B[Tap a day] --> C[Date menu] --> D[Add task, due date filled in]
     D --> E[Category Appointment, title, time, location]
     E --> F{Valid?}
     F -- No --> G[Error under the field, focus moves there] --> E
     F -- Yes --> H[Saved]
-    H --> I[Shown in day, week, month, Dashboard, Care Tracker]
+    H --> I[Shown in day, week, month, and Home]
 ```
 
 ## 4. Repeating task and one-day reschedule
 
 ```mermaid
 flowchart TD
-    A[Care Tracker, Add task] --> B[Feed, Feeding, Repeat every day, 07:00]
+    A[Calendar, Add task] --> B[Feed, Feeding, Repeat every day, 07:00]
     B --> C[Saved, appears every day]
     C --> D[Open the occurrence on a holiday]
     D --> E[Reschedule] --> F[Pick new date and time]

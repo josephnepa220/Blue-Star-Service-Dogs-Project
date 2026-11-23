@@ -81,7 +81,7 @@ All test people are made up (Test Teacher, Student Alpha, Student Bravo). No rea
 
 | Requirement | Test(s) |
 |---|---|
-| 4.1 Blue theme, AA contrast, dark mode, all widths | Contrast of every blue token pair computed against WCAG AA (light and dark, all pass: lowest 4.04:1 for borders against the 3:1 rule, lowest text pair 5.45:1); E2E "no horizontal scrolling" at 360, 375, 768, 1024, 1280 px for teacher, student, and sign-in screens; screenshots in light and dark |
+| 4.1 Blue theme, AA contrast, dark mode, all widths | Contrast of every blue token pair computed against WCAG AA (light and dark, all pass: lowest 4.04:1 for borders against the 3:1 rule, lowest text pair 5.45:1); E2E "no horizontal scrolling": teacher screens at 320, 360, 375, 768, 1024, 1280 px with a long student name; student screens at 320, 360, 768, 1280 px; sign-in screens at 360, 768, 1280 px; "a long name at Extra large text keeps the account bar on screen" at 320 and 375 px; the error message colour is checked for 4.5:1 in light and dark; screenshots in light and dark |
 | 4.2 Star replaces the paw brand icon | Static: `index.html`, manifest, icons, header brand; old accent color `#0f6b5c` no longer appears anywhere |
 | 4.3 Library sections | E2E "the Library has four sections, and a standard task can be added to the calendar"; "a teacher loads the handler manual from a file and the text stays plain text"; "a student fills in weekly homework and the total adds up"; "a teacher reviews a student's homework" |
 | 4.4 Student Login and Teacher Login, role enforcement | Unit "wrong PIN, wrong role, and unknown names all get the same message", "choosing Teacher Login never grants teacher access", "5 wrong PINs lock that name", "sessions end after inactivity, after 12 hours, and on sign-out", "turning an account off ends its session", "a teacher recovery code resets the PIN once", and the seven "guarded data layer: cross-role denial" tests; E2E "teachers add students, and each login checks the account type", "a student cannot use data or account tools, even by calling them directly", "an idle session ends and asks the person to sign in again" |
@@ -91,13 +91,43 @@ All test people are made up (Test Teacher, Student Alpha, Student Bravo). No rea
 
 The tests were checked against a deliberately broken rule: making every task visible to every student made two tests fail (one unit, one integration), as they should.
 
+### Fixes from the second review, and the tests that guard them
+
+Five independent reviewers (security, data safety, calendar and dates, design and accessibility, match with the PDFs) checked the work. Every finding a second reviewer confirmed was fixed and has a test:
+
+| Fix | Test |
+|---|---|
+| A tap racing Sign out could bring the session back | Unit "a tap that races Sign out never brings the session back" |
+| Students could read the full list of accounts | Unit "students get names only for themselves, teachers, and people on tasks they can see" |
+| Changing your own PIN had no limit on wrong tries | Unit "changing your own PIN locks after 5 wrong current PINs" |
+| Recovery reset answered faster for unknown names | Unit "a recovery attempt hashes the code even for unknown and student names" |
+| Merging a backup undid a teacher's edits to standard tasks and manual sections | Unit "merging another device's backup keeps a teacher's edits..." |
+| Moving a one-off task left its feedback on the old day | Unit "moving a one-off task moves its feedback..." |
+| The manual's disclaimer and copyright line was not shown | Unit "loading the manual file keeps its disclaimer..."; E2E manual test checks it on the contents and each section |
+| Standard Tasks empty after Delete all data until a reload | E2E "deleting all data requires typing DELETE" checks 21 tasks and 16 commands are back |
+| Space did not open the date menu | E2E date-menu test |
+| The task form showed only the time error when several fields were wrong | E2E date-menu test (title, category, and time errors together, focus on the first) |
+| Student filter moved focus to the heading | E2E "a teacher can assign a task to one student only" |
+| Task details from a calendar row lost the calendar view | E2E reschedule test checks the Back link |
+| Home's "Students today" left out tasks for everyone | E2E "Home's Students today counts tasks for everyone too" |
+| Long student names widened the calendar on phones; long names at Extra large text widened every screen | E2E width tests with a long name, at 320 px |
+| Error messages were hard to read in dark mode | E2E "an invalid backup file is rejected..." measures the contrast |
+| Recovery code dialog closed on Escape or a tap outside | E2E first-run test |
+| Enter did nothing in dialogs with several fields | E2E "teachers add students..." adds Student Alpha with Enter |
+| List links were smaller than 44 px | E2E audit now measures links in lists; date-menu link checked |
+| Focus jumped to the top after saving homework, a review, or moving a section | E2E homework, review, and manual tests |
+| Homework printout spilled off the page and printed buttons | Print check at A4 width: the grid is 699 px inside a 718 px page, no Remove buttons, no review form, full comment and task names print |
+
+Each new test was run against the code before its fix and failed, then passed after it (10 end-to-end checks were checked one fix at a time). Also fixed, without a dedicated test: the turned-off student's homework no longer sticks in "Homework to review", and the sign-out message names both limits (30 minutes idle or 12 hours).
+
 ## Results (2026-11-23, headless Chromium through Playwright, Linux)
 
 | Suite | Result |
 |---|---|
 | Static check (imports, service-worker precache list, JSON) | Pass. Run with a Python port of `tools/check.ps1`, since PowerShell was not available |
-| Unit and integration, `tests/index.html` | 76 passed, 0 failed |
-| End-to-end, `tests/e2e.html` | 33 passed, 0 failed |
+| Unit and integration, `tests/index.html` | 86 passed, 0 failed |
+| End-to-end, `tests/e2e.html` | 36 passed, 0 failed |
+| Homework print check at A4 width (a Playwright script, not part of the repository) | Pass |
 | Visual review at 375, 768, and 1280 px, light and dark | Pass, 55 screenshots of teacher and student screens |
 
 Defects found and fixed during this round:

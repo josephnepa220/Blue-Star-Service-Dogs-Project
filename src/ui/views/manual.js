@@ -53,10 +53,16 @@ function snippet(body, q) {
 }
 
 /** @param {any} ctx */
+/** The manual's disclaimer, shown as plain text. @param {any} settings */
+function noticeLine(settings) {
+  const notice = settings && typeof settings.manualNotice === 'string' ? settings.manualNotice : '';
+  return notice ? h('p', { class: 'muted small manual-notice' }, notice) : null;
+}
+
 export async function manualView(ctx) {
   const { app, query, setQuery } = ctx;
   const teacher = app.user.role === 'teacher';
-  const sections = await app.repo.listManualSections();
+  const [sections, settings] = await Promise.all([app.repo.listManualSections(), app.repo.getSettings()]);
 
   const fileInput = h('input', { type: 'file', accept: 'application/json,.json', class: 'sr-only', id: 'manual-file' });
   fileInput.addEventListener('change', async () => {
@@ -121,6 +127,7 @@ export async function manualView(ctx) {
       h('h2', { id: 'toc-h' }, `Contents (${sections.length} sections)`),
       results,
     ),
+    noticeLine(settings),
   );
 }
 
@@ -128,7 +135,7 @@ export async function manualView(ctx) {
 export async function manualSectionView(ctx) {
   const { app, params, query } = ctx;
   const teacher = app.user.role === 'teacher';
-  const sections = await app.repo.listManualSections();
+  const [sections, settings] = await Promise.all([app.repo.listManualSections(), app.repo.getSettings()]);
   const i = sections.findIndex((/** @type {any} */ s) => s.id === params.id);
   if (i < 0) return missing('Section not found', 'This part of the manual no longer exists.', '#/library/manual', 'Back to the Handler Manual');
   const s = sections[i];
@@ -139,6 +146,15 @@ export async function manualSectionView(ctx) {
     next ? h('a', { class: 'btn btn-secondary', href: `#/library/manual/${encodeURIComponent(next.id)}`, rel: 'next' }, h('span', null, next.title), icon('next')) : h('span'),
   );
 
+  /** Moves this section and keeps focus on the button (or the other one at either end). @param {-1|1} dir */
+  async function move(dir) {
+    try {
+      await app.repo.moveManualSection(s.id, dir);
+      const [a, b] = dir < 0 ? ['earlier', 'later'] : ['later', 'earlier'];
+      ctx.refresh({ focusSelector: `[data-move="${a}"] || [data-move="${b}"]` });
+    } catch (err) { toastError(err); }
+  }
+
   return h('section', { class: 'page', dataset: { title: s.title } },
     backLink(`#/library/manual${query.q ? `?q=${encodeURIComponent(query.q)}` : ''}`, 'Handler Manual'),
     h('div', { class: 'page-header' },
@@ -147,10 +163,11 @@ export async function manualSectionView(ctx) {
     ),
     h('article', { class: 'card manual-text' }, renderManualText(s.body)),
     teacher ? h('div', { class: 'button-row' },
-      h('button', { type: 'button', class: 'btn btn-ghost btn-small', disabled: i === 0, onClick: async () => { await app.repo.moveManualSection(s.id, -1); ctx.refresh(); } }, icon('up'), 'Move earlier'),
-      h('button', { type: 'button', class: 'btn btn-ghost btn-small', disabled: i === sections.length - 1, onClick: async () => { await app.repo.moveManualSection(s.id, 1); ctx.refresh(); } }, icon('down'), 'Move later'),
+      h('button', { type: 'button', class: 'btn btn-ghost btn-small', 'data-move': 'earlier', disabled: i === 0, onClick: () => move(-1) }, icon('up'), 'Move earlier'),
+      h('button', { type: 'button', class: 'btn btn-ghost btn-small', 'data-move': 'later', disabled: i === sections.length - 1, onClick: () => move(1) }, icon('down'), 'Move later'),
     ) : null,
     pager,
+    noticeLine(settings),
   );
 }
 

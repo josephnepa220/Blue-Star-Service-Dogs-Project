@@ -37,7 +37,7 @@ export async function dashboardView(ctx) {
     teacher ? repo.listStudents() : Promise.resolve([]),
   ]);
   const refresh = (/** @type {any} */ o) => ctx.refresh(o);
-  const rowOpts = { app, onChanged: refresh, showAssignee: teacher };
+  const rowOpts = { app, onChanged: refresh, showAssignee: teacher, back: '/' };
 
   const done = todayOcc.filter((/** @type {any} */ o) => o.status !== 'pending').length;
   const pending = todayOcc.filter((/** @type {any} */ o) => o.status === 'pending');
@@ -149,7 +149,10 @@ export async function dashboardView(ctx) {
   );
 
   // --- Homework card
-  const toReview = homework.filter((/** @type {any} */ hw) => !hw.reviewedAt || compare(hw.updatedAt, hw.reviewedAt) > 0);
+  // Only students who are still active: a turned-off student's sheet cannot be
+  // opened from here, so it would never leave the list.
+  const activeIds = new Set(students.map((/** @type {any} */ s) => s.id));
+  const toReview = homework.filter((/** @type {any} */ hw) => activeIds.has(hw.studentId) && (!hw.reviewedAt || compare(hw.updatedAt, hw.reviewedAt) > 0));
   const mine = homework.find((/** @type {any} */ hw) => hw.studentId === user.id && hw.weekStart === weekStart);
   const homeworkCard = h('section', { class: 'card', 'aria-labelledby': 'hw-home-h' },
     h('div', { class: 'card-header' },
@@ -180,11 +183,12 @@ export async function dashboardView(ctx) {
         ),
         students.length
           ? h('ul', { class: 'simple-list' }, students.map((/** @type {any} */ s) => {
-              const theirs = todayOcc.filter((/** @type {any} */ o) => o.assigneeId === s.id);
+              // Same rule as their calendar: tasks for them plus tasks for everyone.
+              const theirs = todayOcc.filter((/** @type {any} */ o) => !o.assigneeId || o.assigneeId === s.id);
               const theirDone = theirs.filter((/** @type {any} */ o) => o.status !== 'pending').length;
               return h('li', null,
                 h('a', { href: `#/calendar?view=day&date=${t}&student=${encodeURIComponent(s.id)}` }, s.name),
-                h('span', { class: 'muted' }, theirs.length ? `${theirDone} of ${theirs.length} assigned tasks done` : 'No tasks assigned for today'),
+                h('span', { class: 'muted' }, theirs.length ? `${theirDone} of ${theirs.length} tasks done` : 'No tasks for them today'),
               );
             }))
           : h('p', { class: 'muted' }, 'No students yet. ', h('a', { href: '#/people' }, 'Add a student'), ' to assign tasks and homework.'),

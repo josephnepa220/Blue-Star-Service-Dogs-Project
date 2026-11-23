@@ -31,7 +31,7 @@
 | Luna's day                                 |
 |--------------------------------------------|
 | TODAY      ████████░░  4 of 5 done         |
-| [ Open Care Tracker ]                      |
+| [ Open today ]                             |
 |--------------------------------------------|
 | OVERDUE (1)                                |
 |  (o) Brush coat · Grooming · Yesterday     |
@@ -48,7 +48,7 @@
 |--------------------------------------------|
 | Backup reminder (if no export in 30 days)  |
 +--------------------------------------------+
-| Dashboard Calendar Care Training Progress Settings |
+| Home Calendar Library Progress Students Settings |
 +--------------------------------------------+
 ```
 

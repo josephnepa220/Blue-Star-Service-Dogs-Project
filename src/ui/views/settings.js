@@ -231,6 +231,7 @@ export async function settingsView(ctx) {
         if (!ok) return;
         try {
           await repo.deleteAllData();
+          await app.restoreBuiltInContent();
           await app.reload();
           toast('All data deleted', { type: 'info' });
           navigate('/setup', { replace: true });

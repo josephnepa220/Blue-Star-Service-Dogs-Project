@@ -64,6 +64,10 @@ export function showErrors(form, errors) {
     if (control) control.setAttribute('aria-invalid', 'true');
     if (!first) first = control || /** @type {HTMLElement|null} */ (slot && slot.closest('[data-field]')?.querySelector('input,select,textarea,button'));
   }
+  // Focus the first problem on screen, top to bottom, whatever order the
+  // errors came in.
+  const firstOnScreen = /** @type {HTMLElement|null} */ (form.querySelector('[aria-invalid="true"]'));
+  if (firstOnScreen && (!first || (firstOnScreen.compareDocumentPosition(first) & Node.DOCUMENT_POSITION_FOLLOWING))) first = firstOnScreen;
   if (first) first.focus();
   return Object.keys(errors || {}).length > 0;
 }

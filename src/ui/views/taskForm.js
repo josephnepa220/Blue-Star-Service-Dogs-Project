@@ -4,7 +4,7 @@
 import { h, uid } from '../../lib/dom.js';
 import { today, isValidDate, weekday, parts, formatDateLong, weekdayName } from '../../lib/dates.js';
 import { describeRecurrence } from '../../lib/recurrence.js';
-import { CATEGORIES, categoryLabel } from '../../lib/validate.js';
+import { CATEGORIES, categoryLabel, validateTask } from '../../lib/validate.js';
 import { field, chipGroup, textInput, textArea, showErrors, selectInput } from '../forms.js';
 import { toast, toastError } from '../toast.js';
 import { backLink, missing } from '../common.js';
@@ -21,6 +21,10 @@ export async function taskFormView(ctx) {
   let occ = null;
   let scope = ['one', 'future', 'all'].includes(query.scope) ? query.scope : 'all';
   const back = query.back && query.back.startsWith('/') && !query.back.startsWith('//') ? query.back : '/calendar';
+  /** Data-layer error names to form field names ("startDate" is the Due date field). @param {Record<string,string>} errors */
+  const formErrors = (errors) => Object.fromEntries(Object.entries(errors).map(([k, v]) => [k === 'startDate' ? 'date' : k, v]));
+  /** The task's details page, keeping where the person came from. @param {string} id @param {string} d */
+  const detailPath = (id, d) => `/task/${encodeURIComponent(id)}?d=${d}&back=${encodeURIComponent(back)}`;
 
   if (!isNew) {
     task = await repo.getTask(params.id);
@@ -208,7 +212,9 @@ export async function taskFormView(ctx) {
         ...(assigneeSelect ? { assigneeId: assigneeSelect.value || null } : {}),
       };
       if (!input.time && !anyTime.checked) {
-        showErrors(form, { time: 'Enter a time, or tick "Any time of day".' });
+        // Show every problem at once, not only the missing time.
+        const { errors } = validateTask({ ...input, time: null });
+        showErrors(form, formErrors({ ...errors, time: 'Enter a time, or tick "Any time of day".' }));
         return;
       }
       saving = true;
@@ -222,7 +228,7 @@ export async function taskFormView(ctx) {
         } else {
           const res = await repo.editOccurrence(task.id, occ ? occ.originalDate : task.startDate, /** @type {any} */ (scope), input);
           toast('Changes saved');
-          navigate(`/task/${encodeURIComponent(res.taskId)}?d=${res.originalDate}`, { replace: true });
+          navigate(detailPath(res.taskId, res.originalDate), { replace: true });
         }
       } catch (err) {
         // Only a failed save unlocks the form. After a successful save the
@@ -231,9 +237,7 @@ export async function taskFormView(ctx) {
         submitButton.disabled = false;
         submitButton.removeAttribute('aria-busy');
         if (err && err.errors) {
-          const mapped = { ...err.errors };
-          if (mapped.startDate) { mapped.date = mapped.startDate; delete mapped.startDate; }
-          showErrors(form, mapped);
+          showErrors(form, formErrors(err.errors));
         } else {
           toastError(err);
         }
@@ -266,7 +270,7 @@ export async function taskFormView(ctx) {
     h('p', { class: 'field-error form-error-summary', role: 'alert' }),
     h('div', { class: 'button-row' },
       submitButton,
-      h('a', { class: 'btn btn-secondary', href: isNew ? `#${back}` : `#/task/${encodeURIComponent(task.id)}?d=${occ ? occ.originalDate : task.startDate}` }, 'Cancel'),
+      h('a', { class: 'btn btn-secondary', href: isNew ? `#${back}` : `#${detailPath(task.id, occ ? occ.originalDate : task.startDate)}` }, 'Cancel'),
     ),
   );
   timeInput.setAttribute('name', 'time');
@@ -278,7 +282,7 @@ export async function taskFormView(ctx) {
 
   const title = isNew ? (query.date && isValidDate(query.date) ? `Add a task for ${formatDateLong(query.date)}` : 'Add a task') : 'Edit task';
   return h('section', { class: 'page', dataset: { title } },
-    isNew ? backLink(`#${back}`, 'Back') : backLink(`#/task/${encodeURIComponent(task.id)}?d=${occ ? occ.originalDate : task.startDate}`, 'Back to task'),
+    isNew ? backLink(`#${back}`, 'Back') : backLink(`#${detailPath(task.id, occ ? occ.originalDate : task.startDate)}`, 'Back to task'),
     h('h1', null, title),
     form,
   );

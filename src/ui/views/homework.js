@@ -10,7 +10,7 @@ import { HOMEWORK_CHECKS, HOMEWORK_MAX_ROWS, homeworkTotalMinutes } from '../../
 import { icon } from '../icons.js';
 import { field, textInput, textArea, showErrors } from '../forms.js';
 import { toast, toastError } from '../toast.js';
-import { pageHeader, emptyState } from '../common.js';
+import { pageHeader, emptyState, backLink } from '../common.js';
 import { librarySubnav } from '../library.js';
 
 /** @param {any} ctx */
@@ -128,10 +128,16 @@ export async function homeworkView(ctx) {
   function drawGrid() {
     tbody.replaceChildren(...rows.map((r, i) => {
       const labelId = uid('hw-row');
+      // On paper the whole task name prints as text; a text box would cut it off.
+      const printed = h('span', { class: 'print-only hw-task-print', 'aria-hidden': 'true' }, r.label);
       return h('tr', { 'data-row': String(i) },
         h('th', { scope: 'row', class: 'hw-task' },
           h('label', { class: 'sr-only', for: labelId }, `Task ${i + 1} name`),
-          h('input', { id: labelId, type: 'text', class: 'input input-compact', 'data-role': 'label', name: `row-${i}`, value: r.label, maxlength: 60 }),
+          h('input', {
+            id: labelId, type: 'text', class: 'input input-compact', 'data-role': 'label', name: `row-${i}`, value: r.label, maxlength: 60,
+            onInput: (/** @type {Event} */ e) => { printed.textContent = /** @type {HTMLInputElement} */ (e.target).value; },
+          }),
+          printed,
         ),
         days.map((d) => {
           const c = r.days[d] || {};
@@ -145,7 +151,7 @@ export async function homeworkView(ctx) {
           );
         }),
         h('td', { class: 'hw-row-total', 'data-row-total': '' }, '0'),
-        h('td', null,
+        h('td', { class: 'hw-remove' },
           h('button', {
             type: 'button', class: 'btn btn-ghost btn-small', 'aria-label': `Remove ${r.label || `task ${i + 1}`}`,
             onClick: () => { readGrid(); rows.splice(i, 1); drawGrid(); /** @type {HTMLElement|null} */ (addSelect).focus(); },
@@ -182,14 +188,14 @@ export async function homeworkView(ctx) {
         h('th', { scope: 'col' }, 'Task'),
         days.map((d) => h('th', { scope: 'col', class: d === t ? 'is-today' : null }, formatDate(d, { weekday: 'short' }), h('span', { class: 'hw-date' }, formatDate(d, { month: 'numeric', day: 'numeric' })))),
         h('th', { scope: 'col' }, 'Minutes'),
-        h('th', { scope: 'col' }, h('span', { class: 'sr-only' }, 'Remove')),
+        h('th', { scope: 'col', class: 'hw-remove' }, h('span', { class: 'sr-only' }, 'Remove')),
       )),
       tbody,
     ),
   );
   drawGrid();
 
-  const save = h('button', { type: 'submit', class: 'btn btn-primary' }, 'Save homework');
+  const save = h('button', { type: 'submit', class: 'btn btn-primary', 'data-action': 'save-homework' }, 'Save homework');
   let saving = false;
   const form = h('form', {
     class: 'form hw-form',
@@ -207,7 +213,7 @@ export async function homeworkView(ctx) {
           rows,
         });
         toast('Homework saved');
-        ctx.refresh();
+        ctx.refresh({ focusSelector: '[data-action="save-homework"]' });
       } catch (err) {
         saving = false; save.disabled = false; save.removeAttribute('aria-busy');
         if (err && err.errors) showErrors(form, err.errors);
@@ -221,6 +227,8 @@ export async function homeworkView(ctx) {
       checkGroup('behavior', 'What you saw this week'),
       checkGroup('health', 'Health'),
       field({ name: 'comments', label: 'Comments and concerns', control: comments, optional: true }),
+      // A textarea prints only its first lines, so the whole comment prints as text.
+      hw.comments ? h('p', { class: 'pre print-only hw-comments-print' }, hw.comments) : null,
     ),
     h('section', { class: 'card', 'aria-labelledby': 'hw-grid-h' },
       h('div', { class: 'card-header' },
@@ -240,15 +248,15 @@ export async function homeworkView(ctx) {
   let reviewCard = null;
   if (teacher) {
     const review = textArea({ value: hw.review || '', rows: 3, maxlength: 2000 });
-    const saveReview = h('button', { type: 'submit', class: 'btn btn-secondary' }, 'Save review');
+    const saveReview = h('button', { type: 'submit', class: 'btn btn-secondary', 'data-action': 'save-review' }, 'Save review');
     const reviewForm = h('form', {
-      class: 'form',
+      class: 'form no-print',
       novalidate: true,
       onSubmit: async (/** @type {Event} */ e) => {
         e.preventDefault();
         if (!existing) { showErrors(reviewForm, { review: 'Save the homework first, then add your review.' }); return; }
         saveReview.disabled = true;
-        try { await repo.reviewHomework(existing.id, review.value); toast('Review saved'); ctx.refresh(); } catch (err) {
+        try { await repo.reviewHomework(existing.id, review.value); toast('Review saved'); ctx.refresh({ focusSelector: '[data-action="save-review"]' }); } catch (err) {
           if (err && err.errors) showErrors(reviewForm, err.errors); else toastError(err);
         } finally { saveReview.disabled = false; }
       },
@@ -256,10 +264,13 @@ export async function homeworkView(ctx) {
       field({ name: 'review', label: 'Your review for the student', control: review, optional: true }),
       saveReview,
     );
-    reviewCard = h('section', { class: 'card', 'aria-labelledby': 'hw-review-h' },
+    // With no saved review there is nothing to print, so the card is screen-only.
+    reviewCard = h('section', { class: ['card', !hw.review && 'no-print'], 'aria-labelledby': 'hw-review-h' },
       h('h2', { id: 'hw-review-h' }, 'Teacher review'),
       existing?.reviewedAt ? h('p', { class: 'muted small' }, `Last reviewed ${formatDateLong(isoToLocalDate(existing.reviewedAt))}.`) : null,
       reviewForm,
+      // On paper, the saved review prints as text instead of the form.
+      hw.review ? h('p', { class: 'pre print-only' }, hw.review) : null,
     );
   } else if (hw.review) {
     reviewCard = h('section', { class: 'card banner-info', 'aria-labelledby': 'hw-review-h' },
@@ -271,7 +282,7 @@ export async function homeworkView(ctx) {
   return h('section', { class: 'page', dataset: { title: 'Weekly Homework' } },
     header,
     librarySubnav('homework'),
-    teacher ? h('p', null, h('a', { href: `#/library/homework?week=${weekStart}` }, icon('back'), ' All students')) : null,
+    teacher ? backLink(`#/library/homework?week=${weekStart}`, 'All students') : null,
     weekNav,
     h('p', { class: 'print-only' }, `Blue Star Service Dogs · Weekly Homework · ${student.name} · ${dog.name} · Week of ${weekTitle}`),
     reviewCard,

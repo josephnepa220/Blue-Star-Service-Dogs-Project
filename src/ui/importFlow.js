@@ -65,6 +65,8 @@ export async function restoreBackupFile(app, file, navigate) {
       if (!ok) return false;
     }
     const res = await app.repo.importData(data, /** @type {'merge'|'replace'} */ (mode));
+    // A Replace restore of an older backup can leave the Library empty.
+    if (mode === 'replace') await app.restoreBuiltInContent();
     await app.reload();
     const missing = res.omittedVideoAssets.length
       ? ` ${plural(res.omittedVideoAssets.length, 'large video was', 'large videos were')} not in the backup and need to be added again.`

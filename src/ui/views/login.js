@@ -45,6 +45,8 @@ export async function showRecoveryCode(code) {
   await openDialog({
     title: 'Write down your recovery code',
     className: 'recovery-dialog',
+    // The code is shown once, so a stray tap or Escape must not close it.
+    dismissible: false,
     body: h('div', null,
       h('p', null, 'If you forget your teacher PIN, this code lets you set a new one. It is shown only now. Keep it somewhere safe, away from this device.'),
       h('p', { class: 'recovery-code', 'data-recovery-code': code }, code),
@@ -112,7 +114,7 @@ export async function loginView(ctx) {
 
   return authPage(label,
     h('h1', null, 'Sign in'),
-    query.expired ? h('div', { class: 'banner banner-info', role: 'status' }, icon('clock'), h('p', null, 'You were signed out because the app was not used for a while. Sign in again to continue.')) : null,
+    query.expired ? h('div', { class: 'banner banner-info', role: 'status' }, icon('clock'), h('p', null, 'You were signed out after 30 minutes without use, or after 12 hours signed in. Sign in again to continue.')) : null,
     h('nav', { class: 'segmented login-switch', 'aria-label': 'Choose how to sign in' },
       h('a', { href: '#/login?as=student', 'aria-current': role === 'student' ? 'page' : null, 'data-login': 'student' }, icon('user'), h('span', null, 'Student Login')),
       h('a', { href: '#/login?as=teacher', 'aria-current': role === 'teacher' ? 'page' : null, 'data-login': 'teacher' }, icon('starFilled'), h('span', null, 'Teacher Login')),

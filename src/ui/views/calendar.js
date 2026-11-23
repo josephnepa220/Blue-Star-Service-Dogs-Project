@@ -81,7 +81,8 @@ export async function calendarView(ctx) {
     if (!byDate.has(o.date)) byDate.set(o.date, []);
     /** @type {any[]} */ (byDate.get(o.date)).push(o);
   }
-  const rowOpts = { app, onChanged: (/** @type {any} */ o) => ctx.refresh(o), showAssignee: teacher };
+  // Task details opened from a row come back to this exact view.
+  const rowOpts = { app, onChanged: (/** @type {any} */ o) => ctx.refresh(o), showAssignee: teacher, back: decodeURIComponent(backFor(date)) };
   const unit = view === 'month' ? 'month' : view === 'week' ? 'week' : 'day';
 
   /**
@@ -141,7 +142,10 @@ export async function calendarView(ctx) {
           value: studentId || '',
           onChange: (/** @type {Event} */ e) => {
             const v = /** @type {HTMLSelectElement} */ (e.target).value;
-            navigate(`/calendar?view=${view}&date=${date}${v ? `&student=${encodeURIComponent(v)}` : ''}`, { replace: true });
+            // Redraw in place and keep focus on the filter, so arrowing
+            // through the list does not jump to the page heading.
+            ctx.setQuery({ view, date, student: v || null });
+            ctx.refresh({ focusSelector: 'select[name=student]' });
           },
         },
           h('option', { value: '' }, 'All students'),
@@ -171,6 +175,12 @@ export async function calendarView(ctx) {
           onClick: (/** @type {MouseEvent} */ e) => {
             // Ctrl/Cmd-click still opens the day in a new tab.
             if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
+            e.preventDefault();
+            openDateMenu(d, cell);
+          },
+          // Space opens the menu too, as it would on a button.
+          onKeydown: (/** @type {KeyboardEvent} */ e) => {
+            if (e.key !== ' ' || e.repeat) return;
             e.preventDefault();
             openDateMenu(d, cell);
           },
