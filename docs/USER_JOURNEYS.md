@@ -20,6 +20,14 @@ flowchart TD
     K -- No --> H
 ```
 
+## 1b. Monthly heartworm and flea/tick prevention
+
+1. A teacher opens **Home**. Under **Monthly prevention**, Heartworm prevention says it is not on the calendar yet.
+2. The teacher taps **Add to calendar**. The task form opens filled in: "Heartworm prevention", Medication, monthly on today's date, for everyone, and the manual's rule as the description. They tap **Save task**.
+3. Home now shows **Due today**. The student who gives the dose taps the name, then **Mark done**.
+4. Home shows **Last given today** and **Next due** next month. If a month is missed, Home shows **Overdue since** that day until a dose is marked.
+5. The same steps work for Flea/tick prevention.
+
 ## 2. Log a training session
 
 ```mermaid

@@ -472,6 +472,8 @@ input[type='file'].input { padding: 8px; }
 .simple-list li:last-child { border-bottom: 0; }
 /* List links are the main way to open an item on a phone: keep them 44 px tall. */
 .simple-list a { font-weight: 600; display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; }
+.prevention-name { font-weight: 600; display: inline-flex; align-items: center; min-height: 44px; }
+.prevention-status { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-width: 0; }
 
 /* ---------- Calendar ---------- */
 

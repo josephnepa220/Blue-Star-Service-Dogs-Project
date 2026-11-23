@@ -8,7 +8,7 @@ import {
   formatDateLong, formatTime, formatIsoTime, formatDate, today, isValidDate, nowTime, compare,
 } from '../../lib/dates.js';
 import { describeRecurrence } from '../../lib/recurrence.js';
-import { categoryLabel, roleLabel } from '../../lib/validate.js';
+import { categoryLabel, roleLabel, careItemLabel } from '../../lib/validate.js';
 import { icon } from '../icons.js';
 import { openDialog, chooseDialog, confirmDialog } from '../dialog.js';
 import { field, textArea, showErrors, selectInput } from '../forms.js';
@@ -292,7 +292,8 @@ export async function taskDetailView(ctx) {
     backLink(`#${back}`, back.startsWith('/calendar') ? 'Back to Calendar' : back === '/' ? 'Back to Home' : back.startsWith('/progress') ? 'Back to Progress' : 'Back'),
     h('div', { class: 'page-header' },
       h('div', null,
-        h('p', { class: 'eyebrow' }, h('span', { class: `cat cat-${task.category}` }, categoryLabel(task.category))),
+        h('p', { class: 'eyebrow' }, h('span', { class: `cat cat-${task.category}` }, categoryLabel(task.category)),
+          task.careItem ? h('span', { class: 'badge badge-info', style: { marginLeft: '8px' } }, `Counts as ${careItemLabel(task.careItem)}`) : null),
         h('h1', null, occ.title),
       ),
       statusBadge,

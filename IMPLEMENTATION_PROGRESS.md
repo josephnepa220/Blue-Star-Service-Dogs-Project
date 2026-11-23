@@ -21,13 +21,14 @@ Status: built and tested, waiting for review in a draft pull request. Nothing is
 | 4.5 | Care tab removed; calendar date menu, Add Task with prefilled due date, assignment, validation, double-submit guard | Done | `src/ui/views/calendar.js`, `taskForm.js`; `#/tracker` redirects to the day view; E2E "clicking a date opens a menu, and Add task starts on that date" and related tests |
 | 4.6 | Feedback per task and student, from task details, independent of completion | Done | `taskFeedback` store, `taskDetail.js`; unit "completion and feedback are independent and private"; E2E feedback tests for both roles |
 | Extra | Role dashboards, Students page, teacher PIN recovery, homework print view, compact phone header, session expiry fix | Done | `docs/SCREENS.md` S13 to S18 |
+| Note 3 | Heartworm and flea/tick prevention tracked on their own: Monthly prevention on Home (last given, next due, overdue), filled-in monthly task from the manual's rule | Done | `src/lib/prevention.js`, `careItem` on tasks (`docs/DATA_MODEL.md`), `dashboard.js`, `taskForm.js`; decision D13; unit and E2E tests in "monthly prevention" |
 
 ## Test results (2026-11-23)
 
 | Suite | Result |
 |---|---|
-| Unit and integration (`tests/index.html`) | 90 passed, 0 failed |
-| End-to-end (`tests/e2e.html`) | 36 passed, 0 failed |
+| Unit and integration (`tests/index.html`) | 95 passed, 0 failed |
+| End-to-end (`tests/e2e.html`) | 37 passed, 0 failed |
 | Homework print check at A4 width (a Playwright script, not part of the repository) | Pass |
 | Static check (imports, precache list, JSON) | Pass |
 | Mutation check (break the task visibility rule) | 2 tests fail as expected, rule restored |

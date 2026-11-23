@@ -30,6 +30,7 @@ If the browser does not open by itself, type this into the address bar: `http://
 ## 4. Everyday use
 
 - **Home** shows today's progress, anything overdue, what is coming up, feedback, and homework. Teachers also see each student's tasks for today.
+- **Monthly prevention** on Home shows when heartworm and flea/tick prevention were last given and when they are due next. The first time, a teacher taps **Add to calendar** next to each one and saves. Each month, whoever gives the dose opens it from Home and taps **Mark done**.
 - **Calendar** shows a day, a week, or a month. Tap a date to open its menu, then **Add task** to add a task on that date, or **Open this day** to see its tasks. Tap the round button next to a task to tick it off. Tap the task name to skip it, reschedule it, edit it, delete it, or leave feedback. Teachers can show one student's tasks with **Show tasks for**.
 - **Library** has four parts: **Commands** (videos, steps, progress, and practice notes), **Standard Tasks** (Blue Star's standard task list), **Handler Manual** (a teacher loads the manual file once on each device), and **Weekly Homework** (the weekly sheet, with a Print button).
 - **Progress** shows what was done and when.

@@ -20,6 +20,23 @@ export function categoryLabel(id) {
   return CATEGORIES.find((c) => c.id === id)?.label ?? 'Other';
 }
 
+/**
+ * Care items Blue Star tracks on their own. The handler manual says:
+ * "Heartworm and Flea Prevention must be given monthly. The medications will
+ * be supplied to the Prison from Blue Star." The ids match the health boxes
+ * on the Weekly Homework sheet.
+ */
+export const MANUAL_PREVENTION_RULE = 'Heartworm and Flea Prevention must be given monthly. The medications will be supplied to the Prison from Blue Star.';
+export const CARE_ITEMS = [
+  { id: 'heartworm-prevention', label: 'Heartworm prevention' },
+  { id: 'flea-tick-prevention', label: 'Flea/tick prevention' },
+];
+export const CARE_ITEM_IDS = CARE_ITEMS.map((c) => c.id);
+/** @param {string} id */
+export function careItemLabel(id) {
+  return CARE_ITEMS.find((c) => c.id === id)?.label ?? '';
+}
+
 export const PROGRESS_STATES = [
   { id: 'not_started', label: 'Not started' },
   { id: 'learning', label: 'Learning' },
@@ -115,6 +132,9 @@ export function validateTask(input) {
   }
 
   const assigneeId = typeof input.assigneeId === 'string' && input.assigneeId.trim() ? input.assigneeId.trim() : null;
+  // Marks a task as one of Blue Star's monthly prevention items, so Home can
+  // show when it was last given. Anything else is dropped.
+  const careItem = CARE_ITEM_IDS.includes(input.careItem) ? input.careItem : null;
 
   return result(errors, {
     title,
@@ -126,6 +146,7 @@ export function validateTask(input) {
     notes,
     recurrence,
     assigneeId,
+    careItem,
   });
 }
 

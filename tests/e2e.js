@@ -1044,6 +1044,47 @@ describe('layout and accessibility', () => {
   });
 });
 
+describe('monthly prevention', () => {
+  test('heartworm and flea/tick prevention are tracked on Home from the calendar', async () => {
+    const row = (id) => $(`[data-care-item="${id}"]`);
+    await go('/');
+    await waitFor(() => row('heartworm-prevention'), { message: 'the Monthly prevention card' });
+    assert.equal(row('heartworm-prevention').dataset.state, 'none');
+    assert.equal(row('flea-tick-prevention').dataset.state, 'none');
+    await rendered(() => byText('[data-care-item="heartworm-prevention"] a', 'Add to calendar').click(), '/task/new');
+    assert.equal(control('Title').value, 'Heartworm prevention');
+    assert.ok($('input[name="category"][value="medication"]').checked, 'Medication is chosen');
+    assert.equal(control('How often').value, 'monthly');
+    assert.match(control('Description').value, /must be given monthly/, "the manual's rule is in the description");
+    assert.ok(text(main()).includes('counts as Heartworm prevention'));
+    await rendered(() => byText('main button', 'Save task').click(), '/');
+    const task = await findTask('Heartworm prevention');
+    assert.equal(task.careItem, 'heartworm-prevention');
+    assert.equal(task.recurrence.frequency, 'monthly');
+    assert.equal(task.assigneeId, null, 'for everyone');
+    assert.equal(row('heartworm-prevention').dataset.state, 'due-today');
+    assert.ok(text(row('heartworm-prevention')).includes('Due today'));
+    assert.deepEqual(audit(), [], 'the card passes the same checks');
+    await rendered(() => $('[data-care-item="heartworm-prevention"] a').click());
+    await waitFor(() => byText('main button', 'Mark done'), { message: 'task details' });
+    assert.ok(text(main()).includes('Counts as Heartworm prevention'));
+    await rendered(() => byText('main button', 'Mark done').click());
+    await go('/');
+    assert.equal(row('heartworm-prevention').dataset.state, 'upcoming');
+    assert.ok(text(row('heartworm-prevention')).includes('Last given today'));
+    // Students see the same status, without the button to add it.
+    await signOut();
+    await signIn(ALPHA);
+    assert.equal(row('heartworm-prevention').dataset.state, 'upcoming');
+    assert.equal(row('flea-tick-prevention').dataset.state, 'none');
+    assert.ok(!$('[data-prevention] a[href*="care="]'), 'no Add to calendar for students');
+    assert.ok(text(row('flea-tick-prevention')).includes('Your teacher can add it'));
+    assert.deepEqual(audit(), []);
+    await signOut();
+    await signIn(TEACHER);
+  });
+});
+
 describe('danger zone', () => {
   test('deleting all data requires typing DELETE', async () => {
     await go('/settings');

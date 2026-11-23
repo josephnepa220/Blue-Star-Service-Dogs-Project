@@ -8,6 +8,7 @@ import { isOccurrence, occurrenceDates, buildOccurrences, describeRecurrence } f
 import { validateTask, validateSession, validateCommand, validateDog, lines } from '../src/lib/validate.js';
 import { parseVideoInput, mediaErrorMessage, formatBytes, embedUrl } from '../src/lib/video.js';
 import { setNow } from '../src/lib/clock.js';
+import { preventionStatus } from '../src/lib/prevention.js';
 
 const task = (over = {}) => ({
   id: 't1', dogId: 'd1', title: 'Feed', category: 'feeding', startDate: '2026-11-02', time: '07:00',
@@ -220,6 +221,60 @@ describe('validation', () => {
     assert.ok(r.errors.troubleshooting);
     const v = validateCommand({ name: 'Sit', categoryId: 'c', summary: 'S', steps: '', successCriteria: '', video: { type: 'link', raw: 'ftp://x' } });
     assert.ok(v.errors.steps && v.errors.successCriteria && v.errors.video);
+  });
+});
+
+describe('monthly prevention', () => {
+  const day = (date, status = 'pending', originalDate = date) => ({ taskId: 'hw', date, originalDate, status });
+  const REF = '2026-11-15';
+
+  test('a task keeps a known prevention item and drops anything else', () => {
+    const base = { title: 'Heartworm prevention', category: 'medication', startDate: REF };
+    assert.equal(validateTask({ ...base, careItem: 'heartworm-prevention' }).value.careItem, 'heartworm-prevention');
+    assert.equal(validateTask({ ...base, careItem: 'flea-tick-prevention' }).value.careItem, 'flea-tick-prevention');
+    assert.equal(validateTask({ ...base, careItem: 'vitamins' }).value.careItem, null);
+    assert.equal(validateTask(base).value.careItem, null);
+  });
+
+  test('status: not on the calendar, next due, due today, and given', () => {
+    assert.equal(preventionStatus([], REF).state, 'none');
+    const upcoming = preventionStatus([day('2026-10-20', 'completed'), day('2026-11-20')], REF);
+    assert.equal(upcoming.state, 'upcoming');
+    assert.equal(upcoming.date, '2026-11-20');
+    assert.equal(upcoming.lastGiven, '2026-10-20');
+    const dueToday = preventionStatus([day(REF)], REF);
+    assert.equal(dueToday.state, 'due-today');
+    assert.equal(dueToday.lastGiven, null);
+    const doneToday = preventionStatus([day(REF, 'completed'), day('2026-12-15')], REF);
+    assert.equal(doneToday.state, 'upcoming', 'once given today, the next month is next');
+    assert.equal(doneToday.lastGiven, REF);
+    const ended = preventionStatus([day('2026-11-01', 'completed')], REF);
+    assert.equal(ended.state, 'given');
+    assert.equal(ended.occ?.date, '2026-11-01', 'links to the last dose');
+  });
+
+  test('status: a missed dose is overdue until a later dose is given; skipped days are not', () => {
+    const missed = preventionStatus([day('2026-10-01', 'completed'), day('2026-11-01'), day('2026-12-01')], REF);
+    assert.equal(missed.state, 'overdue');
+    assert.equal(missed.date, '2026-11-01');
+    assert.equal(missed.occ?.date, '2026-11-01', 'links to the missed day so it can be marked');
+    const covered = preventionStatus([day('2026-10-01'), day('2026-11-01', 'completed'), day('2026-12-01')], REF);
+    assert.equal(covered.state, 'upcoming', 'an older open day is covered by a later dose');
+    const skipped = preventionStatus([day('2026-11-01', 'skipped'), day('2026-12-01')], REF);
+    assert.equal(skipped.state, 'upcoming');
+    assert.equal(skipped.lastGiven, null, 'a skipped day is not a dose');
+    // Two students' tasks for the same item: the open day of either one counts.
+    const two = preventionStatus([day('2026-11-03', 'completed'), { taskId: 'b', date: '2026-11-10', originalDate: '2026-11-10', status: 'pending' }], REF);
+    assert.equal(two.state, 'overdue');
+  });
+
+  test('status: a dose marked ahead of time counts once its day arrives', () => {
+    const early = preventionStatus([day('2026-11-20', 'completed')], REF);
+    assert.equal(early.lastGiven, null);
+    assert.equal(early.state, 'none', 'nothing open is left in the window');
+    const moved = preventionStatus([day('2026-11-14', 'completed', '2026-11-20'), day('2026-12-20')], REF);
+    assert.equal(moved.lastGiven, '2026-11-14', 'a day moved earlier counts on the day it moved to');
+    assert.equal(moved.state, 'upcoming');
   });
 });
 

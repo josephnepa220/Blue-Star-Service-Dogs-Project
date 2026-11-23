@@ -198,6 +198,26 @@ describe('repository: care tasks', () => {
     // Oct 30, Oct 31, Nov 1 are finished days; today is still in progress.
     assert.deepEqual(stats.feeding, { total: 3, completed: 1, skipped: 1 });
   }));
+
+  test('a monthly prevention task keeps its prevention item through every kind of edit', () => withRepo(async (repo) => {
+    const { dog, task } = await dogWithTask(repo, {
+      title: 'Heartworm prevention', category: 'medication', time: null, careItem: 'heartworm-prevention',
+      recurrence: { frequency: 'monthly', interval: 1, dayOfMonth: 2 },
+    });
+    assert.equal(task.careItem, 'heartworm-prevention');
+    // Whole series, without sending the item again (as the edit form does).
+    await repo.editOccurrence(task.id, TODAY, 'all', { title: 'Heartworm pill', category: 'medication', startDate: TODAY, recurrence: task.recurrence });
+    assert.equal((await repo.getTask(task.id)).careItem, 'heartworm-prevention', 'kept on a whole-series edit');
+    // One day only.
+    await repo.editOccurrence(task.id, '2026-12-02', 'one', { title: 'Heartworm pill (with food)', startDate: '2026-12-02' });
+    assert.equal((await repo.getTask(task.id)).careItem, 'heartworm-prevention', 'kept on a one-day edit');
+    const occ = (await repo.getOccurrences(dog.id, '2026-12-02', '2026-12-02'))[0];
+    assert.equal(occ.task.careItem, 'heartworm-prevention', 'days carry the item for Home');
+    // This and future days: the new series carries it too.
+    const res = await repo.editOccurrence(task.id, '2027-01-02', 'future', { title: 'Heartworm chew', category: 'medication', startDate: '2027-01-02', recurrence: task.recurrence });
+    assert.ok(res.taskId !== task.id, 'a new series starts');
+    assert.equal((await repo.getTask(res.taskId)).careItem, 'heartworm-prevention', 'kept on the new series');
+  }));
 });
 
 describe('repository: training', () => {

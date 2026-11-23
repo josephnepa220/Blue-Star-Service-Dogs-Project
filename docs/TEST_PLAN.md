@@ -87,6 +87,7 @@ All test people are made up (Test Teacher, Student Alpha, Student Bravo). No rea
 | 4.4 Student Login and Teacher Login, role enforcement | Unit "wrong PIN, wrong role, and unknown names all get the same message", "choosing Teacher Login never grants teacher access", "5 wrong PINs lock that name", "sessions end after inactivity, after 12 hours, and on sign-out", "turning an account off ends its session", "a teacher recovery code resets the PIN once", and the seven "guarded data layer: cross-role denial" tests; E2E "teachers add students, and each login checks the account type", "a student cannot use data or account tools, even by calling them directly", "an idle session ends and asks the person to sign in again" |
 | 4.5 Care tab removed; calendar date menu and Add Task | E2E "clicking a date opens a menu, and Add task starts on that date" (prefilled due date, assignment, validation, double submit makes one task, focus returns on Escape); "Cancel leaves the calendar unchanged, and week view has an Add button per day"; "a teacher can assign a task to one student only"; `/tracker` redirect checked in first-run test |
 | 4.6 Feedback per task and student | Unit "completion and feedback are independent and private"; E2E "a teacher leaves feedback on a task without completing it", "a student sees only their tasks and feedback, and cannot change teacher tasks" |
+| Heartworm and flea/tick prevention tracked on their own (review note 3) | Unit "a task keeps a known prevention item and drops anything else", the three "status: ..." tests in "monthly prevention", and "a monthly prevention task keeps its prevention item through every kind of edit"; E2E "heartworm and flea/tick prevention are tracked on Home from the calendar" (teacher adds it from Home, the form is filled in, Due today, Mark done, Last given today; the student sees the status without the Add button; the card passes the label and touch-target audit) |
 | Backups with accounts | Unit "backups carry accounts but never sessions"; E2E "export downloads a complete, valid backup file", "the exported file restores on a fresh device, with its accounts" |
 
 The tests were checked against a deliberately broken rule: making every task visible to every student made two tests fail (one unit, one integration), as they should.
@@ -137,13 +138,17 @@ A separate check of the fixes above confirmed 10 smaller follow-ups. All were fi
 
 Each of these was checked by breaking its fix again: the five unit tests and the print check fail on the broken code, and the new end-to-end checks fail on the code before this round. Also fixed, without a dedicated test: task links on Home's "Coming up" and on Progress now lead back to where they started.
 
+### Monthly prevention checks
+
+Each rule was broken on purpose, one at a time, and its test failed: dropping the prevention item (2 unit tests fail), letting an older open day stay overdue after a later dose, counting a skipped day as a dose, counting a dose marked ahead of time before its day (1 unit test each), the form not saving the item, and students getting the Add button (the end-to-end test fails for both).
+
 ## Results (2026-11-23, headless Chromium through Playwright, Linux)
 
 | Suite | Result |
 |---|---|
 | Static check (imports, service-worker precache list, JSON) | Pass. Run with a Python port of `tools/check.ps1`, since PowerShell was not available |
-| Unit and integration, `tests/index.html` | 90 passed, 0 failed |
-| End-to-end, `tests/e2e.html` | 36 passed, 0 failed |
+| Unit and integration, `tests/index.html` | 95 passed, 0 failed |
+| End-to-end, `tests/e2e.html` | 37 passed, 0 failed |
 | Homework print check at A4 width (a Playwright script, not part of the repository) | Pass |
 | Visual review at 375, 768, and 1280 px, light and dark | Pass, 55 screenshots of teacher and student screens |
 

@@ -156,5 +156,13 @@ Contents list of sections with search (matching text is shown under each result)
 One sheet per student per week (weeks start Monday), modeled on the program's paper homework sheet: Team, the weekly checklist, Comments and concerns, and a practice grid with a row per task and, for each day, times (X) and minutes (M). Rows are added from the standard tasks or typed. Totals update as you type. Students fill in their own; teachers pick a student, can fill it in with them, and add a review the student then sees. A Print button prints a clean copy.
 
 ## S18 Dashboard by role
-- **Teacher:** today's tasks, overdue, upcoming, Students today (who has done what), Latest from students (feedback), Homework to review, and the monthly backup reminder.
-- **Student:** today's tasks for them, This week's homework, Feedback from your teacher.
+- **Teacher:** today's tasks, Monthly prevention, overdue, upcoming, Students today (who has done what), Latest from students (feedback), Homework to review, and the monthly backup reminder.
+- **Student:** today's tasks for them, Monthly prevention, This week's homework, Feedback from your teacher.
+
+## S19 Monthly prevention (on Home)
+The handler manual says "Heartworm and Flea Prevention must be given monthly." Home shows one line each for **Heartworm prevention** and **Flea/tick prevention**, worked out from the calendar:
+- **Overdue since** a date: a day before today is still open and no later dose was given. Tap the name to open that day and mark it done.
+- **Due today**, or **Next due** a date, with **Last given** below it.
+- **Given**: the last dose, with nothing more scheduled.
+- Not on the calendar: teachers get **Add to calendar**, which opens the task form already filled in (the name, Medication, the manual's rule, monthly on that day of the month, for everyone). Students see "Your teacher can add it."
+Skipped days never show as overdue. The task details page says "Counts as Heartworm prevention" (or Flea/tick).

@@ -6,7 +6,8 @@ import { h } from '../../lib/dom.js';
 import {
   today, addDays, nowTime, formatDateLong, relativeDay, formatTime, diffDays, isoToLocalDate, compare, startOfWeek, formatDate,
 } from '../../lib/dates.js';
-import { categoryLabel, PROGRESS_STATES, resultLabel } from '../../lib/validate.js';
+import { categoryLabel, PROGRESS_STATES, resultLabel, CARE_ITEMS } from '../../lib/validate.js';
+import { preventionStatus, PREVENTION_LOOKBACK_DAYS, PREVENTION_LOOKAHEAD_DAYS } from '../../lib/prevention.js';
 import { icon } from '../icons.js';
 import { taskList } from '../taskRow.js';
 import { progressBar, objectUrl, emptyState } from '../common.js';
@@ -25,7 +26,7 @@ export async function dashboardView(ctx) {
   const teacher = user.role === 'teacher';
   const t = today();
   const weekStart = startOfWeek(t, 1);
-  const [todayOcc, overdue, upcoming, sessions, commands, progress, feedback, homework, students] = await Promise.all([
+  const [todayOcc, overdue, upcoming, sessions, commands, progress, feedback, homework, students, around] = await Promise.all([
     repo.getOccurrences(dog.id, t, t),
     repo.getOverdue(dog.id, t),
     repo.getOccurrences(dog.id, t, addDays(t, 7)),
@@ -35,6 +36,7 @@ export async function dashboardView(ctx) {
     repo.recentFeedback(dog.id, { limit: 5, fromRole: teacher ? 'student' : 'teacher' }),
     repo.listHomework(dog.id),
     teacher ? repo.listStudents() : Promise.resolve([]),
+    repo.getOccurrences(dog.id, addDays(t, -PREVENTION_LOOKBACK_DAYS), addDays(t, PREVENTION_LOOKAHEAD_DAYS)),
   ]);
   const refresh = (/** @type {any} */ o) => ctx.refresh(o);
   const rowOpts = { app, onChanged: refresh, showAssignee: teacher, back: '/' };
@@ -99,6 +101,40 @@ export async function dashboardView(ctx) {
             h('span', { class: 'muted' }, [relativeDay(o.date, t), o.time ? formatTime(o.time, settings.hour12) : null, categoryLabel(o.category)].filter(Boolean).join(' · ')),
           )))
       : h('p', { class: 'muted' }, 'Nothing else is scheduled in the next 7 days.'),
+  );
+
+  // --- Monthly prevention card (heartworm, flea/tick)
+  const taskLink = (/** @type {any} */ o) => `#/task/${encodeURIComponent(o.taskId)}?d=${o.originalDate}&back=${encodeURIComponent('/')}`;
+  const shortDate = (/** @type {string} */ d) => formatDate(d, { month: 'short', day: 'numeric' });
+  const preventionCard = h('section', { class: 'card', 'aria-labelledby': 'prevention-h' },
+    h('h2', { id: 'prevention-h' }, 'Monthly prevention'),
+    h('p', { class: 'muted small' }, "Blue Star's handler manual: heartworm and flea prevention must be given monthly."),
+    h('ul', { class: 'simple-list', 'data-prevention': '' }, CARE_ITEMS.map((item) => {
+      const s = preventionStatus(around.filter((/** @type {any} */ o) => o.task?.careItem === item.id), t);
+      const ago = s.lastGiven ? diffDays(s.lastGiven, t) : null;
+      const given = s.lastGiven
+        ? `Last given ${ago === 0 ? 'today' : ago === 1 ? 'yesterday' : shortDate(s.lastGiven)}${s.state === 'given' ? '. Nothing more is scheduled.' : ''}`
+        : 'Not given yet';
+      if (s.state === 'none') {
+        return h('li', { 'data-care-item': item.id, 'data-state': s.state },
+          h('span', { class: 'prevention-name' }, item.label),
+          teacher
+            ? h('a', { class: 'btn btn-secondary btn-small', href: `#/task/new?care=${item.id}&back=${encodeURIComponent('/')}` }, icon('plus'), 'Add to calendar')
+            : h('span', { class: 'muted' }, 'Not on the calendar yet. Your teacher can add it.'),
+        );
+      }
+      const badge = s.state === 'overdue'
+        ? h('span', { class: 'badge badge-danger' }, `Overdue since ${shortDate(/** @type {string} */ (s.date))}`)
+        : s.state === 'due-today'
+          ? h('span', { class: 'badge badge-warn' }, 'Due today')
+          : s.state === 'upcoming'
+            ? h('span', { class: 'badge badge-info' }, `Next due ${shortDate(/** @type {string} */ (s.date))}`)
+            : h('span', { class: 'badge badge-success' }, 'Given');
+      return h('li', { 'data-care-item': item.id, 'data-state': s.state },
+        h('a', { href: taskLink(s.occ) }, item.label),
+        h('span', { class: 'prevention-status' }, badge, h('span', { class: 'muted' }, given)),
+      );
+    })),
   );
 
   const recent = sessions.slice(0, 3);
@@ -206,7 +242,7 @@ export async function dashboardView(ctx) {
     backupBanner,
     overdueCard,
     h('div', { class: 'grid-2' },
-      h('div', { class: 'stack' }, todayCard, teacher ? studentsCard : homeworkCard),
+      h('div', { class: 'stack' }, todayCard, preventionCard, teacher ? studentsCard : homeworkCard),
       h('div', { class: 'stack' }, feedbackCard, teacher ? homeworkCard : null, upcomingCard, trainingCard),
     ),
   );

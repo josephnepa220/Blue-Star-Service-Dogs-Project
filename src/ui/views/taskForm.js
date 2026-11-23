@@ -4,7 +4,7 @@
 import { h, uid } from '../../lib/dom.js';
 import { today, isValidDate, weekday, parts, formatDateLong, weekdayName } from '../../lib/dates.js';
 import { describeRecurrence } from '../../lib/recurrence.js';
-import { CATEGORIES, categoryLabel, validateTask } from '../../lib/validate.js';
+import { CATEGORIES, categoryLabel, validateTask, CARE_ITEM_IDS, careItemLabel, MANUAL_PREVENTION_RULE } from '../../lib/validate.js';
 import { field, chipGroup, textInput, textArea, showErrors, selectInput } from '../forms.js';
 import { toast, toastError } from '../toast.js';
 import { backLink, missing } from '../common.js';
@@ -38,8 +38,21 @@ export async function taskFormView(ctx) {
   }
   const single = scope === 'one';
 
+  // Home's "Add to calendar" for a monthly prevention item fills in the whole
+  // task: name, Medication, the manual's rule, and monthly on that day.
+  const careItem = isNew ? (CARE_ITEM_IDS.includes(query.care) ? query.care : null) : (task.careItem || null);
+  const careStart = isValidDate(query.date) ? query.date : today();
   // Initial values
-  const init = isNew
+  const init = isNew && careItem
+    ? {
+        title: careItemLabel(careItem),
+        category: 'medication',
+        startDate: careStart,
+        time: null, durationMinutes: null, location: '',
+        notes: `${MANUAL_PREVENTION_RULE} (Blue Star handler manual)`,
+        recurrence: { frequency: 'monthly', interval: 1, dayOfMonth: parts(careStart).d, endDate: null },
+      }
+    : isNew
     ? {
         // A Standard Task's "Add to calendar" fills in the title and description.
         title: typeof query.title === 'string' ? query.title.slice(0, 80) : '',
@@ -210,6 +223,8 @@ export async function taskFormView(ctx) {
         notes: notesInput.value,
         recurrence: single ? null : readRecurrence(),
         ...(assigneeSelect ? { assigneeId: assigneeSelect.value || null } : {}),
+        // Edits keep the task's prevention item from the saved task.
+        ...(isNew && careItem ? { careItem } : {}),
       };
       if (!input.time && !anyTime.checked) {
         // Show every problem at once, not only the missing time.
@@ -245,6 +260,10 @@ export async function taskFormView(ctx) {
     },
   },
     scopeBanner,
+    careItem
+      ? h('div', { class: 'banner banner-info', role: 'note' },
+          h('p', null, `This task counts as ${careItemLabel(careItem)} in "Monthly prevention" on Home. Marking a day done records it as given.`))
+      : null,
     h('section', { class: 'card' },
       field({ name: 'title', label: 'Title', control: titleInput, hint: 'For example: Practice Rise & Steady, Evening walk, Vet checkup.' }),
       field({ name: 'notes', label: 'Description', control: notesInput, optional: true, hint: 'What to do, and anything the student should know.' }),
