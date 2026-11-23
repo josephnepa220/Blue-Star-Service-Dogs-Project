@@ -29,8 +29,10 @@ assets/                  Icons
 src/
   main.js                Boot: open database, seed content, start router
   lib/                   Pure helpers: dom, dates, recurrence, validation, video, ids
-  data/                  db.js (IndexedDB), repo.js (domain operations), backup.js, seed.js
+  data/                  db.js (IndexedDB), repo.js (domain operations), guard.js (role checks),
+                         policy.js (role rules), accounts.js (sign-in), backup.js, seed.js
   content/seed.json      Sample training content pack
+  content/blue-star.json Blue Star Standard Task List
   ui/                    shell (navigation), router, dialogs, toasts, task row
   ui/views/              One module per screen
 tests/
@@ -46,39 +48,57 @@ docs/                    PRD, architecture, data model, plans
 
 ```mermaid
 flowchart LR
-    V[ui/views] --> R[data/repo.js]
+    V[ui/views] --> G[data/guard.js]
+    G --> P[data/policy.js]
+    G --> A[data/accounts.js]
+    G --> R[data/repo.js]
+    A --> C[lib/crypto.js]
     V --> L[lib: dates, video, dom]
     R --> REC[lib/recurrence.js]
     R --> D[data/db.js]
+    A --> D
     B[data/backup.js] --> D
     S[data/seed.js] --> D
     D --> IDB[(IndexedDB)]
 ```
 
-- **Views** never touch IndexedDB directly. They call `repo` functions.
+- **Views** never touch IndexedDB or the raw repository. They get `app.repo`, which is the **guarded repository**.
+- **guard.js** reads the current session on every call, ends it if it has expired, and checks the signed-in person's role with **policy.js** before calling the raw repository. Students only ever receive their own and "everyone" tasks, their own feedback, and their own homework. A refused action throws an error with code `forbidden`, `signed_out`, or `expired`, and the router turns these into the "This page is for teachers" screen or the sign-in screen.
+- **policy.js** holds the rules as pure functions (`can`, `canSeeTask`, `canManageTask`, `canUndoCompletion`, `canSeeFeedback`, `canEditHomework`), so they are unit tested on their own.
+- **accounts.js** creates accounts, checks PINs (salted PBKDF2-SHA256, 100,000 rounds, through Web Crypto with an identical pure-JavaScript fallback), keeps the session record, counts failed sign-ins, and handles teacher recovery codes. It never returns PIN hashes to callers.
 - **repo** validates input, keeps snapshots for history, and runs multi-store changes in one transaction.
 - **recurrence** is pure: given tasks, overrides, and completions, it returns occurrences for a date range.
+
+Because everything runs in one browser, this protects people from each other in normal use. It is not a security boundary against someone with developer tools on the same device. See `docs/DECISIONS.md` D7.
 
 ## Routing
 
 Hash routes, so the app works from any folder or static host:
 
-| Route | Screen |
-|---|---|
-| `#/` | Dashboard |
-| `#/welcome` | First run |
-| `#/calendar?view=month&date=YYYY-MM-DD` | Calendar |
-| `#/tracker` | Care Tracker |
-| `#/task/new?date=…` | Add task |
-| `#/task/:id?d=YYYY-MM-DD` | Task details for one occurrence |
-| `#/task/:id/edit?d=…&scope=one\|future\|all` | Edit task |
-| `#/training?cat=…&show=…&q=…` | Training Library |
-| `#/training/new` | Add command |
-| `#/training/:id` | Command details |
-| `#/training/:id/edit` | Edit command |
-| `#/progress?range=7&type=all` | Progress & History |
-| `#/settings` | Settings |
-| `#/dog/new`, `#/dog/:id` | Dog form |
+| Route | Screen | Who |
+|---|---|---|
+| `#/setup` | Create the first teacher account (only when the device has no accounts) | Signed out |
+| `#/login?as=student\|teacher` | Student Login and Teacher Login | Signed out |
+| `#/recover` | Reset a teacher PIN with the recovery code | Signed out |
+| `#/` | Dashboard (different for teachers and students) | Everyone |
+| `#/welcome` | First run: add the dog | Teachers |
+| `#/calendar?view=day\|week\|month&date=YYYY-MM-DD&student=…` | Calendar with the date menu | Everyone (teachers can filter by student) |
+| `#/tracker` | Redirects to `#/calendar?view=day` (the Care tab was removed) | Everyone |
+| `#/task/new?date=…&assignee=…&title=…&back=…` | Add task | Everyone (students add only for themselves) |
+| `#/task/:id?d=YYYY-MM-DD` | Task details and feedback for one occurrence | Everyone, if the task is theirs or for everyone |
+| `#/task/:id/edit?d=…&scope=one\|future\|all` | Edit task | Teachers, or the student who created it |
+| `#/training?cat=…&show=…&q=…` | Library: Commands | Everyone |
+| `#/training/new`, `#/training/:id/edit` | Add or edit a command | Teachers |
+| `#/training/:id` | Command details | Everyone |
+| `#/library/standard-tasks` | Library: Standard Tasks | Everyone |
+| `#/library/standard-tasks/new`, `…/:id/edit` | Add or edit a standard task | Teachers |
+| `#/library/manual`, `#/library/manual/:id` | Library: Handler Manual and one section | Everyone |
+| `#/library/manual/new`, `…/:id/edit` | Add or edit a manual section | Teachers |
+| `#/library/homework?week=…&student=…` | Library: Weekly Homework | Students (own); teachers (any student, with review) |
+| `#/people` | Students and teachers | Teachers |
+| `#/progress?range=7&type=all` | Progress & History | Everyone (students see their own) |
+| `#/settings` | Settings | Everyone (students see display settings and their account only) |
+| `#/dog/new`, `#/dog/:id` | Dog form | Teachers |
 
 ## Persistence
 
@@ -100,7 +120,7 @@ See PRD §10. Stored files are Blobs in the `videoAssets` store and played throu
 |---|---|
 | Start the app | Double-click `Start App.cmd`, or `powershell -ExecutionPolicy Bypass -File start.ps1` |
 | Start on the local network (tablet) | Double-click `Start App for Tablet.cmd`, or `powershell -ExecutionPolicy Bypass -File start.ps1 -Lan` |
-| Preview at a device size | `http://localhost:5173/tests/preview.html?w=375&h=812#/tracker` |
+| Preview at a device size | `http://localhost:5173/tests/preview.html?w=375&h=812#/calendar` |
 | Unit and integration tests | Start the app, open `http://localhost:5173/tests/` |
 | End-to-end tests | Start the app, open `http://localhost:5173/tests/e2e.html` |
 | Static check ("build") | `powershell -ExecutionPolicy Bypass -File tools/check.ps1` |

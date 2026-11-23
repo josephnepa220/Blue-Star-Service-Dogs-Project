@@ -5,15 +5,17 @@
 - Touch targets at least 44×44 px with 8 px spacing.
 - Under 900 px wide: bottom navigation bar with icon and text label. 900 px and up: left rail.
 - Content max width 1100 px, 16 px side gutters, no horizontal scrolling.
-- One accent color for actions. A distinct overdue color. Category colors are always paired with a text label.
+- One accent color for actions: Blue Star blue (`#1b5cb8` light, `#7ab0ff` dark), with hover, pressed, and focus states. A distinct overdue color. Category colors are always paired with a text label.
+- The brand mark is a star (header, app icons, favicon).
+- The header shows the signed-in person: a Teacher or Student label, their name, and Sign out (icon only on phones).
 
 ---
 
 ## S1 Welcome (first run)
 ```
 +--------------------------------------------+
-|  Service Dog Companion                      |
-|  Let's start with your dog.                |
+|  ★ Service Dog Companion                    |
+|  Let's start with the dog                  |
 |  Dog's name [________________]             |
 |  [x] Add a starter routine (feeding, walks)|
 |  [        Continue        ]                |
@@ -51,11 +53,12 @@
 ```
 
 ## S3 Calendar
-- Header: `‹ Previous` · title (e.g. "November 2026") · `Next ›` · `Today`. Segmented control: Day · Week · Month.
-- **Month:** 7-column grid. Each day shows up to 3 task names (dots and a count on phones). Today is outlined. Tap a day to open Day view.
-- **Week:** 7 day sections. Columns on wide screens, a list on phones.
-- **Day:** "Any time" group, then tasks by time. Each row has a check button, title, time, category, status label.
-- "Add task" button pre-fills the selected date.
+- Header: `‹ Previous` · title (e.g. "November 2026") · `Next ›` · `Today` · `+ Add task`. Segmented control: Day · Week · Month. Teachers also get "Show tasks for: All students / one student".
+- **Month:** 7-column grid. Each day shows up to 3 task names (dots and a count on phones). Today is outlined. **Tap a day to open the date menu.**
+- **Date menu** (a dialog titled with the full date): `+ Add task` (focused first) · `Open this day` · the tasks on that day with time, category, and (for teachers) who each is for. Escape or Close returns focus to the date.
+- **Week:** 7 day sections, each with its own `+ Add` button. Columns on wide screens, a list on phones.
+- **Day:** for today, an Overdue card and "X of Y done", then "Any time" and tasks by time. Each row has a check button, title, time, category, status, and (for teachers) "For <student>" or "For everyone". This replaces the old Care Tracker.
+- Add task from any of these opens the task form with the date filled in and a Back link to the same calendar view.
 
 ## S4 Task details
 ```
@@ -68,35 +71,28 @@
 |                                            |
 | [ Mark complete ]  [ Skip this day ]       |
 | [ Reschedule ] [ Edit ] [ Delete ]         |
-|                                            |
+| Assigned to: Student Alpha · Added by: …   |
 | Completion note [__________] [Save note]   |
+| FEEDBACK (2)                               |
+|  Test Teacher (Teacher) · Nov 24 · for you |
+|  "Nice tuck on the back…"                  |
+|  Feedback for [Everyone ▾]  (Everyone tasks)|
+|  [______________] [ Send feedback ]        |
 | HISTORY                                    |
 |  Nov 1  Completed 07:04                    |
 +--------------------------------------------+
 ```
-Edit and Delete on repeating tasks ask: This day only · This and future days · Every day.
+Edit and Delete on repeating tasks ask: This day only · This and future days · Every day. Students see Reschedule, Edit, and Delete only on tasks they added themselves; on a teacher's task they see "only a teacher can change, move, or delete it". Only the person who marked a day done, or a teacher, can undo it.
 
 ## S5 Task form (add and edit)
-Title · Category (large chips) · Date · Time with "Any time" checkbox · Repeat (Does not repeat, Daily, Weekly, Monthly) · Every N · Weekdays (weekly) · Day of month (monthly) · Ends on (optional) · plain-language summary ("Repeats every Mon, Wed, Fri") · Duration · Location · Notes. Save and Cancel. Errors appear under fields and focus moves to the first error.
+Heading "Add a task for Tuesday, November 24, 2026" when opened from a date. Title · Description · Category (large chips) · Date · Time with "Any time" checkbox · Repeat (Does not repeat, Daily, Weekly, Monthly) · Every N · Weekdays (weekly) · Day of month (monthly) · Ends on (optional) · plain-language summary ("Repeats every Mon, Wed, Fri") · Duration · Location. Assigned to: teachers pick "Everyone (all students)" or one student; students see "You (name)". The date is labeled "Due date", or "Starts on" for a repeating task. "Save task" and Cancel; Save is disabled while saving so a double tap makes one task. Errors appear under fields and focus moves to the first error.
 
-## S6 Care Tracker
-```
-+--------------------------------------------+
-| Care Tracker · Sunday, Nov 2   4 of 5 done |
-| [ + Add task ]                             |
-|--------------------------------------------|
-| OVERDUE                                    |
-|  ( ) Brush coat · Yesterday                |
-| TODAY                                      |
-|  Feeding   (✓) Feed 07:00   ( ) Feed 18:00 |
-|  Walk      (✓) Morning walk                |
-| NEXT 7 DAYS                                |
-|  Tue · Vet appointment 10:00               |
-+--------------------------------------------+
-```
-Landscape tablets show the three sections as columns.
+## S6 Care Tracker (removed)
+The Care tab is gone from the menu. Its content lives in the calendar's Day view (S3). Old `#/tracker` links open that view.
 
-## S7 Training Library
+## S7 Library: Commands
+The Library has four tabs at the top: Commands · Standard Tasks · Handler Manual · Weekly Homework. Students can read everything; only teachers see Add, Edit, and reorder controls.
+
 - Search box with clear button.
 - Show filter chips: All · Favorites · Not started · Learning · Practicing · Mastered.
 - Category chips: All categories, each category.
@@ -141,3 +137,24 @@ Range chips: 7 days · 30 days · 90 days · All. Type chips: Everything · Care
 
 ## S12 Dog form
 Name · Photo · Birth date · Breed · Notes · Save · Archive.
+
+## S13 Sign in, set up, and recover
+- **Set up** (only on a device with no accounts): "Welcome to Blue Star", form for the first teacher (name, sign-in name, PIN twice), or "Restore from a backup file". Then a dialog shows the recovery code once; it closes only after "I wrote the code down" is ticked.
+- **Sign in**: a two-way switch, Student Login · Teacher Login, then sign-in name, PIN, and "Sign in as a student/teacher". Wrong details always show the same message. Teacher Login links to "Forgot your PIN? Use your recovery code". A banner explains when someone was signed out for being idle.
+- **Reset a teacher PIN**: sign-in name, recovery code, new PIN twice. Shows the next recovery code afterwards.
+
+## S14 Students and teachers (teachers)
+Two lists, Students and Teachers, each row with name, sign-in name, Reset PIN, and Turn off / Turn on. "Add a person" opens a dialog: Student or Teacher, name, sign-in name, starting PIN twice. A teacher cannot turn off their own account or the last teacher.
+
+## S15 Library: Standard Tasks
+Blue Star's Standard Task List (21 tasks, word for word from the program's list) with its introduction, customization note, and disclaimer. Search. Each task has "Add to calendar" (opens the task form with "Practice <task>" and its description filled in). Teachers can add, edit, reorder, remove, and link a task to a command.
+
+## S16 Library: Handler Manual
+Contents list of sections with search (matching text is shown under each result). A section page shows the text with sub-headings and bullet lists, "Section X of Y", and Previous/Next. Teachers see "Load manual file", "Add a section", Edit, and Move earlier/later. When nothing is loaded, students see "Your teacher has not added the handler manual to this device yet."
+
+## S17 Library: Weekly Homework
+One sheet per student per week (weeks start Monday), modeled on the program's paper homework sheet: Team, the weekly checklist, Comments and concerns, and a practice grid with a row per task and, for each day, times (X) and minutes (M). Rows are added from the standard tasks or typed. Totals update as you type. Students fill in their own; teachers pick a student, can fill it in with them, and add a review the student then sees. A Print button prints a clean copy.
+
+## S18 Dashboard by role
+- **Teacher:** today's tasks, overdue, upcoming, Students today (who has done what), Latest from students (feedback), Homework to review, and the monthly backup reminder.
+- **Student:** today's tasks for them, This week's homework, Feedback from your teacher.

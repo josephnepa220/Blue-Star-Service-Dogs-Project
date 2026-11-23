@@ -1,0 +1,46 @@
+# Implementation Progress: Blue Star upgrade
+
+Branch: `feat/blue-theme-roles-calendar-tasks`. Started from `main` at commit `98066eb`.
+Status: built and tested, waiting for review in a draft pull request. Nothing is merged.
+
+## Safety and rollback
+
+- The version before this work is tagged `joseph-original` (commit `98066eb`). A full backup of the repository (a git bundle with every branch and tag) is kept outside the repository.
+- To go back: check out `main`. This branch never changed `main`.
+- The database upgrade (version 1 to 2) only creates new stores. It does not change or delete any existing dog, task, completion, command, progress, or practice record. Tasks from before the upgrade read as "for everyone".
+- No secrets, keys, or real student data are in the code, the tests, or this file. The tests use made-up people.
+
+## Requirements
+
+| # | Requirement | Status | Evidence |
+|---|---|---|---|
+| 4.1 | Blue primary theme: tokens, hover/pressed/focus states, AA contrast, dark mode, all widths | Done | `css/app.css` tokens; every blue pair passes WCAG AA in light and dark (see `docs/TEST_PLAN.md`); E2E width checks at 360 to 1280 px; light and dark screenshots |
+| 4.2 | Star replaces the branded paw (logo, nav, headers, favicon, app icons) | Done | `index.html`, `manifest.webmanifest`, `assets/` icons, header brand. The old green `#0f6b5c` appears nowhere. The paw remains only as the photo placeholder for a dog (decision D9) |
+| 4.3 | Library subsections with real program content | Done | Commands, Standard Tasks (Blue Star's 21-task list, `src/content/blue-star.json`), Handler Manual (loaded from the manual file, decision D8), Weekly Homework (modeled on the paper sheet). E2E tests for each |
+| 4.4 | Separate Student Login and Teacher Login, enforced in the data layer | Done | `src/data/accounts.js`, `policy.js`, `guard.js`; `tests/auth.test.js` (23 tests incl. cross-role denial, wrong role, lockout, expiry, logout, recovery); E2E sign-in and direct-call denial tests |
+| 4.5 | Care tab removed; calendar date menu, Add Task with prefilled due date, assignment, validation, double-submit guard | Done | `src/ui/views/calendar.js`, `taskForm.js`; `#/tracker` redirects to the day view; E2E "clicking a date opens a menu, and Add task starts on that date" and related tests |
+| 4.6 | Feedback per task and student, from task details, independent of completion | Done | `taskFeedback` store, `taskDetail.js`; unit "completion and feedback are independent and private"; E2E feedback tests for both roles |
+| Extra | Role dashboards, Students page, teacher PIN recovery, homework print view, compact phone header, session expiry fix | Done | `docs/SCREENS.md` S13 to S18 |
+
+## Test results (2026-11-23)
+
+| Suite | Result |
+|---|---|
+| Unit and integration (`tests/index.html`) | 76 passed, 0 failed |
+| End-to-end (`tests/e2e.html`) | 33 passed, 0 failed |
+| Static check (imports, precache list, JSON) | Pass |
+| Mutation check (break the task visibility rule) | 2 tests fail as expected, rule restored |
+
+Bugs found by the tests and fixed: homework page too wide on phones, homework header wrapping, calendar week title, a tap reviving an expired session, two-line phone header.
+
+## Known limits
+
+- Accounts are local to each device. They keep students to their own data in normal use but do not protect against someone using developer tools on that device. Syncing between devices needs a server (decision D7).
+- Not tested on a real iPad, in Safari, or in Firefox. Tested in Chromium at phone, tablet, and desktop sizes.
+- The handler manual's pictures were not extracted. Its text is complete.
+
+## Next
+
+1. Review the draft pull request and try it on a tablet.
+2. Load the manual file once on each device (Library, Handler Manual, Load manual file).
+3. Merge only after approval.

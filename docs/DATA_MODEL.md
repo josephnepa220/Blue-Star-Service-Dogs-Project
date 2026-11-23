@@ -46,6 +46,8 @@ erDiagram
 | notes | string | ≤ 2000 chars |
 | recurrence | Recurrence \| null | null = one-off |
 | archivedAt | ISO \| null | deleted series; completions kept |
+| assigneeId | string \| null | the student it is for; null = everyone. Students can only set themselves. Added in version 2; older tasks read as null |
+| createdBy | string \| null | account that added it; null for tasks from before accounts |
 | createdAt, updatedAt | ISO | |
 
 ```js
@@ -81,6 +83,7 @@ One row per day that differs from the repeat rule.
 | titleSnapshot | string | task title at that moment |
 | categorySnapshot | enum | category at that moment |
 | scheduledDateSnapshot | `YYYY-MM-DD` | the effective date (after any move) |
+| completedBy | string \| null | account that marked it; only that person or a teacher can undo it |
 
 ### `trainingCategories` (key `id`)
 | Field | Type | Rules |
@@ -139,6 +142,7 @@ Last practiced is computed from sessions.
 | result | `struggled` `okay` `good` | |
 | note | string | ≤ 2000 chars |
 | commandNameSnapshot | string | |
+| loggedBy | string \| null | account that logged it; only that person or a teacher can delete it |
 
 ### `settings` (single row, key `app`)
 ```js
@@ -155,19 +159,82 @@ Last practiced is computed from sessions.
 }
 ```
 
+### `users` (key `id`, index `username`) — added in version 2
+| Field | Type | Rules |
+|---|---|---|
+| id | string | UUID |
+| role | `student` \| `teacher` | decides what the person can do |
+| name | string | 1–60 chars |
+| username | string | sign-in name, lowercase `a-z 0-9 . _ -`, 3–30 chars, unique |
+| pinHash, pinSalt, pinIterations | string, string, number | salted PBKDF2-SHA256; the PIN itself is never stored. Students at least 4 characters, teachers at least 6; easy PINs such as `1111` or `123456` are refused |
+| recoveryHash, recoverySalt | string | teachers only; hash of the one-time recovery code |
+| active | boolean | turned-off accounts cannot sign in; at least one active teacher is kept |
+| createdBy | string \| null | |
+| createdAt, updatedAt | ISO | |
+
+### `authState` (key `id`) — added in version 2, never exported
+- `{ id: 'session', userId, role, startedAt, lastActiveAt }`: the one signed-in person on this device. Ends after 30 idle minutes or 12 hours.
+- `{ id: 'lock:<username>', failures, lockedUntil }`: failed sign-in counter. Five failures lock that name for 60 seconds.
+
+### `taskFeedback` (key `id`, indexes `taskId`, `dogId`, `studentId`) — added in version 2
+| Field | Type | Rules |
+|---|---|---|
+| taskId, dogId | string | |
+| occurrenceDate | `YYYY-MM-DD` | the day the feedback is about |
+| studentId | string \| null | the student it is for. On an assigned task this is the assignee; a student's own feedback is always about themselves; null = everyone on the task |
+| authorId, authorRole | string, role | |
+| body | string | 1–1000 chars, shown as plain text |
+| taskTitleSnapshot | string | |
+| createdAt | ISO | |
+
+Feedback never changes completion, and completion never changes feedback. Editing "this and future days" moves feedback for later days to the new series.
+
+### `standardTasks` (key `id`) — added in version 2
+| Field | Type | Rules |
+|---|---|---|
+| name | string | 1–60 chars |
+| description | string | 1–500 chars |
+| commandId | string \| null | optional link to a command with training steps |
+| sortOrder | number | |
+| source | `blue-star` \| `custom` | `blue-star` rows come from `src/content/blue-star.json` (the 21 tasks in Blue Star's Standard Task List) |
+| createdAt, updatedAt | ISO | |
+
+### `manualSections` (key `id`) — added in version 2
+| Field | Type | Rules |
+|---|---|---|
+| id | string | `manual-<id from the manual file>` for loaded sections, UUID for sections added by hand |
+| title | string | 1–120 chars |
+| body | string | 1–60,000 chars. Blank line = new paragraph, `## ` = sub-heading, `• ` or `- ` = bullet (indent two spaces to nest). Never read as HTML |
+| sortOrder, source | number, string | |
+
+Manual file format: `{ "format": "sdc-manual-pack", "version": 1, "title": "…", "sections": [{ "id", "title", "body" }] }`. Loading adds sections whose ids are missing and skips the rest.
+
+### `homework` (key `id` = `dogId|studentId|weekStart`, indexes `dogId`, `studentId`) — added in version 2
+| Field | Type | Rules |
+|---|---|---|
+| dogId, studentId | string | one sheet per student, dog, and week |
+| weekStart | `YYYY-MM-DD` | the Monday of the week |
+| team | string | ≤ 120 chars |
+| checks | string[] | ids from the weekly checklist on the paper sheet |
+| comments | string | ≤ 4000 chars |
+| rows | `{ id, label, standardTaskId, days: { 'YYYY-MM-DD': { times, minutes } } }[]` | up to 30 rows; label ≤ 60 chars; times 0–99 and minutes 0–600, whole numbers |
+| review, reviewedBy, reviewedAt | string, string, ISO | teacher's note to the student |
+| updatedBy, createdAt, updatedAt | | |
+
+
 ## Deletion behavior
 
 | Action | Effect |
 |---|---|
 | Archive dog | Hidden. All its data kept. |
-| Delete dog permanently | Removes the dog, its tasks, overrides, completions, progress, and sessions after typed confirmation. |
+| Delete dog permanently | Teachers only. Removes the dog, its tasks, overrides, completions, feedback, homework, progress, and sessions after typed confirmation. |
 | Delete one-off task | Archived. Its completion stays in History. |
 | Delete "this day only" | Override with `cancelled: true`. |
 | Delete "this and future" | `recurrence.endDate` = day before. If that is before the start, the series is archived. |
 | Delete "every day" | Series archived. Completions stay. |
 | Delete command | Removes command, its stored video, progress rows, and sessions after a confirmation stating the counts. |
 | Delete category | Allowed only when empty. |
-| Delete all data | Every store cleared. Welcome screen shown. |
+| Delete all data | Teachers only. Every store cleared, accounts included. The first-teacher setup screen is shown. |
 
 ## Content pack and seed format
 
@@ -189,14 +256,17 @@ Loading a pack inserts categories and commands whose IDs are missing. It never o
 ```json
 {
   "app": "service-dog-companion",
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "exportedAt": "2026-11-02T14:00:00-05:00",
   "stores": {
     "dogs": [], "careTasks": [], "taskOverrides": [], "taskCompletions": [],
     "trainingCategories": [], "trainingCommands": [], "commandProgress": [],
-    "trainingSessions": [], "settings": [], "videoAssets": []
+    "trainingSessions": [], "settings": [], "videoAssets": [],
+    "users": [], "taskFeedback": [], "standardTasks": [], "manualSections": [], "homework": []
   },
   "omittedVideoAssets": [{ "id": "…", "fileName": "sit.mp4", "sizeBytes": 123 }]
 }
 ```
 Blobs are written as `{ "__blob": true, "type": "video/mp4", "base64": "…" }`.
+
+Version 1 files (from before accounts) still import. `authState` is never exported. A restore that brings no accounts keeps the device's accounts; an incoming account whose sign-in name already exists under a different id is skipped.
