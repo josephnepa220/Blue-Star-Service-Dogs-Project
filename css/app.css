@@ -176,7 +176,7 @@ h1:focus-visible { outline: 3px solid var(--focus); }
 .nav-brand { display: none; }
 .nav-list {
   list-style: none; margin: 0; padding: 0;
-  display: grid; grid-template-columns: repeat(6, 1fr);
+  display: grid; grid-template-columns: repeat(7, 1fr);
 }
 .nav-link {
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
@@ -603,9 +603,47 @@ input[type='file'].input { padding: 8px; }
   .btn, .chip span, .check, .filter-chip, .day-cell { transition: background-color 0.15s, border-color 0.15s, color 0.15s; }
 }
 
+/* ---------- Weekly homework sheet ---------- */
+
+.program-line { display: flex; flex-wrap: wrap; gap: 4px 20px; }
+.sheet-scroll { overflow-x: auto; max-width: 100%; -webkit-overflow-scrolling: touch; }
+.sheet { border-collapse: collapse; width: 100%; min-width: 640px; }
+.sheet th, .sheet td { border: 1px solid var(--border); padding: 4px; text-align: center; vertical-align: middle; }
+.sheet thead th { font-size: 0.85rem; }
+.sheet thead th span { display: block; }
+.sheet tbody th { text-align: left; font-weight: 650; min-width: 150px; }
+.sheet tbody th, .sheet thead th:first-child { position: sticky; left: 0; z-index: 1; background: var(--surface); }
+.sheet tbody th > * { display: block; }
+.sheet tbody th .btn { display: inline-flex; margin-top: 2px; }
+.sheet .is-today { background: var(--accent-soft); }
+.sheet td.met { background: var(--success-soft); }
+.cell-btn {
+  min-width: 44px; min-height: 44px; width: 100%; padding: 4px; border: 1px dashed var(--border-strong); border-radius: 8px;
+  background: var(--surface); color: var(--text); font: inherit; font-size: 0.8rem; cursor: pointer;
+  display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+}
+.cell-btn:hover { border-color: var(--accent); }
+.cell-btn .icon { width: 18px; height: 18px; color: var(--success-text); stroke-width: 3; }
+.week-total { font-size: 0.85rem; min-width: 90px; }
+.week-total .progress-bar { height: 8px; margin-top: 4px; }
+.week-total > span { display: block; }
+.bx { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; cursor: pointer; }
+.bx input { width: 26px; height: 26px; accent-color: var(--accent); cursor: pointer; }
+.bx input:disabled { cursor: not-allowed; opacity: 0.4; }
+.print-only { display: none; }
+
 @media print {
-  .nav, .toasts, .fab-row, .button-row { display: none !important; }
+  .nav, .toasts, .fab-row, .button-row, .no-print, .topbar, .back-link { display: none !important; }
   .content { margin: 0; padding: 0; }
+  .print-only { display: block; }
+  .sheet { min-width: 0; font-size: 10pt; }
+  .sheet-scroll { overflow: visible; }
+  .card { box-shadow: none; break-inside: avoid; }
+  .cell-btn { border: none; background: none; min-height: 0; }
+  .sheet .is-today, .sheet td.met { background: none; }
+  .signatures { margin-top: 24px; line-height: 2.4; }
+  body.print-blank .hw-value, body.print-blank .cell-btn .icon, body.print-blank .week-total .progress-bar { visibility: hidden; }
+  body.print-blank .bx input { appearance: none; -webkit-appearance: none; width: 16px; height: 16px; border: 1px solid #000; opacity: 1; }
 }
 
 /* ---------- Detail lists ---------- */

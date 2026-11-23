@@ -4,6 +4,8 @@ A tablet-friendly app for service dog handlers with two main parts:
 
 - **Care:** a calendar (day, week, month) and a daily tracker for feeding, walks, grooming, medication, training, and appointments. Tasks can repeat. Tap to tick them off.
 - **Training Library:** one page per command with a video, a short description, step-by-step instructions, what success looks like, troubleshooting tips, your notes, a practice log, and your own progress level.
+- **Weekly homework:** a trainer assigns daily repetitions or minutes per command. The handler logs each day from a week grid, ticks a behavior checklist, and prints the week (or a blank sheet) for the trainer.
+- **Training programs:** add handlers and trainers, assign them to a dog, record who logged each practice, and let a trainer sign off a command.
 
 Everything is stored on the device you use. There is no account, no server, and no tracking.
 
@@ -36,12 +38,24 @@ Each device keeps its own data. Use **Settings → Export my data** and **Import
 
 ## Training videos
 
-The 16 sample commands have **no videos** and are labeled **Sample**. Their text is general positive-reinforcement guidance, not professional advice. To add your trainer's material, open a command, press **Edit**, and choose one of these:
+The 32 sample commands have **no videos** and are labeled **Sample**. Their text is general positive-reinforcement guidance, not professional advice. To add your trainer's material, open a command, press **Edit**, and choose one of these:
 
 - **Link:** a YouTube or Vimeo link, or a direct `https://` link to an `.mp4` or `.webm` file.
 - **File from this device:** a video file up to 200 MB. It is stored on the device and plays offline.
 
 Tick "This content is checked by me or my trainer" to remove the Sample label.
+
+## Training programs and weekly homework
+
+- **Handlers and trainers:** Settings → Handlers and trainers → Add a person. Then edit the dog to assign its handler and trainer. "Record new entries for" picks who is using this device; otherwise entries go to the dog's handler.
+- **Homework:** open **Homework**, press **Assign homework**, choose a command and set repetitions and/or minutes a day. Tap a day in the grid to log practice. A check mark means that day met the homework.
+- **Behavior checklist:** tick each behavior you saw that day. Edit the list to match your trainer's checklist. Days that have not happened yet are locked.
+- **Paper sheets:** **Print this week** prints the filled-in week with signature lines. **Print blank sheet** prints the same grid empty, for handlers who log on paper.
+- **Trainer sign-off:** on a command, press **Trainer sign-off**. It records the trainer and date and never changes the progress level.
+- **Flea, tick, and heartworm:** Add task offers monthly presets. The welcome screen can add one for a new dog. Your veterinarian sets the product and dose.
+- **Sharing between devices:** each device keeps its own data. A handler can export a backup and the trainer can **Import a backup → Merge** to see it.
+
+The library now has 32 sample commands, including standard service-dog tasks (wait, block, cover, retrieve a named item, lights, alert to a sound, get help, deep pressure therapy, find the exit, load into a vehicle). All are labeled **Sample** for a trainer to review.
 
 ## Back up your data
 

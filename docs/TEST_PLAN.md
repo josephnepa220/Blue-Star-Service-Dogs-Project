@@ -58,6 +58,18 @@ Tests run in the browser with no installed tooling. Each test uses a throwaway I
 - YouTube and Vimeo embeds. They depend on third-party sites and are verified by link parsing only.
 - Lint and type checking. No Node.js tooling is installed. JSDoc types support editors that read them.
 
+## Results (2026-11-23, v1.1 training program, Chromium-based browser pane, Windows 11)
+
+| Suite | Result |
+|---|---|
+| Static check (same six checks as `tools/check.ps1`, run as a Python port because the PowerShell script was blocked on this machine) | Pass, 285 checks, 0 failures |
+| Unit and integration, `tests/index.html` | 65 passed, 0 failed |
+| End-to-end, `tests/e2e.html` | 23 passed, 0 failed |
+
+New coverage: deleted samples stay deleted across pack updates, removed handlers kept on dog save, removed trainers refused for sign-off, backup name checks, weekly homework math, homework/person/behavior validation, medication presets (short months), version 1 → 2 database upgrade, people and sign-off rules, behavior ticks and future-day lock, export/import of program data and old backups, and three end-to-end flows (medication preset, people and sign-off, homework grid and checklist with refresh). `/homework` and `/person/new` joined the layout and accessibility sweeps.
+
+Not run: printing on paper (the print layout was not checked on a printer), Safari on a real iPad.
+
 ## Results (2026-11-02, Chromium-based browser pane in the Claude desktop app, Windows 11)
 
 | Suite | Result |

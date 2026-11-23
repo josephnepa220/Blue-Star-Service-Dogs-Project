@@ -155,12 +155,37 @@ Last practiced is computed from sessions.
 }
 ```
 
+### `people` (key `id`) — v2
+| Field | Type | Rules |
+|---|---|---|
+| id | string | UUID |
+| name | string | required, 1–60 chars |
+| role | `handler` \| `trainer` | |
+| notes | string | ≤ 2000 chars |
+| archivedAt | ISO \| null | removed from lists; names stay on past records |
+| createdAt, updatedAt | ISO | |
+
+`dogs` gains `handlerId` and `trainerId` (person ID or null). `settings` gains `activePersonId` (who new entries are recorded for; null = the dog's handler).
+
+### `behaviors` (key `id`) — v2
+`{ id, name (1–80, unique ignoring case among active items), sortOrder, isSample, archivedAt, updatedAt }`. Shared by all dogs. Removing archives it.
+
+### `behaviorChecks` (key `id` = `dogId|behaviorId|date`, index `dogId`) — v2
+`{ id, dogId, behaviorId, date, personId, checkedAt }`. Exists only while ticked; dates after today are refused.
+
+### Additions to existing records — v2
+- `trainingSessions`: `reps` (1–500 or null), `handlerId`, `handlerNameSnapshot`.
+- `commandProgress`: `homework` `{ repsPerDay, minutesPerDay }` or null; `signOff` `{ trainerId, trainerName, signedOn }` or null.
+
+### Versions
+IndexedDB version 2 adds the three stores; existing data is kept. Export `schemaVersion` is 2. Version 1 backups still import; a version 1 app refuses a version 2 backup instead of silently dropping the new data.
+
 ## Deletion behavior
 
 | Action | Effect |
 |---|---|
 | Archive dog | Hidden. All its data kept. |
-| Delete dog permanently | Removes the dog, its tasks, overrides, completions, progress, and sessions after typed confirmation. |
+| Delete dog permanently | Removes the dog, its tasks, overrides, completions, progress, sessions, and behavior ticks after typed confirmation. |
 | Delete one-off task | Archived. Its completion stays in History. |
 | Delete "this day only" | Override with `cancelled: true`. |
 | Delete "this and future" | `recurrence.endDate` = day before. If that is before the start, the series is archived. |

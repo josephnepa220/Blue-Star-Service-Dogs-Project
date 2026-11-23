@@ -304,11 +304,11 @@ describe('care tasks', () => {
 describe('training library', () => {
   test('search, favorites, video playback, notes, progress, and practice log all persist', async () => {
     await go('/training');
-    assert.equal($$('.command-card').length, 16, 'sample commands are listed');
+    assert.equal($$('.command-card').length, 32, 'sample commands are listed');
     assert.ok(text(main()).includes('Sample'), 'samples are clearly labeled');
     setValue($('main input[type=search]'), 'sit');
     // Search also looks inside steps, so "sit" finds Sit plus commands whose steps mention a sit.
-    await waitFor(() => $('.command-card[data-command="sit"]') && $$('.command-card').length < 16, { message: 'search results' });
+    await waitFor(() => $('.command-card[data-command="sit"]') && $$('.command-card').length < 32, { message: 'search results' });
     assert.ok(!$('.command-card[data-command="open-door"]'), 'unrelated commands are filtered out');
     assert.match(text($('main [role="status"]')), /^Showing \d+ commands?$/);
     $('[data-fav="sit"]').click();
@@ -411,7 +411,7 @@ describe('backup and settings', () => {
     assert.match(captured.name, /^service-dog-companion-backup-\d{4}-\d{2}-\d{2}\.json$/);
     const data = await (await win().fetch(captured.href)).json();
     assert.equal(data.app, 'service-dog-companion');
-    assert.equal(data.schemaVersion, 1);
+    assert.equal(data.schemaVersion, 2);
     assert.equal(data.stores.dogs[0].name, 'Rex');
     assert.equal(data.stores.careTasks.length, 3, 'Feed, Breakfast, Vet checkup');
     assert.equal(data.stores.trainingSessions.length, 1);
@@ -470,11 +470,121 @@ describe('backup and settings', () => {
   });
 });
 
+describe('training program', () => {
+  test('a preventive medication preset fills in a monthly reminder', async () => {
+    await go('/task/new');
+    $('[data-preset="combo"]').click();
+    assert.equal(control('Task name').value, 'Flea, tick, and heartworm prevention');
+    assert.ok($('input[name="category"][value="medication"]').checked, 'category is Medication');
+    assert.equal(control('How often').value, 'monthly');
+    assert.ok(text(main()).includes('Monthly'), 'repeat summary updates');
+    await rendered(() => $('main form').requestSubmit(), '/tracker');
+    const tasks = await app().repo.listTasks(app().dog.id);
+    const med = tasks.find((t) => t.title === 'Flea, tick, and heartworm prevention');
+    assert.ok(med, 'saved');
+    assert.equal(med.category, 'medication');
+    assert.equal(med.recurrence.frequency, 'monthly');
+    assert.equal(med.recurrence.dayOfMonth, Number(T.slice(8, 10)));
+    assert.ok(text(main()).includes('Flea, tick, and heartworm prevention'), 'shows on the Care Tracker today');
+  });
+
+  test('handlers and trainers are added, assigned to the dog, and a trainer signs off a command', async () => {
+    await go('/person/new');
+    assert.equal(h1(), 'Add a handler or trainer');
+    $('main form').requestSubmit();
+    await waitFor(() => text($('[data-error-for="name"]')) === 'Enter a name.', { message: 'name error' });
+    setValue(control('Name'), 'Sam');
+    await rendered(() => $('main form').requestSubmit(), '/settings');
+    await go('/person/new?role=trainer');
+    setValue(control('Name'), 'Ms. Lee');
+    assert.ok($('input[name="role"][value="trainer"]').checked);
+    await rendered(() => $('main form').requestSubmit(), '/settings');
+    assert.ok(text(main()).includes('Sam') && text(main()).includes('Ms. Lee'));
+    const people = await app().repo.listPeople();
+    const sam = people.find((p) => p.name === 'Sam');
+    const lee = people.find((p) => p.name === 'Ms. Lee');
+
+    await go(`/dog/${app().dog.id}`);
+    setValue(control('Handler'), sam.id);
+    setValue(control('Trainer'), lee.id);
+    await rendered(() => $('main form').requestSubmit(), '/settings');
+    const dog = await app().repo.getDog(app().dog.id);
+    assert.equal(dog.handlerId, sam.id);
+    assert.equal(dog.trainerId, lee.id);
+
+    await go('/training/sit');
+    byText('main button', 'Trainer sign-off').click();
+    const dlg = await openDialog();
+    assert.equal(control('Trainer', dlg).value, lee.id, "defaults to the dog's trainer");
+    await rendered(() => byText('button', 'Sign off', dlg).click(), '/training/sit');
+    assert.ok(text(main()).includes('Trainer sign-off: Ms. Lee'));
+    assert.ok($('input[name="state"][value="learning"]').checked, 'sign-off did not change progress');
+  });
+
+  test('weekly homework: assign, log a day from the grid, tick behaviors, and keep it after a refresh', async () => {
+    await go('/homework');
+    assert.equal(h1(), 'Weekly homework');
+    assert.ok(text(main()).includes('Handler: Sam') && text(main()).includes('Trainer: Ms. Lee'));
+    byText('main button', 'Assign homework').click();
+    let dlg = await openDialog();
+    setValue(control('Command', dlg), 'sit');
+    setValue(control('Repetitions a day', dlg), '10');
+    await rendered(() => byText('button', 'Save homework', dlg).click(), '/homework');
+    const row = await waitFor(() => $('.sheet tr[data-command="sit"]'), { message: 'homework row' });
+    assert.ok(text(row).includes('10 reps a day'));
+
+    $('td.is-today .cell-btn', row).click();
+    dlg = await openDialog();
+    setValue(control('Repetitions', dlg), '10');
+    assert.ok($('input[name="result"][value="okay"]', dlg).checked, 'result defaults to Okay');
+    await rendered(() => byText('button', 'Save practice', dlg).click(), '/homework');
+    const todayCell = $('.sheet tr[data-command="sit"] td.is-today');
+    assert.ok(todayCell.classList.contains('met'), 'today meets the homework');
+    assert.ok(text(todayCell).includes('10 reps'));
+    const logged = (await app().repo.listSessions(app().dog.id, { commandId: 'sit' })).find((s) => s.reps === 10);
+    assert.equal(logged.handlerNameSnapshot, 'Sam', "recorded for the dog's handler");
+
+    const box = $('tr[data-behavior="loose-leash"] td.is-today input');
+    box.click();
+    await waitFor(async () => (await app().repo.listBehaviorChecks(app().dog.id, T, T)).length === 1, { message: 'behavior tick saved' });
+    await waitFor(() => text($('tr[data-behavior="loose-leash"] .bx-count')) === '1 of 7', { message: 'week count' });
+    const future = $$('tr[data-behavior="loose-leash"] input').filter((i) => i.disabled).length;
+    const todayIndex = $$('tr[data-behavior="loose-leash"] td').findIndex((td) => td.classList.contains('is-today'));
+    assert.equal(future, 6 - todayIndex, 'days that have not happened are locked');
+
+    byText('main button', 'Edit list').click();
+    dlg = await openDialog();
+    setValue(control('Add a behavior', dlg), 'Settles on a mat during meals');
+    byText('button', 'Add', dlg).click();
+    await waitFor(() => text(dlg).includes('Settles on a mat during meals') && control('Add a behavior', dlg).value === '', { message: 'behavior added' });
+    assert.ok($('button[aria-label="Remove Settles on a mat during meals"]', dlg), 'a just-added behavior can be removed');
+    await rendered(() => byText('button', 'Done', dlg).click(), '/homework');
+    assert.ok($$('tr[data-behavior]').some((r) => text(r).includes('Settles on a mat during meals')));
+
+    await loadApp('/homework');
+    assert.ok($('.sheet tr[data-command="sit"] td.is-today').classList.contains('met'), 'homework persisted');
+    assert.ok($('tr[data-behavior="loose-leash"] td.is-today input').checked, 'tick persisted');
+    await rendered(() => byText('main a', 'Previous week').click(), '/homework');
+    assert.ok(!$('tr[data-behavior="loose-leash"] input:checked'), 'last week has its own checklist');
+  });
+
+  test('saving a dog keeps a handler who was removed from the program', async () => {
+    const sam = (await app().repo.listPeople()).find((p) => p.name === 'Sam');
+    await app().repo.archivePerson(sam.id);
+    await go(`/dog/${app().dog.id}`);
+    assert.equal(control('Handler').value, sam.id);
+    assert.ok(text(control('Handler')).includes('Sam (removed)'));
+    await rendered(() => $('main form').requestSubmit(), '/settings');
+    assert.equal((await app().repo.getDog(app().dog.id)).handlerId, sam.id, 'handler kept');
+    await app().repo.archivePerson(sam.id, false);
+  });
+});
+
 describe('layout and accessibility', () => {
   const routes = () => [
     '/', '/calendar', `/calendar?view=week&date=${T}`, `/calendar?view=day&date=${T}`, '/tracker',
     `/task/${state.breakfastId}?d=${addDays(T, 1)}`, '/task/new', '/training', '/training/sit', '/training/sit/edit',
-    '/progress', '/settings', `/dog/${app().dog.id}`,
+    '/progress', '/settings', `/dog/${app().dog.id}`, '/homework', '/person/new',
   ];
 
   test('no horizontal scrolling at phone, tablet, and desktop widths', async () => {

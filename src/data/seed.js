@@ -24,12 +24,13 @@ export function validatePack(pack) {
  * overwrites existing records or anyone's progress.
  * @param {import('./repo.js').Repo} repo @param {any} pack @param {{markSample?: boolean}} [opts]
  */
-export async function applyContentPack(repo, pack, { markSample = true } = {}) {
+export async function applyContentPack(repo, pack, { markSample = true, skipIds = [] } = {}) {
   const problem = validatePack(pack);
   if (problem) throw new Error(problem);
   const db = repo.db;
   const existingCats = await db.getAll('trainingCategories');
   const existingCmds = new Set((await db.getAll('trainingCommands')).map((c) => c.id));
+  const skip = new Set(skipIds);
   /** @type {Map<string,string>} pack category id -> stored category id */
   const catMap = new Map();
   let categoriesAdded = 0;
@@ -43,6 +44,7 @@ export async function applyContentPack(repo, pack, { markSample = true } = {}) {
     const byName = existingCats.find((e) => e.name.toLowerCase() === String(c.name).trim().toLowerCase());
     const match = byId || byName;
     if (match) { catMap.set(c.id, match.id); continue; }
+    if (skip.has(c.id)) continue;
     const cat = { id: c.id, name: String(c.name).trim(), sortOrder: Number(c.sortOrder) || existingCats.length + newCats.length + 1, isSample: markSample };
     newCats.push(cat);
     catMap.set(c.id, cat.id);
@@ -50,7 +52,7 @@ export async function applyContentPack(repo, pack, { markSample = true } = {}) {
 
   const newCmds = [];
   for (const [i, c] of pack.commands.entries()) {
-    if (existingCmds.has(c.id)) continue;
+    if (existingCmds.has(c.id) || skip.has(c.id)) continue;
     const categoryId = catMap.get(c.categoryId);
     const { ok, errors, value } = validateCommand({ ...c, categoryId: categoryId || '' });
     if (!ok || !categoryId) {
@@ -61,11 +63,23 @@ export async function applyContentPack(repo, pack, { markSample = true } = {}) {
     newCmds.push({ id: c.id, ...value, categoryId, sortOrder: Number(c.sortOrder) || i + 1, isSample: markSample, createdAt: ts, updatedAt: ts });
   }
 
-  await db.tx(['trainingCategories', 'trainingCommands'], 'readwrite', async (t) => {
+  // Optional behavior checklist items. Matched by ID or name, never overwritten.
+  const existingBehaviors = await db.getAll('behaviors');
+  const newBehaviors = [];
+  for (const [i, b] of (Array.isArray(pack.behaviors) ? pack.behaviors : []).entries()) {
+    const name = typeof b?.name === 'string' ? b.name.trim().slice(0, 80) : '';
+    if (typeof b?.id !== 'string' || !name) continue;
+    if (existingBehaviors.some((e) => e.id === b.id || e.name.toLowerCase() === name.toLowerCase())) continue;
+    newBehaviors.push({ id: b.id, name, sortOrder: Number(b.sortOrder) || existingBehaviors.length + i + 1, isSample: markSample, archivedAt: null, updatedAt: ts });
+  }
+  let behaviorsAdded = 0;
+
+  await db.tx(['trainingCategories', 'trainingCommands', 'behaviors'], 'readwrite', async (t) => {
     for (const cat of newCats) { await t.put('trainingCategories', cat); categoriesAdded++; }
     for (const cmd of newCmds) { await t.put('trainingCommands', cmd); commandsAdded++; }
+    for (const b of newBehaviors) { await t.put('behaviors', b); behaviorsAdded++; }
   });
-  return { categoriesAdded, commandsAdded, skipped };
+  return { categoriesAdded, commandsAdded, behaviorsAdded, skipped };
 }
 
 export async function fetchSeedPack() {
@@ -82,9 +96,34 @@ export async function ensureSeed(repo) {
   const settings = await repo.getSettings();
   const pack = await fetchSeedPack();
   if (settings.seedVersionApplied === pack.version) return null;
-  const res = await applyContentPack(repo, pack, { markSample: true });
+  // Samples the user deleted stay deleted; Settings → Restore sample commands brings them back.
+  const res = await applyContentPack(repo, pack, { markSample: true, skipIds: settings.deletedSampleIds || [] });
   await repo.updateSettings({ seedVersionApplied: pack.version });
   return res;
+}
+
+/** Monthly parasite-prevention reminders. Dose and product come from the dog's veterinarian. */
+export const MED_PRESETS = [
+  { id: 'flea-tick', title: 'Flea and tick prevention', label: 'Flea and tick (monthly)' },
+  { id: 'heartworm', title: 'Heartworm prevention', label: 'Heartworm (monthly)' },
+  { id: 'combo', title: 'Flea, tick, and heartworm prevention', label: 'All-in-one (monthly)' },
+];
+
+/**
+ * A monthly medication task for a preset, repeating on the start date's day of the month.
+ * @param {string} presetId @param {string} startDate
+ */
+export function medPresetTask(presetId, startDate) {
+  const preset = MED_PRESETS.find((p) => p.id === presetId);
+  if (!preset) throw new Error(`Unknown medication preset: ${presetId}`);
+  return {
+    title: preset.title,
+    category: 'medication',
+    startDate,
+    time: null,
+    recurrence: { frequency: 'monthly', interval: 1, dayOfMonth: Number(startDate.slice(8, 10)), endDate: null },
+    notes: 'Product and dose from your veterinarian: ',
+  };
 }
 
 /** Sample daily routine offered on first run. @param {string} startDate */

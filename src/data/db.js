@@ -1,7 +1,7 @@
 // @ts-check
 // Thin promise wrapper around IndexedDB. Every store uses `id` as its key.
 
-export const DB_VERSION = 1;
+export const DB_VERSION = 2;
 
 /** Store name -> secondary indexes. */
 export const STORES = {
@@ -15,6 +15,9 @@ export const STORES = {
   commandProgress: ['dogId', 'commandId'],
   trainingSessions: ['dogId', 'commandId'],
   settings: [],
+  people: [],
+  behaviors: [],
+  behaviorChecks: ['dogId'],
 };
 export const STORE_NAMES = /** @type {(keyof typeof STORES)[]} */ (Object.keys(STORES));
 

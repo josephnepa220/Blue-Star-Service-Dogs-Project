@@ -5,19 +5,20 @@ import { today } from '../../lib/dates.js';
 import { icon } from '../icons.js';
 import { field, textInput, showErrors } from '../forms.js';
 import { toast, toastError } from '../toast.js';
-import { starterRoutine } from '../../data/seed.js';
+import { starterRoutine, medPresetTask } from '../../data/seed.js';
 import { restoreBackupFile } from '../importFlow.js';
 
 /** @param {any} ctx */
 export async function welcomeView(ctx) {
   const { app, navigate } = ctx;
 
-  /** @param {any} dogInput @param {boolean} withRoutine */
-  async function createDog(dogInput, withRoutine) {
+  /** @param {any} dogInput @param {boolean} withRoutine @param {boolean} [withMeds] */
+  async function createDog(dogInput, withRoutine, withMeds = false) {
     const dog = await app.repo.saveDog(dogInput);
     if (withRoutine) {
       for (const t of starterRoutine(today())) await app.repo.createTask(dog.id, t);
     }
+    if (withMeds) await app.repo.createTask(dog.id, medPresetTask('combo', today()));
     await app.repo.updateSettings({ activeDogId: dog.id });
     await app.reload();
     return dog;
@@ -25,13 +26,14 @@ export async function welcomeView(ctx) {
 
   const nameInput = textInput({ autocomplete: 'off', maxlength: 60, autofocus: true });
   const starter = h('input', { type: 'checkbox', name: 'starter', checked: true });
+  const meds = h('input', { type: 'checkbox', name: 'meds' });
   const form = h('form', {
     class: 'card form',
     novalidate: true,
     onSubmit: async (/** @type {Event} */ e) => {
       e.preventDefault();
       try {
-        const dog = await createDog({ name: nameInput.value }, starter.checked);
+        const dog = await createDog({ name: nameInput.value }, starter.checked, meds.checked);
         toast(`Welcome, ${dog.name}!`);
         navigate('/', { replace: true });
       } catch (err) {
@@ -43,6 +45,8 @@ export async function welcomeView(ctx) {
     field({ name: 'name', label: "Your dog's name", control: nameInput }),
     h('label', { class: 'checkbox' }, starter,
       h('span', null, 'Add a starter routine: meals, walks, training practice, and weekly brushing. You can change or delete these later.')),
+    h('label', { class: 'checkbox' }, meds,
+      h('span', null, 'Add a monthly flea, tick, and heartworm reminder. Your veterinarian sets the product and dose.')),
     h('button', { type: 'submit', class: 'btn btn-primary btn-block' }, 'Continue'),
   );
 

@@ -19,8 +19,10 @@ import { commandFormView } from './ui/views/commandForm.js';
 import { progressView } from './ui/views/progress.js';
 import { settingsView } from './ui/views/settings.js';
 import { dogFormView } from './ui/views/dogForm.js';
+import { homeworkView } from './ui/views/homework.js';
+import { personFormView } from './ui/views/personForm.js';
 
-export const APP_VERSION = '1.0.0';
+export const APP_VERSION = '1.1.0';
 
 const params = new URLSearchParams(location.search);
 // ?db=<name> uses a separate database. Automated tests rely on this.
@@ -43,6 +45,9 @@ function registerRoutes() {
   addRoute('/settings', settingsView);
   addRoute('/dog/new', dogFormView);
   addRoute('/dog/:id', dogFormView);
+  addRoute('/homework', homeworkView);
+  addRoute('/person/new', personFormView);
+  addRoute('/person/:id', personFormView);
 }
 
 /** @param {any} err */

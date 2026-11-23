@@ -41,8 +41,19 @@ export function resultLabel(id) {
   return RESULTS.find((r) => r.id === id)?.label ?? id;
 }
 
+export const PERSON_ROLES = [
+  { id: 'handler', label: 'Handler' },
+  { id: 'trainer', label: 'Trainer' },
+];
+/** @param {string} id */
+export function roleLabel(id) {
+  return PERSON_ROLES.find((r) => r.id === id)?.label ?? 'Handler';
+}
+
 /** @param {unknown} v */
 const str = (v) => (typeof v === 'string' ? v.trim() : '');
+/** Optional record ID: a non-empty string, or null. @param {unknown} v */
+const optionalId = (v) => (typeof v === 'string' && v.trim() ? v.trim() : null);
 
 /**
  * Parses an optional whole number. Returns undefined for blank, NaN for invalid.
@@ -145,7 +156,46 @@ export function validateDog(input) {
     if (!photo.type.startsWith('image/')) errors.photo = 'Choose an image file.';
     else if (photo.size > 5 * 1024 * 1024) errors.photo = 'Choose a photo smaller than 5 MB.';
   }
-  return result(errors, { name, birthDate, breed, notes, photo });
+  return result(errors, { name, birthDate, breed, notes, photo, handlerId: optionalId(input.handlerId), trainerId: optionalId(input.trainerId) });
+}
+
+/** A handler or trainer in the training program. @param {any} input */
+export function validatePerson(input) {
+  /** @type {Record<string,string>} */
+  const errors = {};
+  const name = str(input.name);
+  if (!name) errors.name = 'Enter a name.';
+  else if (name.length > 60) errors.name = 'Keep the name to 60 characters or fewer.';
+  const role = PERSON_ROLES.some((r) => r.id === input.role) ? input.role : '';
+  if (!role) errors.role = 'Choose handler or trainer.';
+  const notes = str(input.notes);
+  if (notes.length > 2000) errors.notes = 'Keep notes to 2000 characters or fewer.';
+  return result(errors, { name, role, notes });
+}
+
+/** Daily homework a trainer assigns for one command. @param {any} input */
+export function validateHomework(input) {
+  /** @type {Record<string,string>} */
+  const errors = {};
+  const reps = optionalInt(input.repsPerDay);
+  if (Number.isNaN(reps) || (reps !== undefined && (reps < 1 || reps > 200))) errors.repsPerDay = 'Enter repetitions between 1 and 200, or leave it blank.';
+  const minutes = optionalInt(input.minutesPerDay);
+  if (Number.isNaN(minutes) || (minutes !== undefined && (minutes < 1 || minutes > 240))) errors.minutesPerDay = 'Enter minutes between 1 and 240, or leave it blank.';
+  if (!errors.repsPerDay && !errors.minutesPerDay && reps === undefined && minutes === undefined) {
+    errors.repsPerDay = 'Enter repetitions, minutes, or both.';
+  }
+  const ok = (/** @type {number|undefined} */ n) => (n === undefined || Number.isNaN(n) ? null : n);
+  return result(errors, { repsPerDay: ok(reps), minutesPerDay: ok(minutes) });
+}
+
+/** One line of the behavior checklist. @param {any} input */
+export function validateBehavior(input) {
+  /** @type {Record<string,string>} */
+  const errors = {};
+  const name = str(input.name);
+  if (!name) errors.name = 'Enter the behavior.';
+  else if (name.length > 80) errors.name = 'Keep it to 80 characters or fewer.';
+  return result(errors, { name });
 }
 
 /** Splits a textarea into trimmed non-empty lines. @param {unknown} v */
@@ -209,6 +259,10 @@ export function validateSession(input) {
   if (Number.isNaN(duration) || (duration !== undefined && (duration < 1 || duration > 240))) {
     errors.durationMinutes = 'Enter minutes between 1 and 240, or leave it blank.';
   }
+  const reps = optionalInt(input.reps);
+  if (Number.isNaN(reps) || (reps !== undefined && (reps < 1 || reps > 500))) {
+    errors.reps = 'Enter repetitions between 1 and 500, or leave it blank.';
+  }
   const resultId = RESULTS.some((r) => r.id === input.result) ? input.result : '';
   if (!resultId) errors.result = 'Choose how the session went.';
   const note = str(input.note);
@@ -216,7 +270,9 @@ export function validateSession(input) {
   return result(errors, {
     practicedOn,
     durationMinutes: duration === undefined || Number.isNaN(duration) ? null : duration,
+    reps: reps === undefined || Number.isNaN(reps) ? null : reps,
     result: resultId,
     note,
+    handlerId: optionalId(input.handlerId),
   });
 }
