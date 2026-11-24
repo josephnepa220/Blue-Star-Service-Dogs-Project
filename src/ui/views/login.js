@@ -11,6 +11,7 @@ import { field, textInput, showErrors } from '../forms.js';
 import { toast, toastError } from '../toast.js';
 import { openDialog } from '../dialog.js';
 import { restoreBackupFile } from '../importFlow.js';
+import { safeNext } from '../router.js';
 import { MIN_PIN } from '../../lib/validate.js';
 
 /** @param {string} title @param {any[]} children */
@@ -71,7 +72,11 @@ export async function loginView(ctx) {
   const expiredBanner = query.expired
     ? h('div', { class: 'banner banner-info', role: 'status' }, icon('clock'), h('p', null, 'You were signed out after 30 minutes without use, or after 12 hours signed in. Sign in again to continue.'))
     : null;
-  const keep = query.expired ? '&expired=1' : '';
+  // The signed-out note and the page that was opened carry over to the login.
+  const carry = new URLSearchParams();
+  if (query.expired) carry.set('expired', '1');
+  if (query.next) carry.set('next', query.next);
+  const keep = carry.toString() ? `&${carry}` : '';
 
   // First screen: welcome, then one button for each kind of login.
   if (query.as !== 'teacher' && query.as !== 'student') {
@@ -116,7 +121,7 @@ export async function loginView(ctx) {
           await app.auth.signIn(role, nameInput.value, pin.value);
           pin.value = '';
           toast(`Signed in as ${app.user.name}`);
-          navigate('/', { replace: true });
+          navigate(safeNext(query.next, app.user), { replace: true });
         } catch (err) {
           pin.value = '';
           if (err && err.name === 'AuthError') showErrors(form, { pin: err.message });
@@ -138,7 +143,7 @@ export async function loginView(ctx) {
   );
 
   return authPage(label,
-    h('a', { class: 'back-link', href: `#/login${keep ? '?expired=1' : ''}`, 'data-action': 'choose-login' }, icon('back'), h('span', null, 'Choose Teacher or Student')),
+    h('a', { class: 'back-link', href: `#/login${keep ? `?${keep.slice(1)}` : ''}`, 'data-action': 'choose-login' }, icon('back'), h('span', null, 'Choose Teacher or Student')),
     h('h1', { id: 'login-title' }, label),
     expiredBanner,
     form,

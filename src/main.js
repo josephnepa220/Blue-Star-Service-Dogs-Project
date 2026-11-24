@@ -52,6 +52,12 @@ function registerRoutes() {
   addRoute('/library/standard-tasks', standardTasksView);
   addRoute('/library/standard-tasks/new', standardTaskFormView);
   addRoute('/library/standard-tasks/:id/edit', standardTaskFormView);
+  // A link to one standard task opens the list filtered to it.
+  addRoute('/library/standard-tasks/:id', async (/** @type {any} */ ctx) => {
+    const t = await ctx.app.repo.getStandardTask(ctx.params.id).catch(() => null);
+    ctx.navigate(t ? `/library/standard-tasks?q=${encodeURIComponent(t.name)}` : '/library/standard-tasks', { replace: true });
+    return document.createElement('div');
+  });
   addRoute('/library/manual', manualView);
   addRoute('/library/manual/new', manualSectionFormView);
   addRoute('/library/manual/:id/edit', manualSectionFormView);

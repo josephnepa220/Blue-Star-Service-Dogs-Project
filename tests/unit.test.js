@@ -9,6 +9,7 @@ import { validateTask, validateSession, validateCommand, validateDog, lines, CAR
 import { preventionTask } from '../src/data/seed.js';
 import { parseVideoInput, mediaErrorMessage, formatBytes, embedUrl } from '../src/lib/video.js';
 import { setNow } from '../src/lib/clock.js';
+import { safeNext } from '../src/ui/router.js';
 import { preventionStatus, doseDate } from '../src/lib/prevention.js';
 
 const task = (over = {}) => ({
@@ -360,5 +361,24 @@ describe('training program', () => {
         ['2026-11-30', '2026-12-30', '2027-01-30', '2027-02-28', '2027-03-30'], 'short months fall on the last day');
     }
     assert.throws(() => preventionTask('nope', '2026-11-01'), /Unknown/);
+  });
+});
+
+describe('opening a page after signing in', () => {
+  const student = { id: 's1', role: 'student', active: true };
+  const teacher = { id: 't1', role: 'teacher', active: true };
+  test("keeps pages inside the app, and never a teachers' page for a student", () => {
+    assert.equal(safeNext('/library/homework?week=2026-11-23', student), '/library/homework?week=2026-11-23');
+    assert.equal(safeNext('/people', teacher), '/people');
+    assert.equal(safeNext('/people', student), '/');
+    assert.equal(safeNext('/dog/abc', student), '/');
+    assert.equal(safeNext('/training/sit/edit', student), '/');
+    assert.equal(safeNext('/training/sit', student), '/training/sit');
+  });
+  test('refuses outside addresses, sign-in screens, and odd input', () => {
+    for (const bad of ['//example.com', 'https://example.com', '/\\example.com', '/login', '/setup?x=1', '/recover', '/student', '', undefined, null, 5, `/${'a'.repeat(600)}`]) {
+      assert.equal(safeNext(bad, student), '/', String(bad));
+    }
+    assert.equal(safeNext('/calendar', null), '/', 'nobody signed in');
   });
 });

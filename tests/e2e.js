@@ -665,6 +665,42 @@ describe('feedback and student access', () => {
     assert.equal(await app().db.get('authState', 'session'), undefined, 'the session is removed');
     await signIn(ALPHA);
   });
+
+  test('a page opened by link while signed out opens right after signing in', async () => {
+    const signInHere = async (person, expectPath) => {
+      setValue(control('Sign-in name'), person.username);
+      setValue(control('PIN or password'), person.pin);
+      await rendered(() => $('main form').requestSubmit(), expectPath);
+    };
+    await signOut();
+    await rendered(() => { win().location.hash = '#/library/homework'; }, '/login');
+    assert.equal(h1(), 'Welcome to Blue Star Service Dogs');
+    await rendered(() => $('main [data-login="teacher"]').click(), '/login');
+    await rendered(() => $('[data-action="choose-login"]').click(), '/login');
+    await rendered(() => $('main [data-login="student"]').click(), '/login');
+    assert.equal(h1(), 'Student Login', 'choosing, going back, and choosing again keeps the page');
+    await signInHere(ALPHA, '/library/homework');
+    assert.equal(h1(), 'Weekly Homework');
+    assert.equal(whoAmI().name, ALPHA.name);
+
+    // A teachers' page is never where a student lands, and neither is an outside address.
+    await signOut();
+    await rendered(() => { win().location.hash = '#/people'; }, '/login');
+    await rendered(() => $('main [data-login="student"]').click(), '/login');
+    await signInHere(ALPHA, '/');
+    await signOut();
+    await go('/login?as=student&next=%2F%2Fexample.com');
+    await signInHere(ALPHA, '/');
+    assert.equal(win().location.hash, '#/');
+
+    // Short addresses people type go to the screen they mean.
+    for (const [typed, lands] of [['/library', '/training'], ['/manual', '/library/manual'], ['/standard-tasks', '/library/standard-tasks'], ['/tasks', '/calendar'], ['/student', '/']]) {
+      await rendered(() => { win().location.hash = `#${typed}`; }, lands);
+      assert.ok(h1() && h1() !== 'Page not found', typed);
+    }
+    await rendered(() => { win().location.hash = '#/library/standard-tasks/bss-find-an-exit'; }, '/library/standard-tasks');
+    assert.ok($$('main li, main article, main .card').some((el) => /Find an Exit/i.test(text(el))), 'a link to one standard task shows it');
+  });
 });
 
 describe('library', () => {
