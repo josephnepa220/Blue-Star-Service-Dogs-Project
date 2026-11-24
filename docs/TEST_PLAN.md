@@ -165,7 +165,7 @@ Five independent reviewers (security, data safety, calendar and dates, design an
 | Enter did nothing in dialogs with several fields | E2E "teachers add students..." adds Student Alpha with Enter |
 | List links were smaller than 44 px | E2E audit now measures links in lists; date-menu link checked |
 | Focus jumped to the top after saving homework, a review, or moving a section | E2E homework, review, and manual tests |
-| Homework printout spilled off the page and printed buttons | Print check at A4 width: the grid is 699 px inside a 718 px page, no Remove buttons, no review form, full comment and task names print |
+| Homework printout spilled off the page and printed buttons | Print check at A4 width: the grid is 699 px inside a 718 px page, no Remove buttons, no review form, full comment and task names print, and ticked behaviour and health boxes print as real checkboxes with their tick, not as a background colour |
 
 Each new test was run against the code before its fix and failed, then passed after it (10 end-to-end checks were checked one fix at a time). Also fixed, without a dedicated test: the turned-off student's homework no longer sticks in "Homework to review", and the sign-out message names both limits (30 minutes idle or 12 hours).
 

@@ -1,6 +1,6 @@
 {
   "format": "sdc-content-pack",
-  "version": "2026.11.2",
+  "version": "2026.11.3",
   "title": "Sample service dog commands",
   "notice": "General positive-reinforcement guidance for illustration only. Have a qualified service dog trainer review every command and replace this content with their instructions and videos.",
   "categories": [
@@ -16,6 +16,7 @@
   "commands": [
     {
       "id": "sit",
+      "replaces": ["19db8fa66ac06d"],
       "categoryId": "basic-obedience",
       "sortOrder": 1,
       "name": "Sit",
@@ -24,9 +25,9 @@
         "Hold a small treat at the dog's nose while it is standing.",
         "Slowly move the treat up and slightly back over its head so its rear lowers.",
         "The moment its rear touches the ground, mark with \"Yes\" and give the treat.",
-        "Repeat until the dog sits easily, then say \"Sit\" just before the hand motion.",
+        "Repeat until the dog sits easily, then say the dog's name and \"Sit\" in your command tone, just before the hand motion. Always say the dog's name before the cue.",
         "Gradually make the hand motion smaller until the word alone works.",
-        "Add a release word such as \"Free\" so the dog learns when the sit is over."
+        "Use the release word \"okay\" so the dog learns when the sit is over."
       ],
       "successCriteria": [
         "Sits within 2 seconds of a single verbal cue.",
@@ -90,13 +91,15 @@
     },
     {
       "id": "come",
+      "replaces": ["0fd19e63b32edf"],
       "categoryId": "basic-obedience",
       "sortOrder": 4,
       "name": "Come (recall)",
       "summary": "The dog returns directly to you on one cue and stays close until released.",
       "steps": [
         "Start indoors with few distractions and the dog a few feet away.",
-        "Say the dog's name and \"Come\" in a happy voice, then step backward to encourage it.",
+        "Say the dog's name and \"Come\" in your command tone. Step backward or squat down to encourage it.",
+        "As the dog comes toward you, praise it with \"Yes\" in a fun, happy voice to keep its attention.",
         "Reward generously when it arrives, and gently touch its collar before rewarding.",
         "Increase distance slowly, then practice in a fenced yard or on a long line.",
         "Never call the dog to something it dislikes, and never punish it for arriving."
@@ -139,19 +142,21 @@
     },
     {
       "id": "heel",
+      "replaces": ["0289ca2817804d"],
       "categoryId": "positioning",
       "sortOrder": 1,
       "name": "Heel",
-      "summary": "The dog walks at your chosen side with its shoulder near your leg, matching your pace and turns.",
+      "summary": "The dog walks close at your left or right side with its shoulder near your knee, matching your pace and turns.",
       "steps": [
-        "Choose a side and always reward on that side, at your leg.",
-        "With a treat at your side, take one step. Reward when the dog is in position.",
-        "Build to two, then three steps before each reward.",
-        "Add the cue \"Heel\" once the dog stays in position for several steps.",
+        "Start on your left side. Lure the dog into heel position at your left leg, mark with \"Yes\", and reward it there.",
+        "Say the dog's name and \"Heel\", tap the side of your leg with your hand, take one step, and reward as the dog keeps up.",
+        "Build to two, then three or four steps before each reward.",
+        "When the left side is going well, teach heel on your right side the same way, tapping your right leg. The leg you tap tells the dog which side to heel on.",
         "Practice turns, stops, and pace changes, then add mild distractions."
       ],
       "successCriteria": [
         "Holds position for 30 steps on a loose leash.",
+        "Heels on both the left and the right side.",
         "Follows left turns, right turns, and stops.",
         "Stays in position past a mild distraction."
       ],
@@ -187,6 +192,7 @@
     },
     {
       "id": "take-hold",
+      "replaces": ["1d4db4bec38ec1"],
       "categoryId": "retrieving",
       "sortOrder": 1,
       "name": "Take it and hold",
@@ -196,11 +202,11 @@
         "Mark and reward any touch of the mouth to the item.",
         "Gradually require the dog to open its mouth and take the item.",
         "Add \"Take it\" as the dog reliably grabs it, and \"Give\" as you trade it for a treat.",
-        "Slowly build hold time before the trade."
+        "When the dog keeps its mouth on the item for a couple of seconds, add the cue \"Hold\". Build hold time very slowly, a half-second at a time, before the trade."
       ],
       "successCriteria": [
         "Takes the item on one cue.",
-        "Holds it gently for 5 seconds.",
+        "Holds it gently for 5 seconds on \"Hold\".",
         "Releases into your hand on \"Give\"."
       ],
       "troubleshooting": [
@@ -235,6 +241,7 @@
     },
     {
       "id": "open-door",
+      "replaces": ["15b5f8c196758e"],
       "categoryId": "doors",
       "sortOrder": 1,
       "name": "Open door",
@@ -255,7 +262,7 @@
         { "problem": "The dog chews the strap.", "fix": "Use a sturdier strap and reward quick pulls rather than holding." },
         { "problem": "The door is too heavy.", "fix": "Start with a lighter door or leave it slightly open." }
       ],
-      "safetyNote": "Never practice on doors that open onto roads or unsafe areas.",
+      "safetyNote": "Only teach this when Blue Star's trainers advise it. Not every dog should learn to open doors. Never practice on doors that open onto roads or unsafe areas.",
       "video": { "type": "none" }
     },
     {
@@ -308,15 +315,17 @@
     },
     {
       "id": "visit",
+      "replaces": ["01fd069e95ea44"],
       "categoryId": "interruption",
       "sortOrder": 2,
-      "name": "Visit (chin on lap)",
-      "summary": "The dog rests its chin on your lap or knee and holds it there calmly.",
+      "name": "Chin (head rest)",
+      "summary": "The dog rests its chin on your leg, lap, foot, or arm and holds it there calmly.",
       "steps": [
-        "Sit in a chair and hold a treat under your knee.",
-        "Reward when the dog's chin touches your knee.",
-        "Gradually wait longer before rewarding.",
-        "Add the cue \"Visit\".",
+        "Sit in a chair and lure the dog's nose over your leg (or foot or arm) with a treat.",
+        "Reward the moment you feel pressure from its chin.",
+        "Add the cue \"Chin\" by saying the word first, then luring the dog's nose into position.",
+        "Make the same luring motion without a treat in your hand, and still mark and reward when you feel pressure.",
+        "Reward for length of time, starting with a couple of seconds. Vary the time, for example 2 seconds, then 3, then 2, then 5, then 1.",
         "Practice from different chairs and on the floor."
       ],
       "successCriteria": [
@@ -332,27 +341,28 @@
     },
     {
       "id": "brace",
+      "replaces": ["1c92e945d1b3a6"],
       "categoryId": "mobility",
       "sortOrder": 1,
       "name": "Brace",
-      "summary": "The dog stands still and steady so a handler can use a rigid handle for balance.",
+      "summary": "The dog stands square and steady so the handler can brace on the top of its shoulders for balance. Pressure goes on the shoulders only, never on a harness handle.",
       "steps": [
-        "Get your veterinarian's approval of the dog's size, age, and joints before starting.",
-        "Teach a solid, square stand-stay.",
-        "Introduce the brace handle and reward calm acceptance.",
-        "Apply gentle downward pressure and reward stillness.",
+        "Ask your Blue Star trainer before starting. The dog must meet Blue Star's size, weight, and age criteria (see the safety note) before any bracing pressure.",
+        "Teach a solid, square stand-stay with even weight on all four feet, in the same quiet place each time.",
+        "Place your hand directly on the top of the dog's shoulders, never on a harness handle, its neck, back, or hips, and reward calm acceptance.",
+        "Apply gentle downward pressure on the shoulders and reward stillness. The dog should tighten its muscles and lean back slightly.",
         "Increase pressure very gradually under your trainer's guidance."
       ],
       "successCriteria": [
-        "Holds a square stand under light pressure for 10 seconds.",
+        "Holds a square stand under light pressure on the shoulders for 10 seconds.",
         "Does not shift or step.",
         "Shows no signs of discomfort."
       ],
       "troubleshooting": [
         { "problem": "The dog shifts its weight or steps away.", "fix": "Reduce pressure and reward stillness at the earlier level." },
-        { "problem": "The dog seems uncomfortable.", "fix": "Stop and consult your veterinarian and trainer before continuing." }
+        { "problem": "The dog seems uncomfortable.", "fix": "Stop and report it to Blue Star staff before continuing." }
       ],
-      "safetyNote": "Mobility work can injure a dog if done incorrectly. Only train this with a qualified professional and veterinary clearance.",
+      "safetyNote": "Brace only on the top of the shoulders, never on a harness handle, the neck, back, or hips. Blue Star's criteria for a bracing dog: at least 25\" at the shoulder, a large breed dog, and at least 1/3 of your body weight (safer if more). You can begin teaching the stand at 1 to 1.5 years, but wait until the dog is 2 years old to apply bracing pressure. Only train this with your Blue Star trainer.",
       "video": { "type": "none" }
     },
     {
@@ -506,45 +516,50 @@
     {
       "id": "block",
       "since": "2026.11.2",
+      "replaces": ["1d7b81d7bb90a1"],
       "categoryId": "positioning",
       "sortOrder": 4,
-      "name": "Block",
-      "summary": "The dog stands across the front of the handler to create space from other people.",
+      "name": "Stand",
+      "summary": "The dog positions itself in front of the handler, sitting and facing them, to create space around the handler in public situations.",
       "steps": [
-        "Start with the dog at heel.",
-        "Lure it to stand sideways directly in front of your legs.",
-        "Mark and reward while it is in position.",
-        "Add the cue \"Block\" and build up a few seconds of holding.",
-        "Practice with a helper slowly walking near."
+        "Start with the dog in the heel position next to you.",
+        "Use a treat to lure the dog in a half-circle in front of you so it is sitting and facing you, with its hindquarters between 10 and 2 on a clock.",
+        "Mark with \"Yes\" and reward when it steps into position. Repeat many times.",
+        "Say \"Stand\" as you lure it into place, and reward right away.",
+        "Practice somewhere quiet first, then slowly add distractions and different people approaching you.",
+        "Teach the dog to gently bump into people to move them out of the way, and to back up into people who do not move."
       ],
       "successCriteria": [
-        "Moves into a sideways stand in front of the handler on one cue.",
+        "Moves into position in front of the handler, sitting and facing them, on one cue.",
         "Holds the position for 10 seconds.",
-        "Stays calm and does not bark at or touch the helper."
+        "Stays calm and does not bark when people approach."
       ],
       "troubleshooting": [
-        { "problem": "The dog faces you instead of standing sideways.", "fix": "Use a lure that moves across in front of your legs." },
+        { "problem": "The dog does not end up facing you.", "fix": "Lure it in a slow half-circle in front of you and repeat. Many dogs need several repetitions to learn the position." },
         { "problem": "The dog reacts to the helper.", "fix": "Ask the helper to stay farther away and come closer only as the dog stays calm." }
       ],
-      "safetyNote": "Blocking is about space, not protection. It must never be taught as guarding or aggression.",
+      "safetyNote": "Stand is about space, not protection. It must never be taught as guarding or aggression.",
       "video": { "type": "none" }
     },
     {
       "id": "cover",
       "since": "2026.11.2",
+      "replaces": ["032eac4e1cd544"],
       "categoryId": "positioning",
       "sortOrder": 5,
-      "name": "Cover (watch my back)",
-      "summary": "The dog sits or stands behind the handler, facing the other way, to give the handler a sense of space.",
+      "name": "Near (watch my back)",
+      "summary": "The dog sits or stands behind the handler, facing the other way, and touches the handler to let them know when someone comes up from behind.",
       "steps": [
-        "Stand still and lure the dog around behind you.",
-        "Help it turn to face away from you, then ask for a sit.",
-        "Mark and reward in position.",
-        "Add the cue \"Cover\" and build time in position.",
-        "Practice in a quiet line, then in busier places."
+        "Make sure the dog already knows \"Touch\" (a nose bump to your hand).",
+        "With the dog on leash, stand still and lure it behind you so it faces away from you or sits at a 45-degree angle.",
+        "Say \"Near\", mark and reward in position, and build time in position.",
+        "Ask a helper to walk up calmly behind you and make a noise, such as a clap or a snap.",
+        "When you hear the noise, say \"Touch\". When the helper sees the dog touch you, they walk away and reset.",
+        "Repeat until the dog touches you when someone approaches, without the \"Touch\" cue."
       ],
       "successCriteria": [
         "Moves behind the handler and faces away on one cue.",
+        "Touches the handler when someone comes up from behind, without being told.",
         "Holds the position for 30 seconds.",
         "Stays calm when people pass nearby."
       ],
@@ -582,6 +597,7 @@
     {
       "id": "lights",
       "since": "2026.11.2",
+      "replaces": ["11076f8231503d"],
       "categoryId": "doors",
       "sortOrder": 3,
       "name": "Turn on lights",
@@ -602,12 +618,13 @@
         { "problem": "The dog scratches the wall.", "fix": "Teach a nose push instead, or protect the wall with a clear guard." },
         { "problem": "The dog jumps on the handler instead.", "fix": "Practice the switch with the handler standing farther away." }
       ],
-      "safetyNote": "Make sure the dog can reach the switch without jumping hard on its back legs. Ask your veterinarian if unsure.",
+      "safetyNote": "Make sure the dog can reach the switch without jumping hard on its back legs. Ask your Blue Star trainer if unsure.",
       "video": { "type": "none" }
     },
     {
       "id": "tug-open",
       "since": "2026.11.2",
+      "replaces": ["1a9334ed14717b"],
       "categoryId": "doors",
       "sortOrder": 4,
       "name": "Open drawer or fridge",
@@ -628,6 +645,7 @@
         { "problem": "The dog chews the strap.", "fix": "Use a short session and swap the strap for a treat before chewing starts." },
         { "problem": "The door is too heavy.", "fix": "Choose a lighter door to start, and check the strap is firmly attached." }
       ],
+      "safetyNote": "Only teach this when Blue Star's trainers advise it. Not every dog should learn to open doors.",
       "video": { "type": "none" }
     },
     {
@@ -684,6 +702,7 @@
     {
       "id": "dpt",
       "since": "2026.11.2",
+      "replaces": ["1cdb98b0af3736"],
       "categoryId": "calming-medical",
       "sortOrder": 1,
       "name": "Deep pressure therapy (DPT)",
@@ -692,7 +711,7 @@
         "Sit on a couch or the floor and invite the dog up with a treat.",
         "Reward it for placing its front legs and chest across your lap.",
         "Build to the dog relaxing its weight onto you.",
-        "Add the cue \"Lap\" or \"Press\" and a release word.",
+        "Add the cue \"Lap\" and the release word \"okay\".",
         "Build up to 1 to 5 minutes of calm pressure."
       ],
       "successCriteria": [
@@ -709,24 +728,28 @@
     {
       "id": "find-exit",
       "since": "2026.11.2",
+      "replaces": ["1bfe0555e148e3"],
       "categoryId": "calming-medical",
       "sortOrder": 2,
-      "name": "Find the exit",
-      "summary": "The dog leads the handler to the nearest door out of a room or building.",
+      "name": "Find an Exit",
+      "summary": "The dog leads the handler to the nearest exit in public or unfamiliar places by recognizing the exit sign.",
       "steps": [
-        "Start in a small room with one door.",
-        "Say \"Find the door\" and reward when the dog moves to it.",
+        "Make sure the dog already knows \"Touch\" (a nose bump).",
+        "Hold an exit sign behind your back, then show it in different places: arm out at your side, down at your side, above your head. Say \"Find Exit\" and reward when the dog bumps the sign.",
+        "Point to an exit sign above a doorway, say \"Find Exit\", and walk through the doorway together.",
+        "Come back in through another doorway and repeat.",
         "Teach the dog to wait at the door until you catch up.",
-        "Practice in rooms with more than one door, rewarding the one you came in by.",
-        "Practice in quiet public places with your trainer."
+        "Once the dog knows the sign and where to find it, move the sign to different doorways and ask for \"Find Exit\" at least once a day. Then practice going to the nearest exit in quiet public places with your trainer."
       ],
       "successCriteria": [
-        "Leads to the exit in a familiar room on one cue.",
+        "Bumps the exit sign on \"Find Exit\".",
+        "Leads to the nearest exit on one cue.",
         "Waits at the door for the handler.",
         "Works in at least three places."
       ],
       "troubleshooting": [
-        { "problem": "The dog goes to the wrong door.", "fix": "Go back to rooms with one door, then add choices slowly." },
+        { "problem": "The dog does not look up for the sign.", "fix": "Dogs tend to look at their own eye level and below. Point to the sign to guide its eyes up, and practice looking around and up first." },
+        { "problem": "The dog goes to the wrong door.", "fix": "Go back to pointing out the exit sign above the doorway, then add choices slowly." },
         { "problem": "The dog pulls hard.", "fix": "Walk slowly and reward a loose leash on the way." }
       ],
       "video": { "type": "none" }

@@ -851,6 +851,12 @@ body.no-nav .topbar { display: none; }
   .hw-table th, .hw-table td { padding: 4px 2px; }
   .hw-remove, .no-print { display: none !important; }
   .hw-form { max-width: none; }
+  /* Printers leave out background colours, so a ticked chip would look like an
+     unticked one. On paper the real checkbox prints with its tick next to the
+     label, and the label keeps plain dark text. */
+  .hw-checks .chip input { position: static; opacity: 1; width: auto; height: auto; margin: 0 6px 0 0; }
+  .hw-checks .chip { align-items: center; }
+  .hw-checks .chip span, .hw-checks .chip input:checked + span { background: none; border-color: #999; color: #000; }
   /* The sheet is long: let it flow across pages instead of jumping to page 2. */
   .hw-form .card { break-inside: auto; }
   .hw-table tr { break-inside: avoid; }

@@ -412,9 +412,10 @@ export function validateHomework(input, weekDates) {
     const days = {};
     for (const d of weekDates) {
       const cell = r?.days?.[d] || {};
-      const times = count(cell.times, 99);
+      // The manual asks for some things, like name recall, at least 100 times a day.
+      const times = count(cell.times, 999);
       const minutes = count(cell.minutes, 600);
-      if (Number.isNaN(times)) errors[`cell-${i}-${d}-times`] = 'Times must be a whole number from 0 to 99.';
+      if (Number.isNaN(times)) errors[`cell-${i}-${d}-times`] = 'Times must be a whole number from 0 to 999.';
       if (Number.isNaN(minutes)) errors[`cell-${i}-${d}-minutes`] = 'Minutes must be a whole number from 0 to 600.';
       if (!Number.isNaN(times) && !Number.isNaN(minutes) && (times || minutes)) days[d] = { times, minutes };
     }

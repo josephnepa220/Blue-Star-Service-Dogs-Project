@@ -26,7 +26,7 @@ import { progressView } from './ui/views/progress.js';
 import { settingsView } from './ui/views/settings.js';
 import { dogFormView } from './ui/views/dogForm.js';
 
-export const APP_VERSION = '1.3.0';
+export const APP_VERSION = '1.3.1';
 
 const params = new URLSearchParams(location.search);
 // ?db=<name> uses a separate database. Automated tests rely on this.
@@ -109,8 +109,8 @@ async function boot() {
       app.user = null;
       updateShell(app);
       setTimeout(() => {
-        import('./ui/router.js').then(({ navigate }) => {
-          if (!/^#\/(login|setup|recover)\b/.test(location.hash)) navigate(`/login${reason === 'expired' ? '?expired=1' : ''}`, { replace: true });
+        import('./ui/router.js').then(({ navigate, loginPath }) => {
+          if (!/^#\/(login|setup|recover)\b/.test(location.hash)) navigate(loginPath(reason), { replace: true });
         }).catch(() => {});
       }, 0);
     },
@@ -167,7 +167,8 @@ async function boot() {
     /**
      * Adds the sample commands and Blue Star's standard tasks when they are
      * missing: at start-up, and again after "Delete all data" or a Replace
-     * restore empties the Library. Existing entries are never changed. Uses
+     * restore empties the Library. Existing entries are never changed, except
+     * that sample commands nobody has edited get corrected sample text. Uses
      * the plain repository because nobody may be signed in at that point.
      */
     async restoreBuiltInContent() {
@@ -226,8 +227,8 @@ async function boot() {
     if (!s.user) {
       app.user = null;
       await app.reload();
-      const { navigate } = await import('./ui/router.js');
-      navigate(`/login${/** @type {any} */ (s).reason === 'expired' ? '?expired=1' : ''}`, { replace: true });
+      const { navigate, loginPath } = await import('./ui/router.js');
+      navigate(loginPath(/** @type {any} */ (s).reason), { replace: true });
     }
   };
   setInterval(() => { check().catch(() => {}); }, 60000);

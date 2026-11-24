@@ -137,6 +137,18 @@ describe('weekly homework validation', () => {
     assert.ok(Object.keys(bad.errors).some((k) => k.endsWith('-times')) && Object.keys(bad.errors).some((k) => k.endsWith('-minutes')));
     assert.ok(!validateHomework({ rows: [{ label: '', days: {} }] }, week).ok, 'rows need a name');
   });
+  test('times go up to 999, so the manual\'s "at least 100 times a day" fits', () => {
+    const cell = (times) => validateHomework({ rows: [{ label: 'Dog name recall', days: { [week[0]]: { times, minutes: 20 } } }] }, week);
+    const hundred = cell('100');
+    assert.ok(hundred.ok, '100 is accepted');
+    assert.equal(hundred.value.rows[0].days[week[0]].times, 100);
+    const most = cell(999);
+    assert.ok(most.ok, '999 is accepted');
+    assert.equal(most.value.rows[0].days[week[0]].times, 999);
+    const over = cell('1000');
+    assert.ok(!over.ok, '1000 is too many');
+    assert.equal(over.errors[`cell-0-${week[0]}-times`], 'Times must be a whole number from 0 to 999.');
+  });
 });
 
 describe('accounts and sessions', () => {
@@ -499,18 +511,21 @@ describe('review fixes', () => {
 
   test('a recovery attempt hashes the code even for unknown and student names', () => withWorld(async ({ accounts }) => {
     // The same work is done whatever the name, so timing does not reveal which
-    // names are teachers with a recovery code. Compare the slowest of three
-    // tries for an unknown name with a real teacher's.
+    // names are teachers with a recovery code. Compare the total time of eight
+    // tries for an unknown name with a real teacher's, leaving out each side's
+    // slowest try. Totals, not single tries: some browsers (Firefox) round
+    // timers to about 1 ms, which is as long as one try.
     const { recoveryCode } = await accounts.createUser({ role: 'teacher', name: 'Second Teacher', username: 'tsecond', pin: 'oak-birch-27' }, { withRecoveryCode: true });
     const time = async (name, code) => {
-      let best = Infinity;
-      for (let i = 0; i < 3; i++) {
+      const tries = [];
+      for (let i = 0; i < 8; i++) {
         const t0 = performance.now();
         await accounts.recoverWithCode(name, code, 'pine-elm-638', 'pine-elm-638').catch(() => {});
-        best = Math.min(best, performance.now() - t0);
+        tries.push(performance.now() - t0);
         setNow(`${TODAY}T1${i}:00:00`);
       }
-      return best;
+      tries.sort((a, b) => a - b);
+      return tries.slice(0, -1).reduce((a, b) => a + b, 0);
     };
     const wrong = recoveryCode.replace(/^./, (ch) => (ch === 'A' ? 'B' : 'A'));
     const teacherTime = await time('tsecond', wrong);
@@ -661,5 +676,83 @@ describe('review fixes', () => {
     await as('teacher');
     await repo.importManualPack({ format: 'sdc-manual-pack', notice: '  Disclaimer:  test notice.\n Not real. ', sections: [{ id: 'a', title: 'A', body: 'B' }] });
     assert.equal((await repo.getSettings()).manualNotice, 'Disclaimer: test notice. Not real.');
+  }));
+
+  const manualPack = (ids) => ({ format: 'sdc-manual-pack', sections: ids.map((id) => ({ id, title: `Section ${id.toUpperCase()}`, body: `Text of ${id}.` })) });
+  const manualOrder = async (repo) => (await repo.listManualSections()).map((s) => s.id);
+  const assertNumbered = async (repo) => {
+    const orders = (await repo.listManualSections()).map((s) => s.sortOrder);
+    assert.deepEqual(orders, orders.map((_, i) => i + 1), 'numbered 1..n with no repeats');
+  };
+
+  test('loading the manual file again puts a deleted section back in its place', () => withWorld(async ({ repo, as }) => {
+    await as('teacher');
+    await repo.importManualPack(manualPack(['a', 'b', 'c', 'd', 'e']));
+    await repo.deleteManualSection('manual-c');
+    const res = await repo.importManualPack(manualPack(['a', 'b', 'c', 'd', 'e']));
+    assert.deepEqual(res, { added: 1, skipped: 4 });
+    assert.deepEqual(await manualOrder(repo), ['manual-a', 'manual-b', 'manual-c', 'manual-d', 'manual-e']);
+    await assertNumbered(repo);
+    // The first section has no section before it, so it goes back first.
+    await repo.deleteManualSection('manual-a');
+    await repo.importManualPack(manualPack(['a', 'b', 'c', 'd', 'e']));
+    assert.deepEqual(await manualOrder(repo), ['manual-a', 'manual-b', 'manual-c', 'manual-d', 'manual-e']);
+    await assertNumbered(repo);
+  }));
+
+  test('a section new in a later manual file goes right after the section before it', () => withWorld(async ({ repo, as }) => {
+    await as('teacher');
+    await repo.importManualPack(manualPack(['a', 'b', 'd']));
+    const res = await repo.importManualPack(manualPack(['a', 'b', 'c', 'd', 'e']));
+    assert.equal(res.added, 2);
+    assert.deepEqual(await manualOrder(repo), ['manual-a', 'manual-b', 'manual-c', 'manual-d', 'manual-e']);
+    await assertNumbered(repo);
+  }));
+
+  test("loading the manual file again keeps a teacher's own sections and edits where they are", () => withWorld(async ({ repo, raw, as }) => {
+    await as('teacher');
+    await repo.importManualPack(manualPack(['a', 'b', 'c', 'd']));
+    const mine = await repo.saveManualSection({ title: 'Our yard rules', body: 'Our own text.' });
+    assert.equal(mine.sortOrder, 5, 'a new section goes last');
+    await repo.moveManualSection(mine.id, -1);
+    await repo.moveManualSection(mine.id, -1);
+    await repo.saveManualSection({ id: 'manual-d', title: 'Section D', body: 'Edited by the teacher.' });
+    assert.deepEqual(await manualOrder(repo), ['manual-a', 'manual-b', mine.id, 'manual-c', 'manual-d']);
+    await repo.deleteManualSection('manual-b');
+    await repo.deleteManualSection('manual-c');
+    await repo.importManualPack(manualPack(['a', 'b', 'c', 'd']));
+    assert.deepEqual(await manualOrder(repo), ['manual-a', 'manual-b', 'manual-c', mine.id, 'manual-d'],
+      'B goes back after A and C after B; the teacher\'s section stays after A and before D');
+    await assertNumbered(repo);
+    const all = await repo.listManualSections();
+    assert.equal(all.length, 5, 'nothing deleted');
+    assert.equal((await raw.getManualSection(mine.id)).body, 'Our own text.');
+    assert.equal((await raw.getManualSection(mine.id)).source, 'custom');
+    assert.equal((await raw.getManualSection('manual-d')).body, 'Edited by the teacher.', "the teacher's edit is kept");
+  }));
+
+  test('a list numbered twice by an older version is numbered 1..n again, in the same order', () => withWorld(async ({ repo, db, as }) => {
+    await as('teacher');
+    const ts = `${TODAY}T08:00:00`;
+    // An older version put a restored section last, with the same number as
+    // the last one. The title breaks the tie.
+    for (const [id, title, sortOrder] of [['manual-a', 'Alpha', 1], ['manual-c', 'Charlie', 2], ['manual-b', 'Bravo', 3], ['manual-d', 'Delta', 3]]) {
+      await db.put('manualSections', { id, title, body: `Text of ${title}.`, sortOrder, source: 'manual-pack', createdAt: ts, updatedAt: ts });
+    }
+    const before = await manualOrder(repo);
+    const res = await repo.importManualPack({ format: 'sdc-manual-pack', sections: [{ id: 'a', title: 'Alpha', body: 'x' }, { id: 'b', title: 'Bravo', body: 'x' }] });
+    assert.equal(res.added, 0);
+    assert.deepEqual(await manualOrder(repo), before, 'the order on screen does not change');
+    await assertNumbered(repo);
+    assert.equal((await repo.getManualSection('manual-b')).body, 'Text of Bravo.', 'stored text is kept');
+  }));
+
+  test("a teacher's new section goes after the last one, even after a delete", () => withWorld(async ({ repo, as }) => {
+    await as('teacher');
+    await repo.importManualPack(manualPack(['a', 'b', 'c']));
+    await repo.deleteManualSection('manual-a');
+    const mine = await repo.saveManualSection({ title: 'Our yard rules', body: 'Our own text.' });
+    assert.equal(mine.sortOrder, 4, 'not the count, which would repeat C\'s number');
+    assert.deepEqual(await manualOrder(repo), ['manual-b', 'manual-c', mine.id]);
   }));
 });
