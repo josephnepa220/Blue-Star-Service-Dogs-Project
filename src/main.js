@@ -26,7 +26,7 @@ import { progressView } from './ui/views/progress.js';
 import { settingsView } from './ui/views/settings.js';
 import { dogFormView } from './ui/views/dogForm.js';
 
-export const APP_VERSION = '1.2.0';
+export const APP_VERSION = '1.3.0';
 
 const params = new URLSearchParams(location.search);
 // ?db=<name> uses a separate database. Automated tests rely on this.

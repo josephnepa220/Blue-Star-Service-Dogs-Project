@@ -312,7 +312,15 @@ describe('first run and sign-in', () => {
     state.ids.alpha = users.find((u) => u.username === ALPHA.username).id;
     state.ids.bravo = users.find((u) => u.username === BRAVO.username).id;
     await signOut();
-    assert.equal(h1(), 'Sign in');
+    assert.equal(h1(), 'Welcome to Blue Star Service Dogs', 'the first screen welcomes, then asks Teacher or Student');
+    assert.deepEqual($$('main [data-login]').map((a) => a.dataset.login), ['teacher', 'student']);
+    assert.ok(!$('main form'), 'no sign-in form until a button is chosen');
+    await rendered(() => $('main [data-login="teacher"]').click(), '/login');
+    assert.equal(h1(), 'Teacher Login');
+    assert.ok(control('Sign-in name') && control('PIN or password'));
+    await rendered(() => $('[data-action="choose-login"]').click(), '/login');
+    await rendered(() => $('main [data-login="student"]').click(), '/login');
+    assert.equal(h1(), 'Student Login');
 
     const roleMismatch = await failedSignIn('teacher', ALPHA.username, ALPHA.pin);
     assert.match(roleMismatch, /don't match a teacher account/);
@@ -512,6 +520,30 @@ describe('calendar tasks', () => {
     assert.equal(count($(`a.day-cell[data-date="${d2}"]`)), 1, 'still consistent after navigating');
   });
 
+  test('the year view shows twelve months, marks days with tasks, and opens a date or a month', async () => {
+    const tomorrow = addDays(T, 1);
+    await go(`/calendar?view=year&date=${tomorrow}`);
+    assert.equal(h1(), tomorrow.slice(0, 4));
+    assert.equal($$('.mini-month').length, 12);
+    assert.deepEqual($$('.segmented a').map(text), ['Day', 'Week', 'Month', 'Year']);
+    assert.equal($('.segmented a[aria-current="page"]').textContent, 'Year');
+    const cell = $(`a.mini-day[data-date="${tomorrow}"]`);
+    assert.ok(cell.classList.contains('has-tasks'), 'a day with a daily task is marked');
+    assert.equal($(`a.mini-day[aria-current="date"]`).dataset.date, T, 'today is marked');
+    cell.click();
+    const dlg = await openDialog();
+    assert.ok(dlg.classList.contains('date-menu-dialog'), 'tapping a day opens its date menu');
+    assert.ok($('[data-action="add-task"]', dlg), 'with Add task');
+    dlg.dispatchEvent(new (win().Event)('cancel', { cancelable: true }));
+    await dialogClosed();
+    const year = Number(tomorrow.slice(0, 4));
+    await rendered(() => $('a[aria-label="Next year"]').click(), '/calendar');
+    assert.equal(h1(), String(year + 1));
+    await rendered(() => $('a[aria-label="Previous year"]').click(), '/calendar');
+    await rendered(() => byText('.mini-month h2 a', 'March').click(), '/calendar');
+    assert.ok(win().location.hash.includes('view=month') && win().location.hash.includes(`date=${year}-03-01`), 'a month name opens that month');
+  });
+
   test('editing "this and future days" keeps earlier history and the schedule consistent', async () => {
     const tomorrow = addDays(T, 1);
     await go(`/task/${state.feedId}?d=${tomorrow}`);
@@ -628,6 +660,8 @@ describe('feedback and student access', () => {
     await app().db.put('authState', { ...s, lastActiveAt: old });
     await rendered(() => { win().location.hash = '#/calendar'; }, '/login');
     assert.ok(text(main()).includes('You were signed out after 30 minutes without use'));
+    await rendered(() => $('main [data-login="student"]').click(), '/login');
+    assert.ok(text(main()).includes('You were signed out after 30 minutes without use'), 'the note stays after choosing');
     assert.equal(await app().db.get('authState', 'session'), undefined, 'the session is removed');
     await signIn(ALPHA);
   });
@@ -798,7 +832,9 @@ describe('training library', () => {
   test('a broken video link shows a helpful fallback and the page keeps working', async () => {
     await go('/training/down/edit');
     pickRadio('videoMode', 'link');
-    setValue(control('Video link'), `${location.origin}/tests/fixtures/missing-video.mp4`);
+    // A local address that serves nothing, so the test works on any origin
+    // (plain-http network addresses only accept https or localhost links).
+    setValue(control('Video link'), 'http://localhost:1/missing-video.mp4');
     await rendered(() => $('main form').requestSubmit(), '/training/down');
     const panel = await waitFor(() => $('.video-error'), { message: 'fallback panel' });
     assert.ok(text(panel).includes("can't be played"));
@@ -1014,17 +1050,17 @@ describe('training program', () => {
 
 describe('layout and accessibility', () => {
   const teacherRoutes = () => [
-    '/', '/calendar', `/calendar?view=week&date=${T}`, `/calendar?view=day&date=${T}`,
+    '/', '/calendar', `/calendar?view=week&date=${T}`, `/calendar?view=day&date=${T}`, `/calendar?view=year&date=${T}`,
     `/task/${state.breakfastId}?d=${addDays(T, 1)}`, '/task/new', `/task/new?date=${T}`, '/training', '/training/sit', '/training/sit/edit',
     '/library/standard-tasks', '/library/standard-tasks/new', '/library/manual', `/library/manual/${state.sectionId}`,
     '/library/homework', `/library/homework?student=${state.ids.alpha}`,
     '/progress', '/settings', '/people', `/dog/${app().dog.id}`,
   ];
   const studentRoutes = () => [
-    '/', `/calendar?view=day&date=${T}`, `/task/${state.practiceId}?d=${state.practiceDate}`, '/task/new',
+    '/', `/calendar?view=day&date=${T}`, `/calendar?view=year&date=${T}`, `/task/${state.practiceId}?d=${state.practiceDate}`, '/task/new',
     '/library/standard-tasks', '/library/homework', '/progress', '/settings', '/people',
   ];
-  const signedOutRoutes = ['/login', '/login?as=teacher', '/recover'];
+  const signedOutRoutes = ['/login', '/login?as=teacher', '/login?as=student', '/recover'];
 
   async function checkWidths(routes, widths, { nav = true } = {}) {
     const problems = [];

@@ -78,6 +78,7 @@ Hash routes, so the app works from any folder or static host:
 | Route | Screen | Who |
 |---|---|---|
 | `#/setup` | Create the first teacher account (only when the device has no accounts) | Signed out |
+| `#/login` | Welcome: choose Teacher or Student | Signed out |
 | `#/login?as=student\|teacher` | Student Login and Teacher Login | Signed out |
 | `#/recover` | Reset a teacher PIN with the recovery code | Signed out |
 | `#/` | Dashboard (different for teachers and students) | Everyone |
