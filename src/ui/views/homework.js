@@ -146,7 +146,7 @@ export async function homeworkView(ctx) {
           const dayName = formatDate(d, { weekday: 'long' });
           return h('td', { class: ['hw-cell', d === t && 'is-today'] },
             h('span', { class: 'hw-pair' },
-              h('input', { type: 'number', class: 'input hw-num', inputmode: 'numeric', min: 0, max: 99, step: 1, 'data-day': d, 'data-kind': 'times', name: `cell-${i}-${d}-times`, value: c.times ? String(c.times) : '', 'aria-label': `${r.label || `Task ${i + 1}`}, ${dayName}: times`, placeholder: 'X' }),
+              h('input', { type: 'number', class: 'input hw-num', inputmode: 'numeric', min: 0, max: 999, step: 1, 'data-day': d, 'data-kind': 'times', name: `cell-${i}-${d}-times`, value: c.times ? String(c.times) : '', 'aria-label': `${r.label || `Task ${i + 1}`}, ${dayName}: times`, placeholder: 'X' }),
               h('span', { class: 'hw-slash', 'aria-hidden': 'true' }, '/'),
               h('input', { type: 'number', class: 'input hw-num', inputmode: 'numeric', min: 0, max: 600, step: 1, 'data-day': d, 'data-kind': 'minutes', name: `cell-${i}-${d}-minutes`, value: c.minutes ? String(c.minutes) : '', 'aria-label': `${r.label || `Task ${i + 1}`}, ${dayName}: minutes`, placeholder: 'M' }),
             ),

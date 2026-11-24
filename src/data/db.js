@@ -57,6 +57,9 @@ export function friendlyStorageError(err) {
   if (name === 'QuotaExceededError') {
     return new Error('This device is out of storage space for the app. Large stored videos are the usual cause. See Settings, Backup and storage.');
   }
+  if (name === 'UnknownError' && /blob|file/i.test(String(err.message || ''))) {
+    return new Error("This browser can't save video or photo files here. Private Browsing on an iPad or iPhone does this. Open the app in a normal Safari tab, or use a video link instead.");
+  }
   if (name === 'InvalidStateError' || name === 'UnknownError') {
     return new Error('The browser could not open the app storage. Private browsing mode can cause this.');
   }
@@ -130,7 +133,9 @@ export class Database {
           (err) => {
             failed = true;
             try { t.abort(); } catch { /* already finished */ }
-            reject(err);
+            // A failed request inside the transaction reaches here first, as a
+            // raw storage error; app errors (sign-in, validation) pass through.
+            reject(friendlyStorageError(err));
           },
         );
     });

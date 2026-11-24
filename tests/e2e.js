@@ -102,6 +102,23 @@ function setFiles(input, files) {
   input.dispatchEvent(new (win().Event)('change', { bubbles: true }));
 }
 
+/**
+ * A short real video for playback tests: recorded from a canvas where the
+ * browser can (MediaRecorder), otherwise a small sample file in
+ * tests/fixtures (WebM, or MP4 for browsers without WebM).
+ * @returns {Promise<{blob: Blob, name: string}>}
+ */
+async function makeTestVideo() {
+  if (typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported?.('video/webm')) {
+    return { blob: await makeWebm(), name: 'sit-demo.webm' };
+  }
+  const probe = document.createElement('video');
+  const name = probe.canPlayType('video/webm') ? 'sit-demo.webm' : 'sit-demo.mp4';
+  const res = await fetch(`fixtures/${name}`);
+  if (!res.ok) throw new Error(`Sample video ${name} could not be loaded (${res.status})`);
+  return { blob: await res.blob(), name };
+}
+
 /** Records a short real WebM video from a canvas so playback can be tested offline. */
 async function makeWebm(ms = 1500) {
   if (typeof MediaRecorder === 'undefined') throw new Error('MediaRecorder is not available in this browser, so a test video cannot be generated');
@@ -282,6 +299,8 @@ describe('first run and sign-in', () => {
   test('welcome screen validates the dog name', async () => {
     assert.equal(h1(), "Let's start with the dog");
     assert.deepEqual(audit(), []);
+    assert.ok(text($('input[name="starter"]').closest('label')).includes('hand-fed meals, walks, training practice, and daily brushing'),
+      'the starter routine is described the way it is set up');
     $('main form').requestSubmit();
     await waitFor(() => text($('[data-error-for="name"]')) === "Enter your dog's name.", { message: 'name error' });
     assert.equal(doc().activeElement, control("Your dog's name"), 'focus moves to the field with the problem');
@@ -698,6 +717,22 @@ describe('feedback and student access', () => {
       await rendered(() => { win().location.hash = `#${typed}`; }, lands);
       assert.ok(h1() && h1() !== 'Page not found', typed);
     }
+    // A trailing slash is the same address: teachers' forms stay closed to a
+    // student, and sign-in screens are not a destination once signed in.
+    await rendered(() => { win().location.hash = '#/training/new/'; }, '/training/new');
+    assert.equal(h1(), 'This page is for teachers');
+    await rendered(() => { win().location.hash = '#/login/'; }, '/');
+
+    // A session that runs out while a page is open comes back to that page.
+    await go(`/library/homework?week=${T}`);
+    const s = await app().db.get('authState', 'session');
+    await app().db.put('authState', { ...s, lastActiveAt: new Date(Date.now() - 2 * 3600 * 1000).toISOString() });
+    await rendered(() => doc().dispatchEvent(new (win().Event)('visibilitychange')), '/login');
+    assert.ok(text(main()).includes('You were signed out after 30 minutes without use'));
+    assert.ok(new URLSearchParams(win().location.hash.split('?')[1]).get('next').startsWith('/library/homework'), win().location.hash);
+    await rendered(() => $('main [data-login="student"]').click(), '/login');
+    await signInHere(ALPHA, '/library/homework');
+
     await rendered(() => { win().location.hash = '#/library/standard-tasks/bss-find-an-exit'; }, '/library/standard-tasks');
     assert.ok($$('main li, main article, main .card').some((el) => /Find an Exit/i.test(text(el))), 'a link to one standard task shows it');
   });
@@ -728,6 +763,8 @@ describe('library', () => {
     setValue($(`main [data-day="${day}"][data-kind="times"]`), '3');
     setValue($(`main [data-day="${day}"][data-kind="minutes"]`), '15');
     setValue($(`main [data-day="${addDays(day, 1)}"][data-kind="minutes"]`), '10');
+    // The manual asks for name recall at least 100 times a day.
+    setValue($(`main [data-day="${addDays(day, 1)}"][data-kind="times"]`), '100');
     assert.equal(text($('[data-total-minutes]')), '25');
     setChecked($('main input[name="checks"]'), true);
     await rendered(() => byText('main button', 'Save homework').click());
@@ -735,7 +772,47 @@ describe('library', () => {
     assert.equal(doc().activeElement?.dataset.action, 'save-homework', 'focus stays on Save, not the top of the page');
     await loadApp('/library/homework');
     assert.equal($(`main [data-day="${day}"][data-kind="times"]`).value, '3', 'kept after refresh');
+    assert.equal($(`main [data-day="${addDays(day, 1)}"][data-kind="times"]`).value, '100', '100 times a day is saved');
     assert.equal(text($('[data-total-minutes]')), '25');
+  });
+
+  test('ticked boxes on the homework sheet still show when printed', async () => {
+    // Printers leave out background colours, so a tick must not rely on the
+    // chip's blue fill. Apply the app's own print rules on screen and check
+    // the real checkbox shows, with its tick, in both groups.
+    const checked = $$('main .hw-checks input[name="checks"]').filter((b) => b.checked);
+    assert.ok(checked.length >= 1, 'the saved tick is back after refresh');
+    const health = $('main .hw-checks input[value="heartworm-prevention"]');
+    setChecked(health, true);
+    const boxes = [checked[0], health];
+    for (const b of boxes) assert.equal(win().getComputedStyle(b).opacity, '0', 'on screen the box itself is hidden behind the chip');
+    const printRules = [...doc().styleSheets].flatMap((sheet) => [...sheet.cssRules])
+      .filter((r) => r instanceof win().CSSMediaRule && /\bprint\b/.test(r.media.mediaText))
+      .flatMap((r) => [...r.cssRules].map((inner) => inner.cssText));
+    assert.ok(printRules.length > 0, 'the app has print rules');
+    const style = doc().createElement('style');
+    style.textContent = printRules.join('\n');
+    doc().head.append(style);
+    try {
+      // Chips fade between colours, so let that finish before measuring.
+      await sleep(400);
+      for (const b of boxes) {
+        const cs = win().getComputedStyle(b);
+        assert.equal(cs.opacity, '1', `the ${b.value} box prints`);
+        assert.equal(cs.position, 'static', 'next to its label, not under it');
+        const box = b.getBoundingClientRect();
+        assert.ok(box.width >= 8 && box.height >= 8, `the ${b.value} box has a size (${box.width}x${box.height})`);
+        assert.ok(b.matches(':checked'), 'and shows its tick');
+        const label = /** @type {Element} */ (b.nextElementSibling);
+        const ls = win().getComputedStyle(label);
+        assert.equal(ls.backgroundColor, 'rgba(0, 0, 0, 0)', 'no fill that the printer would drop');
+        assert.ok(ls.color !== 'rgb(255, 255, 255)', `the label is not white on white paper (${ls.color})`);
+        assert.ok(label.getBoundingClientRect().left >= box.right, 'the box sits before its label');
+      }
+    } finally {
+      style.remove();
+      setChecked(health, false);
+    }
   });
 
   test('a teacher loads the handler manual from a file and the text stays plain text', async () => {
@@ -826,8 +903,8 @@ describe('training library', () => {
     await rendered(() => byText('.video-panel button', 'Add a video').click(), '/training/sit/edit');
 
     pickRadio('videoMode', 'file');
-    const webm = await makeWebm();
-    const file = new (win().File)([webm], 'sit-demo.webm', { type: 'video/webm' });
+    const sample = await makeTestVideo();
+    const file = new (win().File)([sample.blob], sample.name, { type: sample.blob.type || (sample.name.endsWith('.mp4') ? 'video/mp4' : 'video/webm') });
     setFiles($('input[type=file][accept="video/*"]'), [file]);
     await rendered(() => $('main form').requestSubmit(), '/training/sit');
     const video = await waitFor(() => $('main video'), { message: 'video element' });

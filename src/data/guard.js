@@ -409,27 +409,42 @@ export function createGuardedRepo(raw, accounts, { onSessionEnded } = {}) {
     async moveManualSection(id, dir) { await need('library.manage'); return raw.moveLibraryItem('manualSections', id, dir); },
     /**
      * Adds sections from a handler-manual file. Sections already here (same id)
-     * are kept as they are.
+     * are kept as they are. A missing section (deleted, or new in this file)
+     * goes back to its place in the manual: right after the nearest earlier
+     * section of the file that is still here, or first if there is none. The
+     * list is then numbered 1..n again; sections a teacher added keep their
+     * place among the others.
      * @param {any} pack
      */
     async importManualPack(pack) {
       await need('library.manage');
       const problem = validateManualPack(pack);
       if (problem) throw new Error(problem);
-      const existing = new Set((await raw.listManualSections()).map((s) => s.id));
-      let order = existing.size;
       let added = 0;
       const ts = new Date().toISOString();
       await db.tx(['manualSections'], 'readwrite', async (t) => {
-        for (const s of pack.sections) {
-          const id = `manual-${s.id}`;
-          if (existing.has(id)) continue;
+        // Same order as listManualSections shows.
+        const list = (await t.getAll('manualSections'))
+          .sort((a, b) => (a.sortOrder ?? 999) - (b.sortOrder ?? 999) || String(a.title).localeCompare(String(b.title)));
+        const here = new Set(list.map((s) => s.id));
+        const packIds = pack.sections.map((s) => `manual-${s.id}`);
+        for (const [i, s] of pack.sections.entries()) {
+          const id = packIds[i];
+          if (here.has(id)) continue;
           const title = String(s.title).trim().slice(0, 120);
           const body = String(s.body).replace(/\r\n/g, '\n').trim();
           if (!title || !body) continue;
-          await t.put('manualSections', { id, title, body, sortOrder: ++order, source: 'manual-pack', createdAt: ts, updatedAt: ts });
+          let at = 0;
+          for (let j = i - 1; j >= 0; j--) {
+            if (!here.has(packIds[j])) continue;
+            at = list.findIndex((x) => x.id === packIds[j]) + 1;
+            break;
+          }
+          list.splice(at, 0, { id, title, body, sortOrder: null, source: 'manual-pack', createdAt: ts, updatedAt: ts });
+          here.add(id);
           added++;
         }
+        for (const [n, item] of list.entries()) if (item.sortOrder !== n + 1) await t.put('manualSections', { ...item, sortOrder: n + 1 });
       });
       // The manual's disclaimer and copyright line is printed on every page of
       // the paper manual. Keep it so it can be shown with the sections.

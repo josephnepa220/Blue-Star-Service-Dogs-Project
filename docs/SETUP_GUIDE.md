@@ -17,7 +17,7 @@ If the browser does not open by itself, type this into the address bar: `http://
 
 1. The first screen is **Welcome to Blue Star**. Create the teacher account: your name, a sign-in name (for example `jsmith`), and a PIN of at least 6 characters.
 2. The app shows a **recovery code**. Write it down and keep it away from the device. It is the only way to set a new teacher PIN if you forget yours. Tick the box, then press **Done**.
-3. Add your dog. Type the dog's name and press **Continue**. Leave "Add a starter routine" ticked to get meals, walks, training practice, and weekly brushing to start with. Tick "Add heartworm and flea/tick prevention" to put both on the calendar, monthly from today (you can also do this later from Home). Or press **Try it with a sample dog** to explore first.
+3. Add your dog. Type the dog's name and press **Continue**. Leave "Add a starter routine" ticked to get hand-fed meals, walks, training practice, and daily brushing to start with. Tick "Add heartworm and flea/tick prevention" to put both on the calendar, monthly from today (you can also do this later from Home). Or press **Try it with a sample dog** to explore first.
 4. Go to **Students** and press **Add a person** for each student. Give each one a sign-in name and a starting PIN (at least 4 characters).
 
 ## 3. Signing in

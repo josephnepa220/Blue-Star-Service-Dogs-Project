@@ -113,6 +113,65 @@ function inEarlierPack(pack, applied) {
   return [...pack.categories.filter(earlier), ...pack.commands.filter(earlier)].map((x) => String(x.id));
 }
 
+/**
+ * A short fingerprint of a command's content (name, summary, steps, success
+ * criteria, troubleshooting, safety note, video). The pack lists the
+ * fingerprints of the sample text it replaces under `replaces`, so a device
+ * can tell an old, unchanged sample from one somebody wrote or edited.
+ * @param {any} cmd a pack command or a stored command
+ * @returns {string}
+ */
+export function sampleFingerprint(cmd) {
+  const v = validateCommand({ ...cmd, categoryId: 'x' }).value;
+  const text = JSON.stringify([v.name, v.summary, v.steps, v.successCriteria,
+    v.troubleshooting.map((/** @type {any} */ t) => [t.problem, t.fix]), v.safetyNote, v.video]);
+  // cyrb53: a small, fast string hash. Collisions do not matter here, since
+  // only unedited samples with the same id are ever compared.
+  let h1 = 0xdeadbeef;
+  let h2 = 0x41c6ce57;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text.charCodeAt(i);
+    h1 = Math.imul(h1 ^ ch, 2654435761);
+    h2 = Math.imul(h2 ^ ch, 1597334677);
+  }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+  return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(16).padStart(14, '0');
+}
+
+/**
+ * Brings unedited sample commands up to the pack's current text. A stored
+ * command is refreshed only when it is a sample (isSample), nobody has saved
+ * it since it was added (updatedAt === createdAt), and its content matches a
+ * fingerprint the pack's command lists under `replaces`. Only the content
+ * fields change: id, category, order, sample flag and createdAt stay, and
+ * updatedAt is set back to createdAt so it still counts as unedited. Nothing
+ * is added or deleted, so a sample the user deleted stays deleted.
+ * @param {import('./repo.js').Repo} repo @param {any} pack
+ * @returns {Promise<number>} how many commands were refreshed
+ */
+export async function refreshUneditedSamples(repo, pack) {
+  const byId = new Map((pack.commands || [])
+    .filter((/** @type {any} */ c) => c && Array.isArray(c.replaces) && c.replaces.length)
+    .map((/** @type {any} */ c) => [c.id, c]));
+  if (!byId.size) return 0;
+  let refreshed = 0;
+  await repo.db.tx(['trainingCommands'], 'readwrite', async (t) => {
+    for (const cmd of await t.getAll('trainingCommands')) {
+      const next = byId.get(cmd.id);
+      if (!next || cmd.isSample !== true || !cmd.createdAt || cmd.updatedAt !== cmd.createdAt) continue;
+      if (!next.replaces.includes(sampleFingerprint(cmd))) continue;
+      const { ok, value } = validateCommand({ ...next, categoryId: cmd.categoryId });
+      if (!ok) continue;
+      const { categoryId, ...content } = value;
+      if (content.video.type === 'file') content.video = { type: 'none' };
+      await t.put('trainingCommands', { ...cmd, ...content, updatedAt: cmd.createdAt });
+      refreshed++;
+    }
+  });
+  return refreshed;
+}
+
 export async function ensureSeed(repo) {
   const settings = await repo.getSettings();
   const pack = await fetchSeedPack();
@@ -131,8 +190,10 @@ export async function ensureSeed(repo) {
     }
   }
   const res = await applyContentPack(repo, pack, { markSample: true, skipIds: [...deleted] });
+  // Samples nobody has edited get the corrected text; edited ones are left alone.
+  const commandsRefreshed = await refreshUneditedSamples(repo, pack);
   await repo.updateSettings({ seedVersionApplied: pack.version, deletedSampleIds: [...deleted] });
-  return res;
+  return { ...res, commandsRefreshed };
 }
 
 export async function fetchBlueStarPack() {
@@ -206,12 +267,15 @@ export function preventionTask(careItem, startDate) {
 /** Sample daily routine offered on first run. @param {string} startDate */
 export function starterRoutine(startDate) {
   const daily = { frequency: 'daily', interval: 1, endDate: null };
+  // Feeding and brushing notes follow the handler manual ("Feeding" and CGC
+  // Test Item 3). Only new setups get them; existing tasks are left alone.
+  const handFeeding = 'Feed by hand, twice a day, for the first couple of months, and only handlers give food and treats, unless your trainer says otherwise.';
   return [
-    { title: 'Breakfast', category: 'feeding', startDate, time: '07:00', recurrence: daily, notes: 'Adjust the time and amount to your feeding plan.' },
+    { title: 'Breakfast', category: 'feeding', startDate, time: '07:00', recurrence: daily, notes: `1 cup of food. ${handFeeding} Plus 1 cup of treats or food during the day. (Blue Star handler manual)` },
     { title: 'Morning walk', category: 'walk', startDate, time: '07:30', durationMinutes: 30, recurrence: daily },
     { title: 'Training practice', category: 'training', startDate, time: '17:00', durationMinutes: 10, recurrence: daily, notes: 'Short, upbeat sessions work best.' },
-    { title: 'Dinner', category: 'feeding', startDate, time: '18:00', recurrence: daily },
+    { title: 'Dinner', category: 'feeding', startDate, time: '18:00', recurrence: daily, notes: `1 cup of food. ${handFeeding} (Blue Star handler manual)` },
     { title: 'Evening walk', category: 'walk', startDate, time: '19:30', durationMinutes: 20, recurrence: daily },
-    { title: 'Brush coat', category: 'grooming', startDate, time: null, recurrence: { frequency: 'weekly', interval: 1, weekdays: [0], endDate: null } },
+    { title: 'Brush coat', category: 'grooming', startDate, time: null, recurrence: daily, notes: 'Daily brushing and handling is the goal, so work up to it. Start where your dog is happy to be touched, and give lots of praise and treats. (Blue Star handler manual)' },
   ];
 }

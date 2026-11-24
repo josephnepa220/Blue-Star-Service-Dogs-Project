@@ -787,7 +787,9 @@ export function createRepo(db) {
       const existing = input.id ? await db.get('manualSections', input.id) : null;
       const all = existing ? [] : await db.getAll('manualSections');
       const ts = nowIso();
-      const rec = { id: uuid(), sortOrder: all.length + 1, source: 'custom', createdAt: ts, ...(existing || {}), ...value, updatedAt: ts };
+      // After the last one: the count can repeat a number once a section is deleted.
+      const last = all.reduce((m, s) => Math.max(m, Number(s.sortOrder) || 0), 0);
+      const rec = { id: uuid(), sortOrder: last + 1, source: 'custom', createdAt: ts, ...(existing || {}), ...value, updatedAt: ts };
       await db.put('manualSections', rec);
       return rec;
     },

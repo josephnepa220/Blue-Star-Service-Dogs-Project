@@ -3,7 +3,7 @@
 import { describe, test, assert } from './runner.js';
 import { openDatabase, deleteDatabase, STORE_NAMES, BACKUP_STORE_NAMES } from '../src/data/db.js';
 import { createRepo } from '../src/data/repo.js';
-import { applyContentPack, fetchSeedPack, ensureSeed, compareVersions } from '../src/data/seed.js';
+import { applyContentPack, fetchSeedPack, ensureSeed, compareVersions, sampleFingerprint, refreshUneditedSamples } from '../src/data/seed.js';
 import { buildExport, importBackup, validateBackup, previewImport } from '../src/data/backup.js';
 import { setNow } from '../src/lib/clock.js';
 import { addDays } from '../src/lib/dates.js';
@@ -230,6 +230,7 @@ describe('repository: training', () => {
     assert.equal(first.categoriesAdded, 8);
     assert.equal(first.commandsAdded, 32);
     assert.equal(first.skipped.length, 0);
+    assert.equal(first.commandsRefreshed, 0, 'a fresh device has nothing to refresh');
     assert.equal(await ensureSeed(repo), null, 'same version is not reapplied');
     const again = await applyContentPack(repo, await fetchSeedPack());
     assert.equal(again.commandsAdded, 0);
@@ -429,6 +430,34 @@ describe('training program', () => {
     assert.equal((await db.getAll('behaviors')).length, 0);
   }));
 
+  test('the sample commands use the handler manual\'s cues and rules', async () => {
+    const pack = await fetchSeedPack();
+    const by = new Map(pack.commands.map((/** @type {any} */ c) => [c.id, c]));
+    const all = (/** @type {string} */ id) => JSON.stringify(by.get(id));
+    assert.equal(by.get('block').name, 'Stand', 'Blue Star calls it Stand');
+    assert.ok(all('block').includes('\\"Stand\\"') && !all('block').includes('\\"Block\\"'));
+    assert.ok(/sitting and facing you/.test(all('block')), "the manual's positioning");
+    assert.ok(by.get('cover').name.startsWith('Near'), 'Blue Star calls it Near');
+    assert.ok(all('cover').includes('\\"Near\\"') && /comes up from behind/.test(all('cover')), 'with its alert');
+    assert.equal(by.get('find-exit').name, 'Find an Exit');
+    assert.ok(all('find-exit').includes('\\"Find Exit\\"') && /exit sign/.test(all('find-exit')) && /nearest exit/.test(all('find-exit')));
+    assert.ok(!/came in by|Find the door/.test(all('find-exit')), 'no longer rewards the way in');
+    const brace = by.get('brace');
+    assert.ok(/shoulders only, never on a harness handle/.test(brace.summary));
+    assert.ok(!/brace handle|rigid handle/.test(all('brace')));
+    for (const rule of ['25" at the shoulder', 'large breed', '1/3 of your body weight', '2 years old']) assert.ok(brace.safetyNote.includes(rule), rule);
+    for (const id of ['open-door', 'tug-open']) assert.ok(/Only teach this when Blue Star's trainers advise it/.test(by.get(id).safetyNote), id);
+    assert.ok(all('sit').includes('\\"okay\\"') && !all('sit').includes('Free'), 'release word okay');
+    assert.ok(/dog's name before the cue/.test(all('sit')));
+    assert.ok(all('take-hold').includes('\\"Hold\\"'));
+    assert.ok(all('visit').includes('\\"Chin\\"') && !all('visit').includes('\\"Visit\\"'));
+    assert.ok(!all('dpt').includes('Press'));
+    assert.ok(/right side/.test(all('heel')) && /tap the side of your leg/.test(all('heel')) && !/Choose a side/.test(all('heel')));
+    assert.ok(/command tone/.test(all('come')) && all('come').includes('\\"Yes\\"') && !/\\"Come\\" in a happy voice/.test(all('come')));
+    assert.ok(!/veterinar/i.test(JSON.stringify(pack.commands)), 'health worries go to Blue Star staff, not a vet');
+    assert.ok(/report it to Blue Star staff/.test(all('brace')) && /Blue Star trainer/.test(by.get('lights').safetyNote));
+  });
+
   test('a version 1 database upgrades, keeps its data, and gets every store', async () => {
     const name = `sdc-test-upgrade-${Date.now()}`;
     await makeOldDatabase(name, 1, V1_STORES, { dogs: [{ id: 'd1', name: 'Old Rex', createdAt: '2026-01-01T00:00:00Z', archivedAt: null }] });
@@ -617,6 +646,28 @@ describe('training program', () => {
   }));
 });
 
+/** Sample text as pack 2026.11.2 shipped it, before the handler-manual corrections. */
+const OLD_SAMPLE_TEXT = {
+  brace: {
+    name: 'Brace',
+    summary: 'The dog stands still and steady so a handler can use a rigid handle for balance.',
+    steps: ["Get your veterinarian's approval of the dog's size, age, and joints before starting.", 'Teach a solid, square stand-stay.', 'Introduce the brace handle and reward calm acceptance.', 'Apply gentle downward pressure and reward stillness.', "Increase pressure very gradually under your trainer's guidance."],
+    successCriteria: ['Holds a square stand under light pressure for 10 seconds.', 'Does not shift or step.', 'Shows no signs of discomfort.'],
+    troubleshooting: [{ problem: 'The dog shifts its weight or steps away.', fix: 'Reduce pressure and reward stillness at the earlier level.' }, { problem: 'The dog seems uncomfortable.', fix: 'Stop and consult your veterinarian and trainer before continuing.' }],
+    safetyNote: 'Mobility work can injure a dog if done incorrectly. Only train this with a qualified professional and veterinary clearance.',
+    video: { type: 'none' },
+  },
+  block: {
+    name: 'Block',
+    summary: 'The dog stands across the front of the handler to create space from other people.',
+    steps: ['Start with the dog at heel.', 'Lure it to stand sideways directly in front of your legs.', 'Mark and reward while it is in position.', 'Add the cue "Block" and build up a few seconds of holding.', 'Practice with a helper slowly walking near.'],
+    successCriteria: ['Moves into a sideways stand in front of the handler on one cue.', 'Holds the position for 10 seconds.', 'Stays calm and does not bark at or touch the helper.'],
+    troubleshooting: [{ problem: 'The dog faces you instead of standing sideways.', fix: 'Use a lure that moves across in front of your legs.' }, { problem: 'The dog reacts to the helper.', fix: 'Ask the helper to stay farther away and come closer only as the dog stays calm.' }],
+    safetyNote: 'Blocking is about space, not protection. It must never be taught as guarding or aggression.',
+    video: { type: 'none' },
+  },
+};
+
 describe('training program: review fixes', () => {
   test('a deleted sample stays deleted when a new sample pack arrives, until restored', () => withRepo(async (repo) => {
     await ensureSeed(repo);
@@ -665,6 +716,73 @@ describe('training program: review fixes', () => {
     assert.ok(compareVersions('2026.11.1', '2026.11.2') < 0 && compareVersions('2026.11.10', '2026.11.2') > 0);
     assert.equal(compareVersions('2026.11.2', '2026.11.2'), 0);
     assert.equal(compareVersions('older-pack', '2026.11.2'), null);
+  }));
+
+  test('an unedited sample with the old text gets the corrected text when the pack updates', () => withRepo(async (repo, db) => {
+    await ensureSeed(repo);
+    const pack = await fetchSeedPack();
+    // A device that loaded the earlier pack still holds the old text.
+    for (const [id, old] of Object.entries(OLD_SAMPLE_TEXT)) {
+      const cur = await db.get('trainingCommands', id);
+      await db.put('trainingCommands', { ...cur, ...old, sortOrder: 42, updatedAt: cur.createdAt });
+      assert.ok(pack.commands.find((/** @type {any} */ c) => c.id === id).replaces.includes(sampleFingerprint(old)), `${id}: the pack knows its old text`);
+    }
+    const before = await db.get('trainingCommands', 'brace');
+    await repo.updateSettings({ seedVersionApplied: '2026.11.2' });
+    const res = await ensureSeed(repo);
+    assert.equal(res.commandsRefreshed, 2);
+    assert.equal(res.commandsAdded, 0, 'nothing is added');
+    const brace = await db.get('trainingCommands', 'brace');
+    const shipped = pack.commands.find((/** @type {any} */ c) => c.id === 'brace');
+    for (const k of ['name', 'summary', 'steps', 'successCriteria', 'troubleshooting', 'safetyNote']) assert.deepEqual(brace[k], shipped[k], k);
+    assert.deepEqual(brace.video, { type: 'none' });
+    for (const k of ['id', 'categoryId', 'sortOrder', 'isSample', 'createdAt']) assert.deepEqual(brace[k], before[k], `${k} is kept`);
+    assert.equal(brace.updatedAt, brace.createdAt, 'still counts as unedited');
+    assert.equal((await db.get('trainingCommands', 'block')).name, 'Stand');
+    assert.equal((await repo.listCommands()).length, 32);
+  }));
+
+  test('the sample refresh never touches edited samples or teachers\' own commands', () => withRepo(async (repo, db) => {
+    await ensureSeed(repo);
+    const cur = await db.get('trainingCommands', 'brace');
+    const block = await db.get('trainingCommands', 'block');
+    // Old text, but saved since it was added.
+    await db.put('trainingCommands', { ...cur, ...OLD_SAMPLE_TEXT.brace, updatedAt: '2026-11-02T11:00:00' });
+    // Unedited timestamps, but the text was changed (a save within the same second).
+    await db.put('trainingCommands', { ...block, ...OLD_SAMPLE_TEXT.block, summary: 'Our own words.', updatedAt: block.createdAt });
+    // A teacher's own command, and a sample a teacher marked as checked, both with the old text.
+    const mine = await repo.saveCommand({ ...OLD_SAMPLE_TEXT.brace, categoryId: cur.categoryId });
+    const lights = await db.get('trainingCommands', 'lights');
+    await db.put('trainingCommands', { ...lights, isSample: false, safetyNote: 'Make sure the dog can reach the switch without jumping hard on its back legs. Ask your veterinarian if unsure.', updatedAt: lights.createdAt });
+    const snapshot = JSON.stringify(await db.getAll('trainingCommands'));
+    await repo.updateSettings({ seedVersionApplied: '2026.11.2' });
+    const res = await ensureSeed(repo);
+    assert.equal(res.commandsRefreshed, 0);
+    assert.equal(JSON.stringify(await db.getAll('trainingCommands')), snapshot, 'every command is exactly as it was');
+    assert.equal((await repo.getCommand(mine.id)).name, 'Brace');
+  }));
+
+  test('a deleted sample stays deleted through the sample refresh, and the refresh runs once', () => withRepo(async (repo, db) => {
+    await ensureSeed(repo);
+    const cur = await db.get('trainingCommands', 'brace');
+    await db.put('trainingCommands', { ...cur, ...OLD_SAMPLE_TEXT.brace, updatedAt: cur.createdAt });
+    await repo.deleteCommand('block');
+    await repo.updateSettings({ seedVersionApplied: '2026.11.2' });
+    assert.equal((await ensureSeed(repo)).commandsRefreshed, 1);
+    assert.ok(!(await repo.getCommand('block')), 'not brought back');
+    const after = JSON.stringify(await db.getAll('trainingCommands'));
+    // Running it again changes nothing, with or without a version change.
+    const pack = await fetchSeedPack();
+    assert.equal(await refreshUneditedSamples(repo, pack), 0);
+    await repo.updateSettings({ seedVersionApplied: '2026.11.2' });
+    assert.equal((await ensureSeed(repo)).commandsRefreshed, 0);
+    assert.equal(JSON.stringify(await db.getAll('trainingCommands')), after);
+    assert.ok(!(await repo.getCommand('block')));
+    // The pack never lists its own current text as old text.
+    for (const c of pack.commands.filter((/** @type {any} */ x) => x.replaces)) {
+      assert.ok(c.replaces.every((/** @type {string} */ f) => /^[0-9a-f]{14}$/.test(f)), c.id);
+      assert.ok(!c.replaces.includes(sampleFingerprint(c)), c.id);
+    }
   }));
 
   test('backups need names on people and behaviors', () => withRepo(async (repo, db) => {

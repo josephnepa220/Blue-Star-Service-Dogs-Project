@@ -55,7 +55,7 @@ export async function welcomeView(ctx) {
   },
     field({ name: 'name', label: "Your dog's name", control: nameInput }),
     h('label', { class: 'checkbox' }, starter,
-      h('span', null, 'Add a starter routine: meals, walks, training practice, and weekly brushing. You can change or delete these later.')),
+      h('span', null, 'Add a starter routine: hand-fed meals, walks, training practice, and daily brushing. You can change or delete these later.')),
     h('label', { class: 'checkbox' }, prevention,
       h('span', null, "Add heartworm and flea/tick prevention to the calendar, monthly from today. Blue Star's handler manual says they must be given monthly.")),
     h('button', { type: 'submit', class: 'btn btn-primary btn-block' }, 'Continue'),

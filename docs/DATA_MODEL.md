@@ -220,7 +220,7 @@ Manual file format: `{ "format": "sdc-manual-pack", "version": 1, "title": "…"
 | team | string | ≤ 120 chars |
 | checks | string[] | ids from the weekly checklist on the paper sheet |
 | comments | string | ≤ 4000 chars |
-| rows | `{ id, label, standardTaskId, days: { 'YYYY-MM-DD': { times, minutes } } }[]` | up to 30 rows; label ≤ 60 chars; times 0–99 and minutes 0–600, whole numbers |
+| rows | `{ id, label, standardTaskId, days: { 'YYYY-MM-DD': { times, minutes } } }[]` | up to 30 rows; label ≤ 60 chars; times 0–999 and minutes 0–600, whole numbers |
 | review, reviewedBy, reviewedAt | string, string, ISO | teacher's note to the student |
 | updatedBy, createdAt, updatedAt | | |
 
@@ -260,14 +260,16 @@ IndexedDB version 3 has every store of both version 2 releases. Opening it creat
 ```json
 {
   "format": "sdc-content-pack",
-  "version": "2026.11.2",
+  "version": "2026.11.3",
   "categories": [{ "id": "basic-obedience", "name": "Basic obedience", "sortOrder": 1 }],
-  "commands": [{ "id": "sit", "categoryId": "basic-obedience", "name": "Sit", "summary": "…",
+  "commands": [{ "id": "sit", "replaces": ["19db8fa66ac06d"], "categoryId": "basic-obedience", "name": "Sit", "summary": "…",
                  "steps": ["…"], "successCriteria": ["…"], "troubleshooting": [{ "problem": "…", "fix": "…" }],
                  "video": { "type": "none" } }]
 }
 ```
-Loading a pack inserts categories and commands whose IDs are missing. It never overwrites existing records or progress. When a new pack version loads at start-up, samples listed in `settings.deletedSampleIds` are skipped. The pack has 8 categories and 32 commands.
+Loading a pack inserts categories and commands whose IDs are missing. It never overwrites existing records or progress (the one narrow exception, unedited sample text, is described below). When a new pack version loads at start-up, samples listed in `settings.deletedSampleIds` are skipped. The pack has 8 categories and 32 commands.
+
+`replaces` (optional) lists fingerprints (`sampleFingerprint` in `src/data/seed.js`) of earlier shipped text for that command. When a new pack version loads at start-up, a stored command with the same ID is brought up to the new text only when it is still a sample (`isSample`), nobody has saved it since it was added (`updatedAt === createdAt`), and its name, summary, steps, success criteria, troubleshooting, safety note and video match one of those fingerprints. Only those content fields change; ID, category, order, `isSample` and `createdAt` stay, and `updatedAt` is set back to `createdAt`. Edited samples, teachers' own commands and deleted samples are never touched. When you change a sample's text, add the fingerprint of the old text to its `replaces` list.
 
 ## Export file
 

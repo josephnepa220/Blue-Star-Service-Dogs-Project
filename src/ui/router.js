@@ -39,6 +39,22 @@ const ALIASES = /** @type {Record<string,string>} */ ({
 });
 
 /**
+ * The sign-in address for someone whose session just ended (or who opened a
+ * page while signed out): notes why, and keeps the page that was open so
+ * signing in goes straight back to it.
+ * @param {string} [reason] 'expired' shows the signed-out note
+ */
+export function loginPath(reason) {
+  const raw = location.hash.replace(/^#/, '');
+  const path = raw.split('?')[0].replace(/\/+$/, '') || '/';
+  const q = new URLSearchParams();
+  if (reason === 'expired') q.set('expired', '1');
+  if (path !== '/' && !SIGNED_OUT_PATHS.includes(path) && raw.length <= 500) q.set('next', raw);
+  const qs = q.toString();
+  return `/login${qs ? `?${qs}` : ''}`;
+}
+
+/**
  * Where to go after signing in: the page someone opened before they were
  * asked to sign in. Only an address inside this app, never a sign-in screen,
  * and never a teachers' page for a student.
@@ -47,7 +63,7 @@ const ALIASES = /** @type {Record<string,string>} */ ({
 export function safeNext(next, user) {
   if (typeof next !== 'string' || !next.startsWith('/') || next.startsWith('//') || next.length > 500) return '/';
   if (/[\\\s]/.test(next)) return '/';
-  const path = next.split('?')[0];
+  const path = next.split('?')[0].replace(/\/+$/, '') || '/';
   if (SIGNED_OUT_PATHS.includes(path) || ALIASES[path]?.startsWith('/login')) return '/';
   if (!user || (user.role !== 'teacher' && isTeacherPath(path))) return '/';
   return next;
@@ -64,7 +80,9 @@ export function addRoute(path, view) {
 export function currentLocation() {
   const raw = location.hash.replace(/^#/, '') || '/';
   const i = raw.indexOf('?');
-  const path = (i >= 0 ? raw.slice(0, i) : raw) || '/';
+  // "/training/new/" is the same screen as "/training/new", so every check
+  // (teachers only, signed-out screens) sees one spelling.
+  const path = (i >= 0 ? raw.slice(0, i) : raw).replace(/\/+$/, '') || '/';
   /** @type {Record<string,string>} */
   const query = Object.fromEntries(new URLSearchParams(i >= 0 ? raw.slice(i + 1) : ''));
   return { path, query };
@@ -126,12 +144,7 @@ export async function render({ focus = true, focusSelector } = {}) {
     if (!SIGNED_OUT_PATHS.includes(path)) {
       const users = await app.auth.countUsers();
       // Remember the page that was opened so signing in goes straight there.
-      const raw = location.hash.replace(/^#/, '');
-      const q = new URLSearchParams();
-      if (session.reason === 'expired') q.set('expired', '1');
-      if (path !== '/' && raw.length <= 500) q.set('next', raw);
-      const qs = q.toString();
-      navigate(users === 0 ? '/setup' : `/login${qs ? `?${qs}` : ''}`, { replace: true });
+      navigate(users === 0 ? '/setup' : loginPath(session.reason), { replace: true });
       return;
     }
   } else {
@@ -181,7 +194,7 @@ export async function render({ focus = true, focusSelector } = {}) {
   } catch (err) {
     if (err && err.name === 'AuthError' && (err.code === 'signed_out' || err.code === 'expired')) {
       await app.reload();
-      navigate(err.code === 'expired' ? '/login?expired=1' : '/login', { replace: true });
+      navigate(loginPath(err.code), { replace: true });
       return;
     }
     console.error(err);

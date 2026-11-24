@@ -6,9 +6,10 @@ import {
 } from '../src/lib/dates.js';
 import { isOccurrence, occurrenceDates, buildOccurrences, describeRecurrence } from '../src/lib/recurrence.js';
 import { validateTask, validateSession, validateCommand, validateDog, lines, CARE_ITEM_IDS, MANUAL_PREVENTION_RULE } from '../src/lib/validate.js';
-import { preventionTask } from '../src/data/seed.js';
+import { preventionTask, starterRoutine } from '../src/data/seed.js';
 import { parseVideoInput, mediaErrorMessage, formatBytes, embedUrl } from '../src/lib/video.js';
 import { setNow } from '../src/lib/clock.js';
+import { friendlyStorageError } from '../src/data/db.js';
 import { safeNext } from '../src/ui/router.js';
 import { preventionStatus, doseDate } from '../src/lib/prevention.js';
 
@@ -362,6 +363,24 @@ describe('training program', () => {
     }
     assert.throws(() => preventionTask('nope', '2026-11-01'), /Unknown/);
   });
+
+  test("the starter routine follows the handler manual's feeding and brushing guidance", () => {
+    const routine = starterRoutine('2026-11-02');
+    for (const t of routine) assert.ok(validateTask(t).ok, `${t.title}: ${JSON.stringify(validateTask(t).errors)}`);
+    const byTitle = Object.fromEntries(routine.map((t) => [t.title, t]));
+    for (const meal of ['Breakfast', 'Dinner']) {
+      const notes = byTitle[meal].notes;
+      assert.match(notes, /^1 cup of food\./, `${meal}: the manual's amount`);
+      assert.match(notes, /Feed by hand, twice a day, for the first couple of months/, `${meal}: hand feeding`);
+      assert.match(notes, /only handlers give food and treats, unless your trainer says otherwise/, `${meal}: the trainer decides changes`);
+      assert.ok(!/your feeding plan/.test(notes), `${meal}: the amount is no longer left to the handler`);
+    }
+    assert.match(byTitle.Breakfast.notes, /1 cup of treats or food during the day/);
+    const brush = byTitle['Brush coat'];
+    assert.equal(brush.recurrence.frequency, 'daily', "daily brushing is the manual's goal");
+    assert.match(brush.notes, /Daily brushing and handling is the goal, so work up to it/);
+    assert.equal(occurrenceDates(brush, '2026-11-02', '2026-11-08').length, 7, 'brushing shows up every day of the week');
+  });
 });
 
 describe('opening a page after signing in', () => {
@@ -380,5 +399,22 @@ describe('opening a page after signing in', () => {
       assert.equal(safeNext(bad, student), '/', String(bad));
     }
     assert.equal(safeNext('/calendar', null), '/', 'nobody signed in');
+    assert.equal(safeNext('/login/', student), '/', 'a trailing slash is the same sign-in screen');
+    assert.equal(safeNext('/people/', student), '/', 'and the same teachers page');
   });
 });
+
+describe('storage errors people can act on', () => {
+  const domError = (name, message) => Object.assign(new Error(message), { name });
+  test('a video or photo refused in Private Browsing says what to do', () => {
+    const e = friendlyStorageError(domError('UnknownError', 'Error preparing Blob/File data to be stored in object store'));
+    assert.ok(/Private Browsing/.test(e.message) && /video link/.test(e.message), e.message);
+  });
+  test('other storage errors keep their messages, and app errors pass through unchanged', () => {
+    assert.ok(/out of storage space/.test(friendlyStorageError(domError('QuotaExceededError', 'quota')).message));
+    assert.ok(/could not open the app storage/.test(friendlyStorageError(domError('UnknownError', 'Internal error')).message));
+    const auth = domError('AuthError', 'Only a teacher can change this task.');
+    assert.equal(friendlyStorageError(auth), auth);
+  });
+});
+
