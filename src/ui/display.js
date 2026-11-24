@@ -8,5 +8,5 @@ export function applyDisplaySettings(settings) {
   root.dataset.theme = settings.theme || 'system';
   const dark = settings.theme === 'dark' || (settings.theme === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
   const meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) meta.setAttribute('content', dark ? '#12161c' : '#0f6b5c');
+  if (meta) meta.setAttribute('content', dark ? '#12161c' : '#1b5cb8');
 }

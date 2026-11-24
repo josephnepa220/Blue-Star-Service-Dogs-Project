@@ -1,0 +1,136 @@
+{
+  "format": "sdc-blue-star-pack",
+  "version": 1,
+  "source": "Blue Star Service Dogs: Standard Task List",
+  "standardTasksIntro": "Our assistance dogs are trained to perform the following tasks:",
+  "taskCustomization": "We understand that each individual may have specific needs beyond the standard tasks. Our program offers the flexibility to customize training to include additional tasks based on the client’s requirements, ensuring that the dog is fully tailored to the client’s lifestyle.",
+  "disclaimer": "Completion of this course/program does not signify qualification as a certified service/assistance dog trainer by Assistance Dogs International (ADI). ADI does not approve or endorse this program.",
+  "standardTasks": [
+    {
+      "id": "bss-alarm-clock",
+      "name": "Alarm Clock",
+      "description": "Dogs alert their handler to wake up at a specific time.",
+      "sortOrder": 1
+    },
+    {
+      "id": "bss-alert-to-scent",
+      "name": "Alert to Scent",
+      "description": "Dogs are trained to respond to specific scents, including medical or environmental cues.",
+      "sortOrder": 2
+    },
+    {
+      "id": "bss-stand",
+      "name": "Stand",
+      "description": "Dogs position themselves to create space around the handler in public situations.",
+      "sortOrder": 3
+    },
+    {
+      "id": "bss-deep-pressure-stimulation-dps",
+      "name": "Deep Pressure Stimulation (DPS)",
+      "description": "Dogs apply pressure to help calm the handler during anxiety or PTSD episodes.",
+      "sortOrder": 4
+    },
+    {
+      "id": "bss-excuse-to-leave",
+      "name": "Excuse to Leave",
+      "description": "Dogs provide a non-verbal excuse for the handler to leave uncomfortable or stressful situations.",
+      "sortOrder": 5
+    },
+    {
+      "id": "bss-find-house",
+      "name": "Find (House)",
+      "description": "Dogs are trained to locate specific rooms or areas within the home.",
+      "sortOrder": 6
+    },
+    {
+      "id": "bss-find-an-exit",
+      "name": "Find an Exit",
+      "description": "Dogs help the handler locate the nearest exit in public or unfamiliar places.",
+      "sortOrder": 7
+    },
+    {
+      "id": "bss-find-notify",
+      "name": "Find/Notify",
+      "description": "Dogs locate and notify the handler of specific people or things as needed.",
+      "sortOrder": 8
+    },
+    {
+      "id": "bss-hugs-kisses",
+      "name": "Hugs/Kisses",
+      "description": "Dogs provide affection through physical contact to offer emotional support.",
+      "sortOrder": 9
+    },
+    {
+      "id": "bss-medication-reminder",
+      "name": "Medication Reminder",
+      "description": "Dogs remind the handler when it is time to take medication.",
+      "sortOrder": 10
+    },
+    {
+      "id": "bss-open-doors",
+      "name": "Open Doors",
+      "description": "Dogs are trained to open doors for the handler, either by using their nose or a tug.",
+      "sortOrder": 11
+    },
+    {
+      "id": "bss-picking-up-dropped-items",
+      "name": "Picking Up Dropped Items",
+      "description": "Dogs retrieve dropped items, such as keys, phones, or other objects.",
+      "sortOrder": 12
+    },
+    {
+      "id": "bss-pull",
+      "name": "Pull",
+      "description": "Dogs provide pulling assistance for mobility tasks.",
+      "sortOrder": 13
+    },
+    {
+      "id": "bss-rise-steady",
+      "name": "Rise & Steady",
+      "description": "Dogs assist the handler in rising from a seated position and provide balance.",
+      "sortOrder": 14
+    },
+    {
+      "id": "bss-stability",
+      "name": "Stability",
+      "description": "Dogs provide physical stability for individuals with balance challenges.",
+      "sortOrder": 15
+    },
+    {
+      "id": "bss-stay-close",
+      "name": "Stay Close",
+      "description": "Dogs stay near the handler to ensure their safety and provide comfort.",
+      "sortOrder": 16
+    },
+    {
+      "id": "bss-take-me-home",
+      "name": "Take Me Home",
+      "description": "Dogs guide the handler home or to a safe location if the handler becomes disoriented.",
+      "sortOrder": 17
+    },
+    {
+      "id": "bss-turn-lights-on",
+      "name": "Turn Lights On",
+      "description": "Dogs are trained to turn on lights by using a switch or button.",
+      "sortOrder": 18
+    },
+    {
+      "id": "bss-under",
+      "name": "Under",
+      "description": "Dogs stay under tables or other furniture to remain close to the handler in public spaces.",
+      "sortOrder": 19
+    },
+    {
+      "id": "bss-wake-up-from-nightmares",
+      "name": "Wake Up from Nightmares",
+      "description": "Dogs wake the handler from nightmares by nudging or making physical contact.",
+      "sortOrder": 20
+    },
+    {
+      "id": "bss-near",
+      "name": "Near",
+      "description": "Dogs position themselves behind the handler to let them know if someone is coming up behind them.",
+      "sortOrder": 21
+    }
+  ]
+}

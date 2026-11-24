@@ -5,13 +5,11 @@ import {
   toLocalIso, isoToLocalDate, localDateOf, formatTime, daysInMonth, compare, relativeDay,
 } from '../src/lib/dates.js';
 import { isOccurrence, occurrenceDates, buildOccurrences, describeRecurrence } from '../src/lib/recurrence.js';
-import {
-  validateTask, validateSession, validateCommand, validateDog, lines, validateHomework, validatePerson, validateBehavior,
-} from '../src/lib/validate.js';
-import { summarizeWeek, weekTargets, dayMeetsHomework } from '../src/lib/homework.js';
-import { MED_PRESETS, medPresetTask } from '../src/data/seed.js';
+import { validateTask, validateSession, validateCommand, validateDog, lines, CARE_ITEM_IDS, MANUAL_PREVENTION_RULE } from '../src/lib/validate.js';
+import { preventionTask } from '../src/data/seed.js';
 import { parseVideoInput, mediaErrorMessage, formatBytes, embedUrl } from '../src/lib/video.js';
 import { setNow } from '../src/lib/clock.js';
+import { preventionStatus, doseDate } from '../src/lib/prevention.js';
 
 const task = (over = {}) => ({
   id: 't1', dogId: 'd1', title: 'Feed', category: 'feeding', startDate: '2026-11-02', time: '07:00',
@@ -227,6 +225,78 @@ describe('validation', () => {
   });
 });
 
+describe('monthly prevention', () => {
+  const day = (date, status = 'pending', originalDate = date) => ({ taskId: 'hw', date, originalDate, status });
+  const REF = '2026-11-15';
+
+  test('a task keeps a known prevention item and drops anything else', () => {
+    const base = { title: 'Heartworm prevention', category: 'medication', startDate: REF };
+    assert.equal(validateTask({ ...base, careItem: 'heartworm-prevention' }).value.careItem, 'heartworm-prevention');
+    assert.equal(validateTask({ ...base, careItem: 'flea-tick-prevention' }).value.careItem, 'flea-tick-prevention');
+    assert.equal(validateTask({ ...base, careItem: 'vitamins' }).value.careItem, null);
+    assert.equal(validateTask(base).value.careItem, null);
+  });
+
+  test('status: not on the calendar, next due, due today, and given', () => {
+    assert.equal(preventionStatus([], REF).state, 'none');
+    const upcoming = preventionStatus([day('2026-10-20', 'completed'), day('2026-11-20')], REF);
+    assert.equal(upcoming.state, 'upcoming');
+    assert.equal(upcoming.date, '2026-11-20');
+    assert.equal(upcoming.lastGiven, '2026-10-20');
+    const dueToday = preventionStatus([day(REF)], REF);
+    assert.equal(dueToday.state, 'due-today');
+    assert.equal(dueToday.lastGiven, null);
+    const doneToday = preventionStatus([day(REF, 'completed'), day('2026-12-15')], REF);
+    assert.equal(doneToday.state, 'upcoming', 'once given today, the next month is next');
+    assert.equal(doneToday.lastGiven, REF);
+    const ended = preventionStatus([day('2026-11-01', 'completed')], REF);
+    assert.equal(ended.state, 'not-scheduled', 'given, but nothing ahead: Home says nothing is scheduled');
+    assert.equal(ended.lastGiven, '2026-11-01');
+  });
+
+  test('status: a missed dose is overdue until a later dose is given; skipped days are not', () => {
+    const missed = preventionStatus([day('2026-10-01', 'completed'), day('2026-11-01'), day('2026-12-01')], REF);
+    assert.equal(missed.state, 'overdue');
+    assert.equal(missed.date, '2026-11-01');
+    assert.equal(missed.occ?.date, '2026-11-01', 'links to the missed day so it can be marked');
+    const covered = preventionStatus([day('2026-10-01'), day('2026-11-01', 'completed'), day('2026-12-01')], REF);
+    assert.equal(covered.state, 'upcoming', 'an older open day is covered by a later dose');
+    const skipped = preventionStatus([day('2026-10-01', 'completed'), day('2026-11-01', 'skipped'), day('2026-12-01')], REF);
+    assert.equal(skipped.state, 'upcoming');
+    assert.equal(skipped.lastGiven, '2026-10-01', 'a skipped day is not a dose');
+    assert.equal(skipped.skipped, '2026-11-01', 'but the skipped month is still reported');
+    const thenGiven = preventionStatus([day('2026-11-01', 'skipped'), day('2026-11-10', 'completed'), day('2026-12-01')], REF);
+    assert.equal(thenGiven.skipped, null, 'a later dose clears it');
+    // Two students' tasks for the same item: the open day of either one counts.
+    const two = preventionStatus([day('2026-11-03', 'completed'), { taskId: 'b', date: '2026-11-10', originalDate: '2026-11-10', status: 'pending' }], REF);
+    assert.equal(two.state, 'overdue');
+  });
+
+  test('status: a dose marked ahead of time counts on the day it was marked', () => {
+    assert.equal(doseDate({ occurrenceDate: '2026-11-20', scheduledDateSnapshot: '2026-11-20', completedAt: '2026-11-14T09:00:00' }), '2026-11-14');
+    assert.equal(doseDate({ occurrenceDate: '2026-11-01', scheduledDateSnapshot: '2026-11-01', completedAt: '2026-11-03T09:00:00' }), '2026-11-01', 'marked late: the scheduled day');
+    assert.equal(doseDate({ occurrenceDate: '2026-11-01', scheduledDateSnapshot: '2026-11-04', completedAt: '2026-11-05T09:00:00' }), '2026-11-04', 'a moved day counts on its new date');
+    const early = preventionStatus([day('2026-11-20', 'completed')], REF, ['2026-11-14']);
+    assert.equal(early.lastGiven, '2026-11-14');
+    assert.equal(early.state, 'not-scheduled', 'it is on the calendar, so Home never offers to add it again');
+    const moved = preventionStatus([day('2026-11-14', 'completed', '2026-11-20'), day('2026-12-20')], REF);
+    assert.equal(moved.lastGiven, '2026-11-14', 'a day moved earlier counts on the day it moved to');
+    assert.equal(moved.state, 'upcoming');
+  });
+
+  test('status: doses on record count even when the schedule no longer has their day', () => {
+    // Given on the 2nd, then the whole series moved to the 28th.
+    const s = preventionStatus([day('2026-11-28')], '2026-11-03', ['2026-11-02']);
+    assert.equal(s.state, 'upcoming');
+    assert.equal(s.lastGiven, '2026-11-02');
+    // Long gaps: the last dose is found however old it is.
+    const gap = preventionStatus([day('2026-09-23'), day('2026-10-23'), day('2026-11-23'), day('2026-12-23')], '2026-12-01', ['2026-08-23']);
+    assert.equal(gap.state, 'overdue');
+    assert.equal(gap.date, '2026-09-23', 'overdue since the first missed day');
+    assert.equal(gap.lastGiven, '2026-08-23');
+  });
+});
+
 describe('video links', () => {
   test('recognizes YouTube links in every common form', () => {
     for (const link of [
@@ -266,66 +336,29 @@ describe('video links', () => {
   });
 });
 
+// From the training-program release: repetitions on practice logs, and
+// monthly medication tasks (now the handler manual's monthly prevention).
 describe('training program', () => {
-  const week = ['2026-11-01', '2026-11-02', '2026-11-03', '2026-11-04', '2026-11-05', '2026-11-06', '2026-11-07'];
-
-  test('weekly homework adds up repetitions and minutes per command per day', () => {
-    const sessions = [
-      { commandId: 'sit', practicedOn: '2026-11-02', reps: 5, durationMinutes: 3 },
-      { commandId: 'sit', practicedOn: '2026-11-02', reps: 6, durationMinutes: null },
-      { commandId: 'sit', practicedOn: '2026-11-04', reps: null, durationMinutes: 10 },
-      { commandId: 'down', practicedOn: '2026-11-07', reps: 2, durationMinutes: 1 },
-      { commandId: 'sit', practicedOn: '2026-11-08', reps: 99, durationMinutes: 99 },
-    ];
-    const w = summarizeWeek(sessions, week);
-    assert.deepEqual(w.get('sit').days['2026-11-02'], { reps: 11, minutes: 3, sessions: 2 });
-    assert.deepEqual(w.get('sit').days['2026-11-04'], { reps: 0, minutes: 10, sessions: 1 });
-    assert.equal(w.get('sit').reps, 11, 'the day after the week is not counted');
-    assert.equal(w.get('sit').minutes, 13);
-    assert.equal(w.get('down').sessions, 1);
-    assert.equal(w.size, 2);
-  });
-
-  test('a day meets homework only when every assigned target is reached', () => {
-    const hw = { repsPerDay: 10, minutesPerDay: 5 };
-    assert.ok(dayMeetsHomework({ reps: 10, minutes: 5, sessions: 1 }, hw));
-    assert.ok(!dayMeetsHomework({ reps: 10, minutes: 4, sessions: 1 }, hw));
-    assert.ok(!dayMeetsHomework({ reps: 9, minutes: 30, sessions: 2 }, hw));
-    assert.ok(dayMeetsHomework({ reps: 0, minutes: 5, sessions: 1 }, { repsPerDay: null, minutesPerDay: 5 }));
-    assert.ok(!dayMeetsHomework(undefined, hw));
-    assert.ok(!dayMeetsHomework({ reps: 5, minutes: 5, sessions: 1 }, null));
-    assert.deepEqual(weekTargets(hw), { reps: 70, minutes: 35 });
-    assert.deepEqual(weekTargets({ repsPerDay: null, minutesPerDay: 4 }), { reps: null, minutes: 28 });
-  });
-
-  test('homework, people, behaviors, and repetitions are validated', () => {
-    assert.ok(validateHomework({ repsPerDay: '10', minutesPerDay: '' }).ok);
-    assert.deepEqual(validateHomework({ repsPerDay: '10', minutesPerDay: '' }).value, { repsPerDay: 10, minutesPerDay: null });
-    assert.ok(validateHomework({ repsPerDay: '', minutesPerDay: '' }).errors.repsPerDay, 'needs at least one target');
-    assert.ok(validateHomework({ repsPerDay: '0' }).errors.repsPerDay);
-    assert.ok(validateHomework({ minutesPerDay: '241' }).errors.minutesPerDay);
-    assert.ok(validateHomework({ repsPerDay: '2.5' }).errors.repsPerDay);
-    assert.ok(validatePerson({ name: 'Sam', role: 'trainer' }).ok);
-    assert.ok(validatePerson({ name: ' ', role: 'trainer' }).errors.name);
-    assert.ok(validatePerson({ name: 'Sam', role: 'warden' }).errors.role);
-    assert.ok(validateBehavior({ name: 'x'.repeat(81) }).errors.name);
-    const s = validateSession({ practicedOn: '2026-11-01', result: 'good', reps: '12', handlerId: ' p1 ' });
+  test('practice repetitions are validated', () => {
+    const s = validateSession({ practicedOn: '2026-11-01', result: 'good', reps: '12' });
     assert.ok(s.ok);
     assert.equal(s.value.reps, 12);
-    assert.equal(s.value.handlerId, 'p1');
     assert.ok(validateSession({ practicedOn: '2026-11-01', result: 'good', reps: '501' }).errors.reps);
+    assert.ok(validateSession({ practicedOn: '2026-11-01', result: 'good', reps: '2.5' }).errors.reps);
     assert.equal(validateSession({ practicedOn: '2026-11-01', result: 'good' }).value.reps, null);
   });
 
-  test('preventive medication presets repeat monthly on the start day', () => {
-    for (const p of MED_PRESETS) {
-      const t = medPresetTask(p.id, '2026-11-30');
+  test('monthly prevention tasks repeat monthly on the start day', () => {
+    for (const item of CARE_ITEM_IDS) {
+      const t = preventionTask(item, '2026-11-30');
       const v = validateTask(t);
-      assert.ok(v.ok, `${p.id}: ${JSON.stringify(v.errors)}`);
+      assert.ok(v.ok, `${item}: ${JSON.stringify(v.errors)}`);
       assert.equal(t.category, 'medication');
+      assert.equal(v.value.careItem, item, 'counts on Home under Monthly prevention');
+      assert.ok(t.notes.includes(MANUAL_PREVENTION_RULE), "the handler manual's rule is in the description");
       assert.deepEqual(occurrenceDates({ ...t, recurrence: v.value.recurrence }, '2026-11-01', '2027-03-31'),
         ['2026-11-30', '2026-12-30', '2027-01-30', '2027-02-28', '2027-03-30'], 'short months fall on the last day');
     }
-    assert.throws(() => medPresetTask('nope', '2026-11-01'), /Unknown/);
+    assert.throws(() => preventionTask('nope', '2026-11-01'), /Unknown/);
   });
 });

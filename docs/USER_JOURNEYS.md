@@ -20,6 +20,14 @@ flowchart TD
     K -- No --> H
 ```
 
+## 1b. Monthly heartworm and flea/tick prevention
+
+1. A teacher opens **Home**. Under **Monthly prevention**, Heartworm prevention says it is not on the calendar yet.
+2. The teacher taps **Add to calendar**. The task form opens filled in: "Heartworm prevention", Medication, monthly on today's date, for everyone, and the manual's rule as the description. They tap **Save task**.
+3. Home now shows **Due today**. The student who gives the dose taps the name, then **Mark done**.
+4. Home shows **Last given today** and **Next due** next month. If a month is missed, Home shows **Overdue since** that day until a dose is marked.
+5. The same steps work for Flea/tick prevention.
+
 ## 2. Log a training session
 
 ```mermaid
@@ -43,19 +51,19 @@ flowchart TD
 
 ```mermaid
 flowchart TD
-    A[Calendar, month view] --> B[Tap a day] --> C[Day view] --> D[Add task]
+    A[Calendar, month view] --> B[Tap a day] --> C[Date menu] --> D[Add task, due date filled in]
     D --> E[Category Appointment, title, time, location]
     E --> F{Valid?}
     F -- No --> G[Error under the field, focus moves there] --> E
     F -- Yes --> H[Saved]
-    H --> I[Shown in day, week, month, Dashboard, Care Tracker]
+    H --> I[Shown in day, week, month, and Home]
 ```
 
 ## 4. Repeating task and one-day reschedule
 
 ```mermaid
 flowchart TD
-    A[Care Tracker, Add task] --> B[Feed, Feeding, Repeat every day, 07:00]
+    A[Calendar, Add task] --> B[Feed, Feeding, Repeat every day, 07:00]
     B --> C[Saved, appears every day]
     C --> D[Open the occurrence on a holiday]
     D --> E[Reschedule] --> F[Pick new date and time]

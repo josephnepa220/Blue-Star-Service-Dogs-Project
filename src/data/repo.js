@@ -5,11 +5,11 @@ import {
   nowIso, today, addDays, compare, isValidDate, isValidTime, isoToLocalDate,
 } from '../lib/dates.js';
 import {
-  buildOccurrences, makeOccurrence, isOccurrence,
+  buildOccurrences, makeOccurrence, isOccurrence, occurrenceDates,
 } from '../lib/recurrence.js';
 import {
-  validateTask, validateDog, validateCommand, validateSession, validatePerson, validateHomework, validateBehavior,
-  PROGRESS_STATES, CATEGORY_IDS,
+  validateTask, validateDog, validateCommand, validateSession, validateFeedback, validateStandardTask,
+  validateManualSection, validateHomework, PROGRESS_STATES, CATEGORY_IDS, CARE_ITEMS, CARE_ITEM_BOTH,
 } from '../lib/validate.js';
 import { MAX_VIDEO_BYTES } from '../lib/video.js';
 import { STORE_NAMES } from './db.js';
@@ -24,12 +24,55 @@ export const DEFAULT_SETTINGS = Object.freeze({
   showSampleContent: true,
   lastExportAt: null,
   seedVersionApplied: null,
-  activePersonId: null,
+  blueStarContentApplied: null,
+  /** The handler manual's disclaimer and copyright line, from the manual file. */
+  manualNotice: null,
   /** sample command and category IDs the user deleted, so a new sample pack does not bring them back */
   deletedSampleIds: /** @type {string[]} */ ([]),
 });
 
+/** @typedef {(task: any) => boolean} TaskFilter */
+/** @type {TaskFilter} */
+const ALL_TASKS = () => true;
+
 export const OVERDUE_LOOKBACK_DAYS = 7;
+
+/**
+ * The monthly medication tasks the training-program release's presets made
+ * (its Add task buttons and its welcome checkbox), by their exact title. They
+ * are the same prevention Home tracks, so they are linked to it.
+ */
+export const TRAINING_PROGRAM_PRESETS = {
+  'heartworm prevention': CARE_ITEMS[0].id,
+  'flea and tick prevention': CARE_ITEMS[1].id,
+  'flea, tick, and heartworm prevention': CARE_ITEM_BOTH.id,
+};
+
+/**
+ * Links the training-program release's medication preset tasks to
+ * "Monthly prevention" on Home, so their doses count and Home does not offer
+ * to add the same medication again. Only a task that was never marked either
+ * way (no careItem field at all) is changed: a Medication task that repeats
+ * every month and whose title is one of the presets' (ignoring capitals and
+ * spaces at either end). Runs at start-up and after every restore; running it
+ * again changes nothing. A teacher can unlink a task with "Counts as: Nothing".
+ * @param {any} db
+ * @returns {Promise<number>} how many tasks were linked
+ */
+export async function linkTrainingProgramPresets(db) {
+  let linked = 0;
+  await db.tx(['careTasks'], 'readwrite', async (/** @type {any} */ t) => {
+    for (const task of await t.getAll('careTasks')) {
+      const r = task.recurrence;
+      if ('careItem' in task || task.category !== 'medication' || r?.frequency !== 'monthly' || (r.interval ?? 1) !== 1) continue;
+      const item = /** @type {Record<string,string>} */ (TRAINING_PROGRAM_PRESETS)[String(task.title || '').trim().toLowerCase()];
+      if (!item) continue;
+      await t.put('careTasks', { ...task, careItem: item });
+      linked++;
+    }
+  });
+  return linked;
+}
 
 export class ValidationError extends Error {
   /** @param {Record<string,string>} errors */
@@ -106,7 +149,7 @@ export function createRepo(db) {
     },
     /** @param {string} id */
     async deleteDogPermanently(id) {
-      await db.tx(['dogs', 'careTasks', 'taskOverrides', 'taskCompletions', 'commandProgress', 'trainingSessions', 'behaviorChecks', 'settings'], 'readwrite', async (t) => {
+      await db.tx(['dogs', 'careTasks', 'taskOverrides', 'taskCompletions', 'commandProgress', 'trainingSessions', 'settings', 'taskFeedback', 'homework', 'behaviorChecks'], 'readwrite', async (t) => {
         for (const b of await t.getAllBy('behaviorChecks', 'dogId', id)) await t.delete('behaviorChecks', b.id);
         const tasks = await t.getAllBy('careTasks', 'dogId', id);
         for (const task of tasks) {
@@ -116,6 +159,8 @@ export function createRepo(db) {
         for (const c of await t.getAllBy('taskCompletions', 'dogId', id)) await t.delete('taskCompletions', c.id);
         for (const p of await t.getAllBy('commandProgress', 'dogId', id)) await t.delete('commandProgress', p.id);
         for (const s of await t.getAllBy('trainingSessions', 'dogId', id)) await t.delete('trainingSessions', s.id);
+        for (const f of await t.getAllBy('taskFeedback', 'dogId', id)) await t.delete('taskFeedback', f.id);
+        for (const hw of await t.getAllBy('homework', 'dogId', id)) await t.delete('homework', hw.id);
         await t.delete('dogs', id);
         const settings = await t.get('settings', 'app');
         if (settings && settings.activeDogId === id) await t.put('settings', { ...settings, activeDogId: null });
@@ -138,13 +183,14 @@ export function createRepo(db) {
     },
     /** @param {string} id */
     getTask(id) { return db.get('careTasks', id); },
-    /** @param {string} dogId @param {any} input */
-    async createTask(dogId, input) {
+    /** @param {string} dogId @param {any} input @param {{createdBy?: string|null}} [opts] */
+    async createTask(dogId, input, { createdBy = null } = {}) {
       if (!dogId) throw new Error('Add a dog before adding tasks.');
+      if (!(await db.get('dogs', dogId))) throw new Error('That dog profile no longer exists.');
       const { ok, errors, value } = validateTask(input);
       if (!ok) throw new ValidationError(errors);
       const ts = nowIso();
-      const task = { id: uuid(), dogId, ...value, archivedAt: null, createdAt: ts, updatedAt: ts };
+      const task = { id: uuid(), dogId, ...value, createdBy, archivedAt: null, createdAt: ts, updatedAt: ts };
       await db.put('careTasks', task);
       return task;
     },
@@ -155,31 +201,60 @@ export function createRepo(db) {
       const { ok, errors, value } = validateTask({ ...existing, ...input });
       if (!ok) throw new ValidationError(errors);
       const task = { ...existing, ...value, updatedAt: nowIso() };
+      if (!existing.recurrence && !isOccurrence(task, existing.startDate)) {
+        // A one-off task whose day is no longer on the schedule (moved, or
+        // turned into a repeating task that starts elsewhere). A day already
+        // marked done must be unmarked first, as with Reschedule. Its feedback
+        // moves to the new first day, so links to it still open the task.
+        const target = task.recurrence
+          ? (occurrenceDates(task, task.startDate, addDays(task.startDate, 400))[0] || null)
+          : task.startDate;
+        await db.tx(['careTasks', 'taskFeedback', 'taskCompletions'], 'readwrite', async (t) => {
+          if (await t.get('taskCompletions', occurrenceKey(id, existing.startDate))) {
+            throw new ValidationError({ startDate: 'Mark this task as not done before changing its date.' });
+          }
+          await t.put('careTasks', task);
+          if (!target) return;
+          for (const f of await t.getAllBy('taskFeedback', 'taskId', id)) {
+            if (f.occurrenceDate === existing.startDate) await t.put('taskFeedback', { ...f, occurrenceDate: target });
+          }
+        });
+        return task;
+      }
       await db.put('careTasks', task);
       return task;
     },
 
-    /** @param {string} dogId */
-    async loadSchedule(dogId) {
-      const [tasks, overrides, completions] = await Promise.all([
+    /**
+     * Tasks, overrides, and completions for one dog. `filter` keeps only some
+     * tasks (used to show each person only what they may see).
+     * @param {string} dogId @param {{filter?: TaskFilter}} [opts]
+     */
+    async loadSchedule(dogId, { filter = ALL_TASKS } = {}) {
+      const [allTasks, overrides, completions] = await Promise.all([
         db.getAllBy('careTasks', 'dogId', dogId),
         db.getAll('taskOverrides'),
         db.getAllBy('taskCompletions', 'dogId', dogId),
       ]);
+      const tasks = allTasks.filter(filter);
       const ids = new Set(tasks.map((t) => t.id));
-      return { tasks, overrides: overrides.filter((o) => ids.has(o.taskId)), completions };
+      return {
+        tasks,
+        overrides: overrides.filter((o) => ids.has(o.taskId)),
+        completions: filter === ALL_TASKS ? completions : completions.filter((c) => ids.has(c.taskId)),
+      };
     },
-    /** @param {string} dogId @param {string} from @param {string} to */
-    async getOccurrences(dogId, from, to) {
-      const s = await repo.loadSchedule(dogId);
+    /** @param {string} dogId @param {string} from @param {string} to @param {{filter?: TaskFilter}} [opts] */
+    async getOccurrences(dogId, from, to, opts = {}) {
+      const s = await repo.loadSchedule(dogId, opts);
       return buildOccurrences({ ...s, from, to });
     },
     /**
      * Pending occurrences from the last few days, ignoring days before the task existed.
-     * @param {string} dogId @param {string} [ref]
+     * @param {string} dogId @param {string} [ref] @param {{filter?: TaskFilter}} [opts]
      */
-    async getOverdue(dogId, ref = today()) {
-      const s = await repo.loadSchedule(dogId);
+    async getOverdue(dogId, ref = today(), opts = {}) {
+      const s = await repo.loadSchedule(dogId, opts);
       const occ = buildOccurrences({ ...s, from: addDays(ref, -OVERDUE_LOOKBACK_DAYS), to: addDays(ref, -1) });
       return occ.filter((o) => o.status === 'pending' && compare(o.date, isoToLocalDate(o.task.createdAt)) >= 0);
     },
@@ -200,8 +275,9 @@ export function createRepo(db) {
     /**
      * Mark an occurrence completed or skipped, keeping a snapshot for history.
      * @param {string} taskId @param {string} originalDate @param {'completed'|'skipped'} status @param {string} [note]
+     * @param {{completedBy?: string|null}} [opts]
      */
-    async setStatus(taskId, originalDate, status, note = '') {
+    async setStatus(taskId, originalDate, status, note = '', { completedBy = null } = {}) {
       const task = await db.get('careTasks', taskId);
       if (!task) throw new Error('This task no longer exists.');
       if (!isOccurrence(task, originalDate)) throw new Error('This task is not scheduled on that day.');
@@ -220,6 +296,7 @@ export function createRepo(db) {
         titleSnapshot: occ.title,
         categorySnapshot: task.category,
         scheduledDateSnapshot: occ.date,
+        completedBy,
       };
       await db.put('taskCompletions', record);
       return record;
@@ -313,9 +390,9 @@ export function createRepo(db) {
         throw new ValidationError({ startDate: 'For "this and future days", the start date cannot be earlier than the day you are editing.' });
       }
       const ts = nowIso();
-      const newTask = { ...value, id: uuid(), dogId: task.dogId, archivedAt: null, createdAt: ts, updatedAt: ts };
+      const newTask = { ...value, id: uuid(), dogId: task.dogId, createdBy: task.createdBy ?? null, archivedAt: null, createdAt: ts, updatedAt: ts };
       const oldTask = { ...task, recurrence: { ...task.recurrence, endDate: addDays(originalDate, -1) }, updatedAt: ts };
-      await db.tx(['careTasks', 'taskOverrides', 'taskCompletions'], 'readwrite', async (t) => {
+      await db.tx(['careTasks', 'taskOverrides', 'taskCompletions', 'taskFeedback'], 'readwrite', async (t) => {
         await t.put('careTasks', oldTask);
         await t.put('careTasks', newTask);
         // Carry later per-day changes and completions over when the new series still has that day.
@@ -332,6 +409,11 @@ export function createRepo(db) {
             await t.delete('taskCompletions', c.id);
             await t.put('taskCompletions', { ...c, id: occurrenceKey(newTask.id, c.occurrenceDate), taskId: newTask.id });
           }
+        }
+        // Feedback about later days follows those days into the new series.
+        for (const f of await t.getAllBy('taskFeedback', 'taskId', taskId)) {
+          if (compare(f.occurrenceDate, originalDate) < 0) continue;
+          if (isOccurrence(newTask, f.occurrenceDate)) await t.put('taskFeedback', { ...f, taskId: newTask.id });
         }
       });
       const nextDate = isOccurrence(newTask, originalDate) ? originalDate : newTask.startDate;
@@ -487,7 +569,7 @@ export function createRepo(db) {
     },
     /**
      * @param {string} dogId @param {string} commandId
-     * @param {{state?:string, isFavorite?:boolean, notes?:string, homework?:any, signOff?:any}} patch
+     * @param {{state?:string, isFavorite?:boolean, notes?:string, signOff?:any}} patch
      */
     async updateProgress(dogId, commandId, patch) {
       if (patch.state !== undefined && !PROGRESS_STATES.some((p) => p.id === patch.state)) {
@@ -502,127 +584,36 @@ export function createRepo(db) {
       await db.put('commandProgress', next);
       return next;
     },
-    /** @param {string} dogId @param {string} commandId @param {any} input */
-    async logSession(dogId, commandId, input) {
+    /** @param {string} dogId @param {string} commandId @param {any} input @param {{loggedBy?: string|null}} [opts] */
+    async logSession(dogId, commandId, input, { loggedBy = null } = {}) {
       const cmd = await db.get('trainingCommands', commandId);
       if (!cmd) throw new Error('This command no longer exists.');
       const { ok, errors, value } = validateSession(input);
       if (!ok) throw new ValidationError(errors);
-      const person = value.handlerId ? await db.get('people', value.handlerId) : null;
-      const session = {
-        id: uuid(), dogId, commandId, ...value, handlerId: person ? person.id : null,
-        handlerNameSnapshot: person ? person.name : '', loggedAt: nowIso(), commandNameSnapshot: cmd.name,
-      };
+      const session = { id: uuid(), dogId, commandId, ...value, loggedAt: nowIso(), commandNameSnapshot: cmd.name, loggedBy };
       await db.put('trainingSessions', session);
       return session;
     },
     /**
-     * Assigns daily homework for one command, or clears it with null.
-     * @param {string} dogId @param {string} commandId @param {{repsPerDay?:any, minutesPerDay?:any}|null} input
+     * Records that a teacher (Blue Star's trainer) reviewed and signed off a
+     * command for a dog. Never changes the progress level. The name is kept
+     * with the record, so it still reads right if the account is renamed or
+     * turned off. Sign-offs saved before accounts existed name a trainer from
+     * the old handlers-and-trainers list the same way.
+     * @param {string} dogId @param {string} commandId @param {{id: string, name: string}|null} by null removes the sign-off
      */
-    async setHomework(dogId, commandId, input) {
+    async signOff(dogId, commandId, by) {
       if (!(await db.get('trainingCommands', commandId))) throw new Error('This command no longer exists.');
-      if (input === null) return repo.updateProgress(dogId, commandId, { homework: null });
-      const { ok, errors, value } = validateHomework(input);
-      if (!ok) throw new ValidationError(errors);
-      return repo.updateProgress(dogId, commandId, { homework: value });
-    },
-    /**
-     * Records that a trainer reviewed and signed off a command. Never changes the progress level.
-     * @param {string} dogId @param {string} commandId @param {string|null} trainerId null removes the sign-off
-     */
-    async signOff(dogId, commandId, trainerId) {
-      if (trainerId === null) return repo.updateProgress(dogId, commandId, { signOff: null });
-      const trainer = await db.get('people', trainerId);
-      if (!trainer || trainer.role !== 'trainer' || trainer.archivedAt) throw new ValidationError({ trainerId: 'Choose a trainer.' });
-      return repo.updateProgress(dogId, commandId, { signOff: { trainerId, trainerName: trainer.name, signedOn: today() } });
+      if (by === null) return repo.updateProgress(dogId, commandId, { signOff: null });
+      if (!by || typeof by.id !== 'string' || typeof by.name !== 'string') throw new ValidationError({ trainerId: 'Sign in as a teacher to sign off.' });
+      return repo.updateProgress(dogId, commandId, { signOff: { trainerId: by.id, trainerName: by.name, signedOn: today() } });
     },
 
-    // ---------------- People (handlers and trainers) ----------------
-    async listPeople({ includeArchived = false } = {}) {
-      const all = await db.getAll('people');
-      return all.filter((p) => includeArchived || !p.archivedAt).sort((a, b) => a.name.localeCompare(b.name));
-    },
+    /** See linkTrainingProgramPresets above. */
+    linkTrainingProgramPresets() { return linkTrainingProgramPresets(db); },
+
     /** @param {string} id */
-    getPerson(id) { return db.get('people', id); },
-    /** @param {any} input */
-    async savePerson(input) {
-      const { ok, errors, value } = validatePerson(input);
-      if (!ok) throw new ValidationError(errors);
-      const existing = input.id ? await db.get('people', input.id) : null;
-      const ts = nowIso();
-      const person = { id: uuid(), createdAt: ts, archivedAt: null, ...(existing || {}), ...value, updatedAt: ts };
-      await db.put('people', person);
-      return person;
-    },
-    /** Archived people stay on past records. @param {string} id @param {boolean} [archived] */
-    async archivePerson(id, archived = true) {
-      const p = await db.get('people', id);
-      if (!p) throw new Error('That person no longer exists.');
-      const ts = nowIso();
-      await db.tx(['people', 'settings'], 'readwrite', async (t) => {
-        await t.put('people', { ...p, archivedAt: archived ? ts : null, updatedAt: ts });
-        const s = await t.get('settings', 'app');
-        if (archived && s && s.activePersonId === id) await t.put('settings', { ...s, activePersonId: null });
-      });
-    },
-    /** Who new practice and checklist entries are recorded for: the chosen person, else the dog's handler. @param {any} dog */
-    async currentPersonId(dog) {
-      const s = await repo.getSettings();
-      const pick = s.activePersonId || dog?.handlerId || null;
-      if (!pick) return null;
-      const p = await db.get('people', pick);
-      return p && !p.archivedAt ? p.id : null;
-    },
-
-    // ---------------- Behavior checklist ----------------
-    async listBehaviors({ includeArchived = false } = {}) {
-      const all = await db.getAll('behaviors');
-      return all
-        .filter((b) => includeArchived || !b.archivedAt)
-        .sort((a, b) => (a.sortOrder ?? 999) - (b.sortOrder ?? 999) || a.name.localeCompare(b.name));
-    },
-    /** @param {any} input */
-    async saveBehavior(input) {
-      const { ok, errors, value } = validateBehavior(input);
-      if (!ok) throw new ValidationError(errors);
-      const existing = input.id ? await db.get('behaviors', input.id) : null;
-      const all = await db.getAll('behaviors');
-      const dup = all.find((b) => !b.archivedAt && b.id !== input.id && b.name.toLowerCase() === value.name.toLowerCase());
-      if (dup) throw new ValidationError({ name: 'That behavior is already on the list.' });
-      const behavior = {
-        id: uuid(), sortOrder: all.length + 1, isSample: false, archivedAt: null,
-        ...(existing || {}), ...value, ...(existing ? { isSample: false } : {}), updatedAt: nowIso(),
-      };
-      await db.put('behaviors', behavior);
-      return behavior;
-    },
-    /** Hidden from the checklist; past ticks stay. @param {string} id */
-    async archiveBehavior(id) {
-      const b = await db.get('behaviors', id);
-      if (!b) return;
-      await db.put('behaviors', { ...b, archivedAt: nowIso(), updatedAt: nowIso() });
-    },
-    /** Checklist ticks for a dog between two dates (inclusive). @param {string} dogId @param {string} from @param {string} to */
-    async listBehaviorChecks(dogId, from, to) {
-      const all = await db.getAllBy('behaviorChecks', 'dogId', dogId);
-      return all.filter((c) => compare(c.date, from) >= 0 && compare(c.date, to) <= 0);
-    },
-    /**
-     * Ticks or unticks one behavior on one day.
-     * @param {string} dogId @param {string} behaviorId @param {string} date @param {boolean} checked @param {string|null} [personId]
-     */
-    async setBehaviorCheck(dogId, behaviorId, date, checked, personId = null) {
-      if (!isValidDate(date)) throw new ValidationError({ date: 'Choose a valid date.' });
-      if (compare(date, today()) > 0) throw new ValidationError({ date: 'You cannot tick a day that has not happened yet.' });
-      const id = `${dogId}|${behaviorId}|${date}`;
-      if (!checked) { await db.delete('behaviorChecks', id); return null; }
-      if (!(await db.get('behaviors', behaviorId))) throw new Error('This behavior is no longer on the list.');
-      const ts = nowIso();
-      const rec = { id, dogId, behaviorId, date, personId: personId || null, checkedAt: ts, updatedAt: ts };
-      await db.put('behaviorChecks', rec);
-      return rec;
-    },
+    getSession(id) { return db.get('trainingSessions', id); },
     /** @param {string} id */
     deleteSession(id) { return db.delete('trainingSessions', id); },
     /** @param {string} dogId @param {{commandId?: string}} [filter] */
@@ -646,13 +637,16 @@ export function createRepo(db) {
     // ---------------- History ----------------
     /**
      * Care completions/skips and training sessions between two dates, newest first.
-     * @param {string} dogId @param {string|null} from @param {string} to
+     * @param {string} dogId @param {string|null} from @param {string} to @param {{filter?: TaskFilter}} [opts]
      */
-    async getHistory(dogId, from, to) {
-      const [completions, sessions] = await Promise.all([
+    async getHistory(dogId, from, to, { filter = ALL_TASKS } = {}) {
+      const [allCompletions, sessions, tasks] = await Promise.all([
         db.getAllBy('taskCompletions', 'dogId', dogId),
         db.getAllBy('trainingSessions', 'dogId', dogId),
+        db.getAllBy('careTasks', 'dogId', dogId),
       ]);
+      const allowed = new Set(tasks.filter(filter).map((t) => t.id));
+      const completions = filter === ALL_TASKS ? allCompletions : allCompletions.filter((c) => allowed.has(c.taskId));
       /** @param {string} d */
       const inRange = (d) => (!from || compare(d, from) >= 0) && compare(d, to) <= 0;
       const items = [
@@ -667,7 +661,9 @@ export function createRepo(db) {
           .filter((s) => inRange(s.practicedOn))
           .map((s) => ({
             kind: 'training', id: s.id, date: s.practicedOn, sortTime: s.loggedAt, result: s.result,
-            durationMinutes: s.durationMinutes, reps: s.reps || null, handlerName: s.handlerNameSnapshot || '',
+            durationMinutes: s.durationMinutes, reps: s.reps || null, loggedBy: s.loggedBy || null,
+            // Practice saved by the training-program release named its handler.
+            handlerName: s.handlerNameSnapshot || '',
             note: s.note, title: s.commandNameSnapshot, commandId: s.commandId,
           })),
       ];
@@ -675,14 +671,14 @@ export function createRepo(db) {
     },
     /**
      * Completion rate per category for scheduled days up to today.
-     * @param {string} dogId @param {string} from @param {string} to
+     * @param {string} dogId @param {string} from @param {string} to @param {{filter?: TaskFilter}} [opts]
      */
-    async careStats(dogId, from, to) {
+    async careStats(dogId, from, to, opts = {}) {
       const end = compare(to, today()) < 0 ? to : today();
       /** @type {Record<string,{total:number, completed:number, skipped:number}>} */
       const stats = {};
       if (compare(from, end) > 0) return stats;
-      const s = await repo.loadSchedule(dogId);
+      const s = await repo.loadSchedule(dogId, opts);
       const occ = buildOccurrences({ ...s, from, to: end, includeArchived: true });
       for (const o of occ) {
         if (o.status === 'pending' && compare(o.date, isoToLocalDate(o.task.createdAt)) < 0) continue;
@@ -694,12 +690,151 @@ export function createRepo(db) {
       }
       return stats;
     },
-    /** Earliest date with any record for this dog. @param {string} dogId */
-    async earliestDate(dogId) {
-      const tasks = await repo.listTasks(dogId, { includeArchived: true });
+    /** Earliest date with any record for this dog. @param {string} dogId @param {{filter?: TaskFilter}} [opts] */
+    async earliestDate(dogId, { filter = ALL_TASKS } = {}) {
+      const tasks = (await repo.listTasks(dogId, { includeArchived: true })).filter(filter);
       const sessions = await db.getAllBy('trainingSessions', 'dogId', dogId);
       const dates = [...tasks.map((t) => t.startDate), ...sessions.map((x) => x.practicedOn)].sort();
       return dates[0] || today();
+    },
+
+    // ---------------- Feedback ----------------
+    /**
+     * Adds feedback about one day of a task. Feedback never changes whether
+     * the task is done.
+     * @param {{taskId:string, occurrenceDate:string, studentId:string|null, authorId:string, authorRole:string, body:string}} input
+     */
+    async addFeedback(input) {
+      const task = await db.get('careTasks', input.taskId);
+      if (!task) throw new Error('This task no longer exists.');
+      if (!isValidDate(input.occurrenceDate) || !isOccurrence(task, input.occurrenceDate)) throw new Error('This task is not scheduled on that day.');
+      const { ok, errors, value } = validateFeedback(input);
+      if (!ok) throw new ValidationError(errors);
+      const record = {
+        id: uuid(),
+        taskId: task.id,
+        dogId: task.dogId,
+        occurrenceDate: input.occurrenceDate,
+        studentId: input.studentId || null,
+        authorId: input.authorId,
+        authorRole: input.authorRole,
+        body: value.body,
+        taskTitleSnapshot: task.title,
+        createdAt: nowIso(),
+      };
+      await db.put('taskFeedback', record);
+      return record;
+    },
+    /** Oldest first. @param {string} taskId */
+    async listFeedbackForTask(taskId) {
+      const list = await db.getAllBy('taskFeedback', 'taskId', taskId);
+      return list.sort((a, b) => compare(a.createdAt, b.createdAt));
+    },
+    /** Newest first. @param {string} dogId */
+    async listFeedbackForDog(dogId) {
+      const list = await db.getAllBy('taskFeedback', 'dogId', dogId);
+      return list.sort((a, b) => compare(b.createdAt, a.createdAt));
+    },
+
+    // ---------------- Library: standard tasks ----------------
+    async listStandardTasks() {
+      const all = await db.getAll('standardTasks');
+      return all.sort((a, b) => (a.sortOrder ?? 999) - (b.sortOrder ?? 999) || a.name.localeCompare(b.name));
+    },
+    /** @param {string} id */
+    getStandardTask(id) { return db.get('standardTasks', id); },
+    /** @param {any} input */
+    async saveStandardTask(input) {
+      const { ok, errors, value } = validateStandardTask(input);
+      if (!ok) throw new ValidationError(errors);
+      if (value.commandId && !(await db.get('trainingCommands', value.commandId))) throw new ValidationError({ commandId: 'That command no longer exists.' });
+      const existing = input.id ? await db.get('standardTasks', input.id) : null;
+      const all = existing ? [] : await db.getAll('standardTasks');
+      const ts = nowIso();
+      const rec = {
+        id: uuid(), sortOrder: all.length + 1, source: 'custom', createdAt: ts,
+        ...(existing || {}), ...value, updatedAt: ts,
+      };
+      await db.put('standardTasks', rec);
+      return rec;
+    },
+    /** @param {string} id */
+    deleteStandardTask(id) { return db.delete('standardTasks', id); },
+    /** Moves one entry up (-1) or down (+1) and renumbers the list. @param {string} storeName @param {string} id @param {-1|1} dir */
+    async moveLibraryItem(storeName, id, dir) {
+      if (!['standardTasks', 'manualSections'].includes(storeName)) throw new Error('Unknown list.');
+      await db.tx([storeName], 'readwrite', async (t) => {
+        const list = (await t.getAll(storeName)).sort((a, b) => (a.sortOrder ?? 999) - (b.sortOrder ?? 999));
+        const i = list.findIndex((x) => x.id === id);
+        const j = i + dir;
+        if (i < 0 || j < 0 || j >= list.length) return;
+        [list[i], list[j]] = [list[j], list[i]];
+        for (const [n, item] of list.entries()) if (item.sortOrder !== n + 1) await t.put(storeName, { ...item, sortOrder: n + 1 });
+      });
+    },
+
+    // ---------------- Library: handler manual ----------------
+    async listManualSections() {
+      const all = await db.getAll('manualSections');
+      return all.sort((a, b) => (a.sortOrder ?? 999) - (b.sortOrder ?? 999) || a.title.localeCompare(b.title));
+    },
+    /** @param {string} id */
+    getManualSection(id) { return db.get('manualSections', id); },
+    /** @param {any} input */
+    async saveManualSection(input) {
+      const { ok, errors, value } = validateManualSection(input);
+      if (!ok) throw new ValidationError(errors);
+      const existing = input.id ? await db.get('manualSections', input.id) : null;
+      const all = existing ? [] : await db.getAll('manualSections');
+      const ts = nowIso();
+      const rec = { id: uuid(), sortOrder: all.length + 1, source: 'custom', createdAt: ts, ...(existing || {}), ...value, updatedAt: ts };
+      await db.put('manualSections', rec);
+      return rec;
+    },
+    /** @param {string} id */
+    deleteManualSection(id) { return db.delete('manualSections', id); },
+
+    // ---------------- Library: weekly homework ----------------
+    /** @param {string} dogId @param {string} studentId @param {string} weekStart */
+    homeworkId(dogId, studentId, weekStart) { return `${dogId}|${studentId}|${weekStart}`; },
+    /** @param {string} dogId @param {string} studentId @param {string} weekStart */
+    getHomework(dogId, studentId, weekStart) { return db.get('homework', repo.homeworkId(dogId, studentId, weekStart)); },
+    /** Newest week first. @param {string} dogId */
+    async listHomeworkForDog(dogId) {
+      const list = await db.getAllBy('homework', 'dogId', dogId);
+      return list.sort((a, b) => compare(b.weekStart, a.weekStart));
+    },
+    /**
+     * Saves one week of homework for a student and dog.
+     * @param {{dogId:string, studentId:string, weekStart:string, team?:string, comments?:string, checks?:string[], rows?:any[]}} input
+     * @param {{updatedBy?: string|null, keepReview?: boolean}} [opts]
+     */
+    async saveHomework(input, { updatedBy = null } = {}) {
+      if (!isValidDate(input.weekStart)) throw new ValidationError({ week: 'Choose a valid week.' });
+      if (!(await db.get('dogs', input.dogId))) throw new Error('That dog profile no longer exists.');
+      const weekDates = Array.from({ length: 7 }, (_, i) => addDays(input.weekStart, i));
+      const { ok, errors, value } = validateHomework(input, weekDates);
+      if (!ok) throw new ValidationError(errors);
+      const id = repo.homeworkId(input.dogId, input.studentId, input.weekStart);
+      const existing = await db.get('homework', id);
+      const ts = nowIso();
+      const rec = {
+        id, dogId: input.dogId, studentId: input.studentId, weekStart: input.weekStart,
+        review: '', reviewedBy: null, reviewedAt: null, createdAt: ts,
+        ...(existing || {}), ...value, updatedAt: ts, updatedBy,
+      };
+      await db.put('homework', rec);
+      return rec;
+    },
+    /** Teacher's review note on a week of homework. @param {string} id @param {string} review @param {string} reviewerId */
+    async reviewHomework(id, review, reviewerId) {
+      const hw = await db.get('homework', id);
+      if (!hw) throw new Error('Save the homework before reviewing it.');
+      const text = String(review || '').trim();
+      if (text.length > 2000) throw new ValidationError({ review: 'Keep the review to 2000 characters or fewer.' });
+      const rec = { ...hw, review: text, reviewedBy: reviewerId, reviewedAt: nowIso() };
+      await db.put('homework', rec);
+      return rec;
     },
 
     // ---------------- Storage ----------------

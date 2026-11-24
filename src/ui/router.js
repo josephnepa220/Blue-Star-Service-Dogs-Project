@@ -12,7 +12,12 @@ let app = null;
 let cleanups = [];
 let renderToken = 0;
 
-const OPEN_PATHS = ['/welcome', '/dog/new'];
+/** Screens for people who are not signed in. */
+const SIGNED_OUT_PATHS = ['/login', '/setup', '/recover'];
+/** Screens that work before a dog profile exists. */
+const NO_DOG_PATHS = ['/welcome', '/dog/new'];
+/** Screens only teachers can open. The data layer refuses their actions for anyone else too. */
+const TEACHER_PATHS = [/^\/people/, /^\/dog\//, /^\/training\/new$/, /^\/training\/[^/]+\/edit$/, /^\/library\/(standard-tasks|manual)\/(new|[^/]+\/edit)$/];
 
 /** @param {string} path e.g. '/task/:id/edit' @param {(ctx:any)=>Promise<Node>|Node} view */
 export function addRoute(path, view) {
@@ -68,10 +73,35 @@ export async function render({ focus = true, focusSelector } = {}) {
   const token = ++renderToken;
   const main = /** @type {HTMLElement} */ (document.getElementById('main'));
   const { path, query } = currentLocation();
+  /** @type {Node|null} */
+  let node0 = null;
 
-  if (!app.dog && !OPEN_PATHS.includes(path)) {
-    navigate('/welcome', { replace: true });
-    return;
+  // Who is signed in is read from storage on every screen change, so an
+  // expired session or a sign-out in another tab takes effect here.
+  const session = await app.auth.session();
+  if (token !== renderToken) return;
+  if (!session.user) {
+    if (app.user) await app.reload();
+    if (!SIGNED_OUT_PATHS.includes(path)) {
+      const users = await app.auth.countUsers();
+      const expired = session.reason === 'expired' ? '?expired=1' : '';
+      navigate(users === 0 ? '/setup' : `/login${expired}`, { replace: true });
+      return;
+    }
+  } else {
+    if (!app.user || app.user.id !== session.user.id || app.user.role !== session.user.role) await app.reload();
+    if (SIGNED_OUT_PATHS.includes(path)) {
+      navigate('/', { replace: true });
+      return;
+    }
+    if (!app.dog && !NO_DOG_PATHS.includes(path)) {
+      navigate('/welcome', { replace: true });
+      return;
+    }
+  }
+  const teacherOnly = TEACHER_PATHS.some((re) => re.test(path));
+  if (teacherOnly && app.user && app.user.role !== 'teacher') {
+    node0 = forbiddenView();
   }
 
   /** @type {Record<string,string>} */
@@ -101,10 +131,15 @@ export async function render({ focus = true, focusSelector } = {}) {
   /** @type {Node} */
   let node;
   try {
-    node = match ? await match.view(ctx) : notFound();
+    node = node0 || (match ? await match.view(ctx) : notFound());
   } catch (err) {
+    if (err && err.name === 'AuthError' && (err.code === 'signed_out' || err.code === 'expired')) {
+      await app.reload();
+      navigate(err.code === 'expired' ? '/login?expired=1' : '/login', { replace: true });
+      return;
+    }
     console.error(err);
-    node = errorView(err);
+    node = err && err.name === 'AuthError' && err.code === 'forbidden' ? forbiddenView(err.message) : errorView(err);
   }
   if (token !== renderToken) {
     for (const fn of pending) fn();
@@ -119,7 +154,7 @@ export async function render({ focus = true, focusSelector } = {}) {
   // Lets automated tests know a screen finished rendering.
   main.dataset.path = path;
   main.dataset.renders = String(Number(main.dataset.renders || 0) + 1);
-  updateNav(path, !!app.dog && !OPEN_PATHS.includes(path));
+  updateNav(path, !!app.user && !!app.dog && !SIGNED_OUT_PATHS.includes(path) && path !== '/welcome');
   const title = node instanceof HTMLElement ? node.dataset.title : '';
   document.title = title ? `${title} · Service Dog Companion` : 'Service Dog Companion';
 
@@ -132,8 +167,32 @@ export async function render({ focus = true, focusSelector } = {}) {
     }
   } else {
     window.scrollTo(0, scrollY);
-    if (focusSelector) /** @type {HTMLElement|null} */ (main.querySelector(focusSelector))?.focus({ preventScroll: true });
+    if (focusSelector) {
+      // "a || b" tries each selector in turn. Disabled controls cannot take
+      // focus, so they are skipped; the page heading is the last resort, so
+      // focus never falls back to the top of the document.
+      /** @type {HTMLElement|null} */
+      let el = null;
+      for (const sel of focusSelector.split('||')) {
+        el = /** @type {HTMLElement[]} */ ([...main.querySelectorAll(sel.trim())]).find((e) => !(/** @type {any} */ (e).disabled)) || null;
+        if (el) break;
+      }
+      if (!el) {
+        el = /** @type {HTMLElement|null} */ (main.querySelector('h1'));
+        el?.setAttribute('tabindex', '-1');
+      }
+      el?.focus({ preventScroll: true });
+    }
   }
+}
+
+/** @param {string} [message] */
+function forbiddenView(message) {
+  return h('section', { class: 'page', dataset: { title: 'Teachers only' } },
+    h('h1', null, 'This page is for teachers'),
+    h('p', null, message || 'Your account is a student account, so this page is not available. Ask a teacher if you need something changed.'),
+    h('a', { class: 'btn btn-primary', href: '#/' }, 'Go to Home'),
+  );
 }
 
 function notFound() {

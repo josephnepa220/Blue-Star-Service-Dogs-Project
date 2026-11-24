@@ -20,6 +20,35 @@ export function categoryLabel(id) {
   return CATEGORIES.find((c) => c.id === id)?.label ?? 'Other';
 }
 
+/**
+ * Care items Blue Star tracks on their own. The handler manual says:
+ * "Heartworm and Flea Prevention must be given monthly. The medications will
+ * be supplied to the Prison from Blue Star." The ids match the health boxes
+ * on the Weekly Homework sheet.
+ */
+export const MANUAL_PREVENTION_RULE = 'Heartworm and Flea Prevention must be given monthly. The medications will be supplied to the Prison from Blue Star.';
+export const CARE_ITEMS = [
+  { id: 'heartworm-prevention', label: 'Heartworm prevention' },
+  { id: 'flea-tick-prevention', label: 'Flea/tick prevention' },
+];
+/** One task for an all-in-one product, which counts as a dose of both items. */
+export const CARE_ITEM_BOTH = { id: 'heartworm-flea-tick-prevention', label: 'Heartworm and flea/tick prevention (all-in-one)' };
+/** Every value a task's careItem may hold. */
+export const CARE_ITEM_IDS = [...CARE_ITEMS.map((c) => c.id), CARE_ITEM_BOTH.id];
+/** @param {string} id */
+export function careItemLabel(id) {
+  if (id === CARE_ITEM_BOTH.id) return CARE_ITEM_BOTH.label;
+  return CARE_ITEMS.find((c) => c.id === id)?.label ?? '';
+}
+/**
+ * Whether a task marked `careItem` counts as a dose of the Home item `itemId`.
+ * @param {string|null|undefined} careItem @param {string} itemId
+ */
+export function careItemCovers(careItem, itemId) {
+  if (!CARE_ITEMS.some((c) => c.id === itemId)) return false;
+  return careItem === itemId || careItem === CARE_ITEM_BOTH.id;
+}
+
 export const PROGRESS_STATES = [
   { id: 'not_started', label: 'Not started' },
   { id: 'learning', label: 'Learning' },
@@ -41,19 +70,8 @@ export function resultLabel(id) {
   return RESULTS.find((r) => r.id === id)?.label ?? id;
 }
 
-export const PERSON_ROLES = [
-  { id: 'handler', label: 'Handler' },
-  { id: 'trainer', label: 'Trainer' },
-];
-/** @param {string} id */
-export function roleLabel(id) {
-  return PERSON_ROLES.find((r) => r.id === id)?.label ?? 'Handler';
-}
-
 /** @param {unknown} v */
 const str = (v) => (typeof v === 'string' ? v.trim() : '');
-/** Optional record ID: a non-empty string, or null. @param {unknown} v */
-const optionalId = (v) => (typeof v === 'string' && v.trim() ? v.trim() : null);
 
 /**
  * Parses an optional whole number. Returns undefined for blank, NaN for invalid.
@@ -125,6 +143,11 @@ export function validateTask(input) {
     recurrence = rec;
   }
 
+  const assigneeId = typeof input.assigneeId === 'string' && input.assigneeId.trim() ? input.assigneeId.trim() : null;
+  // Marks a task as one of Blue Star's monthly prevention items, so Home can
+  // show when it was last given. Anything else is dropped.
+  const careItem = CARE_ITEM_IDS.includes(input.careItem) ? input.careItem : null;
+
   return result(errors, {
     title,
     category,
@@ -134,6 +157,8 @@ export function validateTask(input) {
     location,
     notes,
     recurrence,
+    assigneeId,
+    careItem,
   });
 }
 
@@ -156,46 +181,7 @@ export function validateDog(input) {
     if (!photo.type.startsWith('image/')) errors.photo = 'Choose an image file.';
     else if (photo.size > 5 * 1024 * 1024) errors.photo = 'Choose a photo smaller than 5 MB.';
   }
-  return result(errors, { name, birthDate, breed, notes, photo, handlerId: optionalId(input.handlerId), trainerId: optionalId(input.trainerId) });
-}
-
-/** A handler or trainer in the training program. @param {any} input */
-export function validatePerson(input) {
-  /** @type {Record<string,string>} */
-  const errors = {};
-  const name = str(input.name);
-  if (!name) errors.name = 'Enter a name.';
-  else if (name.length > 60) errors.name = 'Keep the name to 60 characters or fewer.';
-  const role = PERSON_ROLES.some((r) => r.id === input.role) ? input.role : '';
-  if (!role) errors.role = 'Choose handler or trainer.';
-  const notes = str(input.notes);
-  if (notes.length > 2000) errors.notes = 'Keep notes to 2000 characters or fewer.';
-  return result(errors, { name, role, notes });
-}
-
-/** Daily homework a trainer assigns for one command. @param {any} input */
-export function validateHomework(input) {
-  /** @type {Record<string,string>} */
-  const errors = {};
-  const reps = optionalInt(input.repsPerDay);
-  if (Number.isNaN(reps) || (reps !== undefined && (reps < 1 || reps > 200))) errors.repsPerDay = 'Enter repetitions between 1 and 200, or leave it blank.';
-  const minutes = optionalInt(input.minutesPerDay);
-  if (Number.isNaN(minutes) || (minutes !== undefined && (minutes < 1 || minutes > 240))) errors.minutesPerDay = 'Enter minutes between 1 and 240, or leave it blank.';
-  if (!errors.repsPerDay && !errors.minutesPerDay && reps === undefined && minutes === undefined) {
-    errors.repsPerDay = 'Enter repetitions, minutes, or both.';
-  }
-  const ok = (/** @type {number|undefined} */ n) => (n === undefined || Number.isNaN(n) ? null : n);
-  return result(errors, { repsPerDay: ok(reps), minutesPerDay: ok(minutes) });
-}
-
-/** One line of the behavior checklist. @param {any} input */
-export function validateBehavior(input) {
-  /** @type {Record<string,string>} */
-  const errors = {};
-  const name = str(input.name);
-  if (!name) errors.name = 'Enter the behavior.';
-  else if (name.length > 80) errors.name = 'Keep it to 80 characters or fewer.';
-  return result(errors, { name });
+  return result(errors, { name, birthDate, breed, notes, photo });
 }
 
 /** Splits a textarea into trimmed non-empty lines. @param {unknown} v */
@@ -273,6 +259,178 @@ export function validateSession(input) {
     reps: reps === undefined || Number.isNaN(reps) ? null : reps,
     result: resultId,
     note,
-    handlerId: optionalId(input.handlerId),
   });
+}
+
+// ---------------- Accounts ----------------
+
+export const ROLES = [
+  { id: 'student', label: 'Student' },
+  { id: 'teacher', label: 'Teacher' },
+];
+/** @param {string} id */
+export function roleLabel(id) {
+  return ROLES.find((r) => r.id === id)?.label ?? 'Unknown';
+}
+export const USERNAME_RE = /^[a-z0-9][a-z0-9._-]{2,29}$/;
+export const MIN_PIN = { student: 4, teacher: 6 };
+
+/** Lower-cases and trims a sign-in name. @param {unknown} v */
+export const normalizeUsername = (v) => str(v).toLowerCase();
+
+/**
+ * Checks a PIN or password for a role. Returns an error message or ''.
+ * @param {unknown} pin @param {string} role
+ */
+export function pinProblem(pin, role) {
+  const p = typeof pin === 'string' ? pin : '';
+  const min = role === 'teacher' ? MIN_PIN.teacher : MIN_PIN.student;
+  if (!p) return 'Enter a PIN or password.';
+  if (p.length < min) return `Use at least ${min} characters${role === 'teacher' ? ' for a teacher account' : ''}.`;
+  if (p.length > 64) return 'Keep it to 64 characters or fewer.';
+  if (/^(\d)\1+$/.test(p) || ['1234', '123456', '12345678', 'password', '000000'].includes(p.toLowerCase())) return 'That PIN is too easy to guess. Choose another.';
+  return '';
+}
+
+/** @param {any} input @param {{requirePin?: boolean}} [opts] */
+export function validateUser(input, { requirePin = true } = {}) {
+  /** @type {Record<string,string>} */
+  const errors = {};
+  const role = ROLES.some((r) => r.id === input.role) ? input.role : '';
+  if (!role) errors.role = 'Choose Student or Teacher.';
+  const name = str(input.name);
+  if (!name) errors.name = 'Enter the person’s name.';
+  else if (name.length > 60) errors.name = 'Keep the name to 60 characters or fewer.';
+  const username = normalizeUsername(input.username);
+  if (!username) errors.username = 'Enter a sign-in name.';
+  else if (!USERNAME_RE.test(username)) errors.username = 'Use 3 to 30 lowercase letters, numbers, dots, dashes, or underscores, starting with a letter or number.';
+  if (requirePin) {
+    const problem = pinProblem(input.pin, role || 'student');
+    if (problem) errors.pin = problem;
+    else if (input.pinConfirm !== undefined && input.pinConfirm !== input.pin) errors.pinConfirm = 'The two PINs do not match.';
+  }
+  return result(errors, { role, name, username });
+}
+
+// ---------------- Feedback ----------------
+
+/** @param {any} input */
+export function validateFeedback(input) {
+  /** @type {Record<string,string>} */
+  const errors = {};
+  const body = str(input.body);
+  if (!body) errors.body = 'Write your feedback first.';
+  else if (body.length > 1000) errors.body = 'Keep feedback to 1000 characters or fewer.';
+  return result(errors, { body });
+}
+
+// ---------------- Library subsections ----------------
+
+/** @param {any} input */
+export function validateStandardTask(input) {
+  /** @type {Record<string,string>} */
+  const errors = {};
+  const name = str(input.name);
+  if (!name) errors.name = 'Enter the task name.';
+  else if (name.length > 60) errors.name = 'Keep the name to 60 characters or fewer.';
+  const description = str(input.description);
+  if (!description) errors.description = 'Describe what the dog does.';
+  else if (description.length > 500) errors.description = 'Keep the description to 500 characters or fewer.';
+  const commandId = typeof input.commandId === 'string' && input.commandId ? input.commandId : null;
+  return result(errors, { name, description, commandId });
+}
+
+/** @param {any} input */
+export function validateManualSection(input) {
+  /** @type {Record<string,string>} */
+  const errors = {};
+  const title = str(input.title);
+  if (!title) errors.title = 'Enter a section title.';
+  else if (title.length > 120) errors.title = 'Keep the title to 120 characters or fewer.';
+  const body = typeof input.body === 'string' ? input.body.replace(/\r\n/g, '\n').trim() : '';
+  if (!body) errors.body = 'Add the section text.';
+  else if (body.length > 60000) errors.body = 'This section is too long. Split it into smaller sections.';
+  return result(errors, { title, body });
+}
+
+/**
+ * Behaviors and health checks from Blue Star's Weekly Homework sheet. The words
+ * match the sheet; capitalization and spacing were made consistent (for
+ * example the sheet's "Nuisance Barking" reads "Nuisance barking").
+ * `group` only controls layout; the paper sheet has three unheaded columns.
+ */
+export const HOMEWORK_CHECKS = [
+  { id: 'pottied', label: 'Pottied', group: 'behavior' },
+  { id: 'basic-command-compliant', label: 'Basic Command Compliant', group: 'behavior' },
+  { id: 'happy', label: 'Happy', group: 'behavior' },
+  { id: 'excited', label: 'Excited', group: 'behavior' },
+  { id: 'curious', label: 'Curious', group: 'behavior' },
+  { id: 'engaging-emotional-status', label: 'Engaging emotional status', group: 'behavior' },
+  { id: 'energetic', label: 'Energetic', group: 'behavior' },
+  { id: 'sleeps-a-lot', label: 'Sleeps a lot', group: 'behavior' },
+  { id: 'nervous', label: 'Nervous', group: 'behavior' },
+  { id: 'confident', label: 'Confident', group: 'behavior' },
+  { id: 'nuisance-barking', label: 'Nuisance barking', group: 'behavior' },
+  { id: 'ocd-behaviors', label: 'OCD behaviors (pacing/licking)', group: 'behavior' },
+  { id: 'possessive', label: 'Possessive of food/toy/person', group: 'behavior' },
+  { id: 'friendly', label: 'Friendly', group: 'behavior' },
+  { id: 'showed-fear', label: 'Showed fear', group: 'behavior' },
+  { id: 'ate-drank', label: 'Ate/Drank', group: 'behavior' },
+  { id: 'heartworm-prevention', label: 'Heartworm prevention', group: 'health' },
+  { id: 'flea-tick-prevention', label: 'Flea/tick prevention', group: 'health' },
+];
+export const HOMEWORK_CHECK_IDS = HOMEWORK_CHECKS.map((c) => c.id);
+export const HOMEWORK_MAX_ROWS = 30;
+
+/** Parses a whole number in [0, max]; blank is 0. Returns NaN when invalid. @param {unknown} v @param {number} max */
+function count(v, max) {
+  if (v === null || v === undefined || v === '') return 0;
+  const n = typeof v === 'number' ? v : Number(String(v).trim());
+  return Number.isInteger(n) && n >= 0 && n <= max ? n : NaN;
+}
+
+/**
+ * One week's homework. rows[].days is keyed by 'YYYY-MM-DD' within the week.
+ * @param {any} input @param {string[]} weekDates the 7 dates of the week
+ */
+export function validateHomework(input, weekDates) {
+  /** @type {Record<string,string>} */
+  const errors = {};
+  const team = str(input.team);
+  if (team.length > 120) errors.team = 'Keep the team name to 120 characters or fewer.';
+  const comments = str(input.comments);
+  if (comments.length > 4000) errors.comments = 'Keep comments to 4000 characters or fewer.';
+  const checks = Array.isArray(input.checks) ? [...new Set(input.checks.filter((c) => HOMEWORK_CHECK_IDS.includes(c)))] : [];
+  const rowsIn = Array.isArray(input.rows) ? input.rows : [];
+  if (rowsIn.length > HOMEWORK_MAX_ROWS) errors.rows = `Keep it to ${HOMEWORK_MAX_ROWS} tasks per week.`;
+  const rows = [];
+  for (const [i, r] of rowsIn.slice(0, HOMEWORK_MAX_ROWS).entries()) {
+    const label = str(r?.label);
+    if (!label) { errors[`row-${i}`] = 'Name the task, or remove the row.'; continue; }
+    if (label.length > 60) { errors[`row-${i}`] = 'Keep the task name to 60 characters or fewer.'; continue; }
+    /** @type {Record<string,{times:number, minutes:number}>} */
+    const days = {};
+    for (const d of weekDates) {
+      const cell = r?.days?.[d] || {};
+      const times = count(cell.times, 99);
+      const minutes = count(cell.minutes, 600);
+      if (Number.isNaN(times)) errors[`cell-${i}-${d}-times`] = 'Times must be a whole number from 0 to 99.';
+      if (Number.isNaN(minutes)) errors[`cell-${i}-${d}-minutes`] = 'Minutes must be a whole number from 0 to 600.';
+      if (!Number.isNaN(times) && !Number.isNaN(minutes) && (times || minutes)) days[d] = { times, minutes };
+    }
+    rows.push({
+      id: typeof r?.id === 'string' && r.id ? r.id : `row-${i}`,
+      label,
+      standardTaskId: typeof r?.standardTaskId === 'string' && r.standardTaskId ? r.standardTaskId : null,
+      days,
+    });
+  }
+  return result(errors, { team, comments, checks, rows });
+}
+
+/** Total minutes across a homework week. @param {{rows:{days:Record<string,{minutes:number}>}[]}} hw */
+export function homeworkTotalMinutes(hw) {
+  let n = 0;
+  for (const r of hw.rows || []) for (const c of Object.values(r.days || {})) n += Number(c.minutes) || 0;
+  return n;
 }

@@ -25,6 +25,13 @@ export async function progressView(ctx) {
   const range = RANGES.some((r) => r.id === query.range) ? query.range : '30';
   const type = TYPES.some((x) => x.id === query.type) ? query.type : 'all';
   const t = today();
+  /**
+   * Who logged a practice, when this person may see the name (app.people
+   * follows DECISIONS D12). Practice from the training-program release
+   * named its handler.
+   * @param {any} it
+   */
+  const loggedByName = (it) => (it.loggedBy && app.people.get(it.loggedBy)?.name) || it.handlerName || '';
   const from = range === 'all' ? await repo.earliestDate(dog.id) : addDays(t, -(Number(range) - 1));
 
   const [history, stats, commands, progress] = await Promise.all([
@@ -100,7 +107,7 @@ export async function progressView(ctx) {
         list.map((it) => it.kind === 'care'
           ? h('div', { class: 'history-item' },
               h('span', { class: it.status === 'completed' ? 'badge badge-success' : 'badge' }, it.status === 'completed' ? 'Completed' : 'Skipped'),
-              h('a', { href: `#/task/${encodeURIComponent(it.taskId)}?d=${it.originalDate}` }, it.title),
+              h('a', { href: `#/task/${encodeURIComponent(it.taskId)}?d=${it.originalDate}&back=${encodeURIComponent('/progress')}` }, it.title),
               h('span', { class: `cat cat-${it.category}` }, categoryLabel(it.category)),
               it.status === 'completed' ? h('span', { class: 'muted small' }, `at ${formatIsoTime(it.completedAt, settings.hour12)}`) : null,
               it.note ? h('span', { class: 'note' }, it.note) : null,
@@ -111,7 +118,7 @@ export async function progressView(ctx) {
               h('span', null, resultLabel(it.result)),
               it.reps ? h('span', { class: 'muted small' }, `${it.reps} reps`) : null,
               it.durationMinutes ? h('span', { class: 'muted small' }, `${it.durationMinutes} min`) : null,
-              it.handlerName ? h('span', { class: 'muted small' }, it.handlerName) : null,
+              loggedByName(it) ? h('span', { class: 'muted small' }, loggedByName(it)) : null,
               it.note ? h('span', { class: 'note' }, it.note) : null,
             )),
       ));

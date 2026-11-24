@@ -1,11 +1,13 @@
 // @ts-check
-// Training Library: search, favorites, progress filter, and category chips.
+// Library, Commands section: search, favorites, progress filter, and
+// category chips. The other Library sections have their own screens.
 import { h, clear, debounce } from '../../lib/dom.js';
 import { relativeDay, today } from '../../lib/dates.js';
 import { PROGRESS_STATES, progressLabel } from '../../lib/validate.js';
 import { icon } from '../icons.js';
 import { toast, toastError } from '../toast.js';
 import { pageHeader, sampleBanner } from '../common.js';
+import { librarySubnav } from '../library.js';
 
 const SHOW = [
   { id: 'all', label: 'All' },
@@ -22,6 +24,7 @@ function stateBadgeClass(state) {
 export async function trainingView(ctx) {
   const { app, query, setQuery } = ctx;
   const { repo, dog, settings } = app;
+  const teacher = app.user.role === 'teacher';
   const [categories, allCommands, progress, lastPracticed] = await Promise.all([
     repo.listCategories(), repo.listCommands(), repo.progressMap(dog.id), repo.lastPracticedMap(dog.id),
   ]);
@@ -95,7 +98,7 @@ export async function trainingView(ctx) {
     if (!commands.length) {
       results.appendChild(h('div', { class: 'empty' },
         h('p', null, 'There are no commands yet. Add your first command, or turn on sample commands in Settings.'),
-        h('a', { class: 'btn btn-primary', href: '#/training/new' }, icon('plus'), 'Add a command')));
+        teacher ? h('a', { class: 'btn btn-primary', href: '#/training/new' }, icon('plus'), 'Add a command') : null));
       return;
     }
     if (!list.length) {
@@ -103,7 +106,7 @@ export async function trainingView(ctx) {
         h('p', null, state.q ? `No commands match "${state.q}". Try a different word, or add a new command.` : 'No commands match these filters.'),
         h('div', { class: 'button-row', style: { justifyContent: 'center' } },
           h('button', { type: 'button', class: 'btn btn-secondary', onClick: resetFilters }, 'Clear search and filters'),
-          h('a', { class: 'btn btn-primary', href: '#/training/new' }, icon('plus'), 'Add a command'))));
+          teacher ? h('a', { class: 'btn btn-primary', href: '#/training/new' }, icon('plus'), 'Add a command') : null)));
       return;
     }
     if (state.cat === 'all' && !state.q) {
@@ -167,12 +170,14 @@ export async function trainingView(ctx) {
 
   renderResults();
 
-  return h('section', { class: 'page', dataset: { title: 'Training Library' } },
+  return h('section', { class: 'page', dataset: { title: 'Library' } },
     pageHeader({
-      title: 'Training Library',
-      actions: h('a', { class: 'btn btn-primary', href: '#/training/new' }, icon('plus'), 'Add command'),
+      title: 'Training commands',
+      eyebrow: 'Library',
+      actions: teacher ? h('a', { class: 'btn btn-primary', href: '#/training/new' }, icon('plus'), 'Add command') : null,
     }),
-    hasSample ? sampleBanner('Commands marked "Sample" contain general example guidance and no videos. Have your trainer review them, then edit each one to add their video and instructions.') : null,
+    librarySubnav('commands'),
+    hasSample && teacher ? sampleBanner('Commands marked "Sample" contain general example guidance and no videos. Have your trainer review them, then edit each one to add their video and instructions.') : null,
     h('div', { class: 'search-box' }, icon('search'), search),
     h('p', { class: 'field-label', id: 'show-label' }, 'Show'),
     showBar,

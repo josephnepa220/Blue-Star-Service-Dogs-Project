@@ -1,320 +1,300 @@
 // @ts-check
-// Weekly homework: practice per command per day against the assigned
-// homework, the behavior checklist, and a printable sheet for the trainer.
-import { h } from '../../lib/dom.js';
-import { today, addDays, compare, dateRange, startOfWeek, isValidDate, formatDate, weekdayName, weekday } from '../../lib/dates.js';
-import { RESULTS } from '../../lib/validate.js';
-import { summarizeWeek, weekTargets, dayMeetsHomework } from '../../lib/homework.js';
+// Library, Weekly Homework section: Blue Star's Weekly Homework sheet as a
+// form. Each week (Monday to Sunday) a student records, for each task, how
+// many times (X) and how many minutes (M) they practiced each day, ticks the
+// behaviors and health items they saw, and writes comments or concerns.
+// Teachers pick a student, can fill it in with them, and add a review note.
+import { h, uid } from '../../lib/dom.js';
+import { today, isValidDate, addDays, startOfWeek, formatDate, formatDateLong, isoToLocalDate } from '../../lib/dates.js';
+import { HOMEWORK_CHECKS, HOMEWORK_MAX_ROWS, homeworkTotalMinutes } from '../../lib/validate.js';
 import { icon } from '../icons.js';
-import { openDialog, confirmDialog } from '../dialog.js';
-import { field, chipGroup, textArea, textInput, selectInput, showErrors } from '../forms.js';
+import { field, textInput, textArea, showErrors } from '../forms.js';
 import { toast, toastError } from '../toast.js';
-import { pageHeader, progressBar } from '../common.js';
-
-/** @param {{repsPerDay?:number|null, minutesPerDay?:number|null}|null|undefined} hw */
-export function describeHomework(hw) {
-  if (!hw) return '';
-  const parts = [];
-  if (hw.repsPerDay) parts.push(`${hw.repsPerDay} rep${hw.repsPerDay === 1 ? '' : 's'}`);
-  if (hw.minutesPerDay) parts.push(`${hw.minutesPerDay} min`);
-  return `${parts.join(' and ')} a day`;
-}
-
-/** @param {{reps:number, minutes:number}|undefined} d */
-function cellText(d) {
-  if (!d) return '–';
-  const parts = [];
-  if (d.reps) parts.push(`${d.reps} reps`);
-  if (d.minutes) parts.push(`${d.minutes} min`);
-  return parts.length ? parts.join(' · ') : 'Done';
-}
+import { pageHeader, emptyState, backLink } from '../common.js';
+import { librarySubnav } from '../library.js';
 
 /** @param {any} ctx */
 export async function homeworkView(ctx) {
   const { app, query } = ctx;
-  const { repo, dog, settings } = app;
+  const { repo, dog, user } = app;
+  const teacher = user.role === 'teacher';
   const t = today();
-  const weekStart = startOfWeek(isValidDate(query.week) ? query.week : t, settings.firstDayOfWeek);
-  const days = dateRange(weekStart, addDays(weekStart, 6));
-  const weekEnd = days[6];
+  const weekStart = startOfWeek(isValidDate(query.week) ? query.week : t, 1);
+  const days = Array.from({ length: 7 }, (_, i) => addDays(weekStart, i));
+  const students = await repo.listStudents();
+  const studentId = teacher
+    ? (students.some((/** @type {any} */ s) => s.id === query.student) ? query.student : null)
+    : user.id;
 
-  const [commands, progress, sessions, behaviors, checks, people, personId] = await Promise.all([
-    repo.listCommands(), repo.progressMap(dog.id), repo.listSessions(dog.id),
-    repo.listBehaviors(), repo.listBehaviorChecks(dog.id, weekStart, weekEnd),
-    repo.listPeople({ includeArchived: true }), repo.currentPersonId(dog),
+  /** @param {string} w @param {string|null} s */
+  const weekHref = (w, s = studentId) => `#/library/homework?week=${w}${teacher && s ? `&student=${encodeURIComponent(s)}` : ''}`;
+  const weekTitle = `${formatDate(weekStart, { month: 'short', day: 'numeric' })} – ${formatDate(days[6], { month: 'short', day: 'numeric', year: 'numeric' })}`;
+
+  const header = pageHeader({
+    title: 'Weekly Homework',
+    eyebrow: 'Library',
+    actions: studentId ? h('button', { type: 'button', class: 'btn btn-secondary', onClick: () => window.print() }, icon('print'), 'Print') : null,
+  });
+  const weekNav = h('div', { class: 'cal-toolbar' },
+    h('div', { class: 'cal-nav' },
+      h('a', { class: 'btn btn-secondary btn-small', href: weekHref(addDays(weekStart, -7)), 'aria-label': 'Previous week' }, icon('back'), h('span', null, 'Previous')),
+      h('a', { class: 'btn btn-secondary btn-small', href: weekHref(startOfWeek(t, 1)) }, 'This week'),
+      h('a', { class: 'btn btn-secondary btn-small', href: weekHref(addDays(weekStart, 7)), 'aria-label': 'Next week' }, h('span', null, 'Next'), icon('next')),
+    ),
+    h('p', { class: 'hw-week', 'aria-live': 'polite' }, h('strong', null, `Week of ${weekTitle}`)),
+  );
+
+  // Teachers choose whose sheet to open.
+  if (teacher && !studentId) {
+    const sheets = await repo.listHomework(dog.id);
+    const thisWeek = new Map(sheets.filter((/** @type {any} */ hw) => hw.weekStart === weekStart).map((/** @type {any} */ hw) => [hw.studentId, hw]));
+    return h('section', { class: 'page', dataset: { title: 'Weekly Homework' } },
+      header,
+      librarySubnav('homework'),
+      weekNav,
+      students.length
+        ? h('section', { class: 'card', 'aria-labelledby': 'hw-students-h' },
+            h('h2', { id: 'hw-students-h' }, 'Choose a student'),
+            h('ul', { class: 'simple-list' }, students.map((/** @type {any} */ s) => {
+              const hw = thisWeek.get(s.id);
+              return h('li', null,
+                h('a', { href: weekHref(weekStart, s.id), 'data-student': s.username }, s.name),
+                h('span', { class: 'muted' }, hw
+                  ? `${homeworkTotalMinutes(hw)} minutes recorded${hw.reviewedAt ? ' · reviewed' : ' · waiting for review'}`
+                  : 'Not started'),
+              );
+            })),
+          )
+        : emptyState('Add students on the Students page, then each one can fill in a weekly homework sheet.', h('a', { class: 'btn btn-primary', href: '#/people' }, icon('users'), 'Students')),
+    );
+  }
+  const student = teacher ? students.find((/** @type {any} */ s) => s.id === studentId) : user;
+  const [existing, standard] = await Promise.all([
+    repo.getHomework(dog.id, /** @type {string} */ (studentId), weekStart),
+    repo.listStandardTasks(),
   ]);
-  const personName = (/** @type {string|null|undefined} */ id) => people.find((/** @type {any} */ p) => p.id === id)?.name || '';
-  const cmdById = new Map(commands.map((/** @type {any} */ c) => [c.id, c]));
-  const week = summarizeWeek(sessions, days);
-  const assigned = commands.filter((/** @type {any} */ c) => progress.get(c.id)?.homework);
-  const extra = [...week.keys()].filter((id) => !progress.get(id)?.homework && cmdById.has(id)).map((id) => cmdById.get(id));
-  const rows = [...assigned, ...extra];
-  const checked = new Set(checks.map((/** @type {any} */ c) => `${c.behaviorId}|${c.date}`));
-  const weekLabel = `${formatDate(weekStart, { month: 'short', day: 'numeric' })} to ${formatDate(weekEnd, { month: 'short', day: 'numeric', year: 'numeric' })}`;
+  /** @type {any} */
+  const hw = existing || { team: '', comments: '', checks: [], rows: [], review: '' };
 
-  /** @param {string} d */
-  const dayHead = (d) => h('th', { scope: 'col', class: d === t ? 'is-today' : null },
-    h('span', null, weekdayName(weekday(d), 'short')), h('span', { class: 'muted small' }, formatDate(d, { month: 'numeric', day: 'numeric' })));
+  // --- Team, checks, comments
+  const team = textInput({ value: hw.team || '', maxlength: 120, placeholder: `${student.name} and ${dog.name}` });
+  const checkBoxes = new Map();
+  /** @param {string} group @param {string} legend */
+  const checkGroup = (group, legend) => h('fieldset', { class: 'field hw-checks' },
+    h('legend', { class: 'field-label' }, legend),
+    h('div', { class: 'chips' }, HOMEWORK_CHECKS.filter((c) => c.group === group).map((c) => {
+      const box = h('input', { type: 'checkbox', name: 'checks', value: c.id, checked: (hw.checks || []).includes(c.id) });
+      checkBoxes.set(c.id, box);
+      return h('label', { class: 'chip' }, box, h('span', null, c.label));
+    })),
+  );
+  const comments = textArea({ value: hw.comments || '', rows: 4, maxlength: 4000 });
+  const commentsPrint = h('p', { class: 'pre print-only hw-comments-print' }, hw.comments || '');
+  comments.addEventListener('input', () => { commentsPrint.textContent = comments.value; });
 
-  // --- Logging practice from a cell
-  /** @param {any} cmd @param {string} date */
-  async function quickLog(cmd, date) {
-    const reps = h('input', { type: 'number', class: 'input', min: 1, max: 500, step: 1, inputmode: 'numeric' });
-    const minutes = h('input', { type: 'number', class: 'input', min: 1, max: 240, step: 1, inputmode: 'numeric' });
-    let result = 'okay';
-    const resultGroup = chipGroup({ name: 'result', legend: 'How did it go?', value: result, options: RESULTS.map((r) => ({ value: r.id, label: r.label })), onChange: (v) => { result = v; } });
-    const note = textArea({ rows: 2, maxlength: 2000 });
-    const hw = progress.get(cmd.id)?.homework;
-    const body = h('div', null,
-      hw ? h('p', { class: 'muted' }, `Homework: ${describeHomework(hw)}.`) : null,
-      field({ name: 'reps', label: 'Repetitions', control: reps, optional: true }),
-      field({ name: 'durationMinutes', label: 'Minutes practiced', control: minutes, optional: true }),
-      resultGroup,
-      field({ name: 'note', label: 'Note', control: note, optional: true }),
-      personId ? h('p', { class: 'muted small' }, `Recorded for ${personName(personId)}.`) : null,
-    );
-    let saved = false;
-    await openDialog({
-      title: `${cmd.name}: ${formatDate(date, { weekday: 'long', month: 'short', day: 'numeric' })}`,
-      body,
-      actions: [{ label: 'Cancel', value: null }, { label: 'Save practice', value: 'save', variant: 'primary', submit: true }],
-      onAction: async (value) => {
-        if (value !== 'save') return true;
-        try {
-          await repo.logSession(dog.id, cmd.id, { practicedOn: date, reps: reps.value, durationMinutes: minutes.value, result, note: note.value, handlerId: personId });
-          saved = true;
-          return true;
-        } catch (err) {
-          if (err && err.errors) { showErrors(body, err.errors); return false; }
-          toastError(err);
-          return false;
-        }
-      },
-    });
-    if (saved) { toast('Practice logged'); ctx.refresh(); }
+  // --- Practice grid: one row per task, X times and M minutes per day.
+  /** @type {{id:string, label:string, standardTaskId:string|null, days:Record<string,{times:number, minutes:number}>}[]} */
+  const rows = (hw.rows || []).map((/** @type {any} */ r) => ({ ...r, days: { ...(r.days || {}) } }));
+  const tbody = h('tbody');
+  const total = h('strong', { 'data-total-minutes': '' });
+  const errorSummary = h('p', { class: 'field-error form-error-summary', role: 'alert' });
+
+  function readGrid() {
+    for (const [i, r] of rows.entries()) {
+      const tr = tbody.children[i];
+      if (!tr) continue;
+      const labelInput = /** @type {HTMLInputElement} */ (tr.querySelector('[data-role="label"]'));
+      r.label = labelInput.value;
+      for (const d of days) {
+        const x = /** @type {HTMLInputElement} */ (tr.querySelector(`[data-day="${d}"][data-kind="times"]`)).value;
+        const m = /** @type {HTMLInputElement} */ (tr.querySelector(`[data-day="${d}"][data-kind="minutes"]`)).value;
+        if (x === '' && m === '') delete r.days[d];
+        else r.days[d] = { times: /** @type {any} */ (x), minutes: /** @type {any} */ (m) };
+      }
+    }
   }
-
-  // --- Assigning homework
-  /** @param {any} [preset] */
-  async function assignHomework(preset) {
-    const visible = commands.filter((/** @type {any} */ c) => settings.showSampleContent || !c.isSample || c.id === preset?.id);
-    const cmdSelect = selectInput(visible.map((/** @type {any} */ c) => ({ value: c.id, label: c.name })));
-    if (preset) cmdSelect.value = preset.id;
-    const current = () => progress.get(cmdSelect.value)?.homework || null;
-    const reps = h('input', { type: 'number', class: 'input', min: 1, max: 200, step: 1, inputmode: 'numeric' });
-    const minutes = h('input', { type: 'number', class: 'input', min: 1, max: 240, step: 1, inputmode: 'numeric' });
-    const fill = () => {
-      const hw = current();
-      reps.value = hw?.repsPerDay ? String(hw.repsPerDay) : '';
-      minutes.value = hw?.minutesPerDay ? String(hw.minutesPerDay) : '';
-    };
-    cmdSelect.addEventListener('change', fill);
-    fill();
-    const body = h('div', null,
-      field({ name: 'commandId', label: 'Command', control: cmdSelect }),
-      field({ name: 'repsPerDay', label: 'Repetitions a day', control: reps, optional: true }),
-      field({ name: 'minutesPerDay', label: 'Minutes a day', control: minutes, optional: true }),
-      h('p', { class: 'muted small' }, 'Fill in one or both. Homework is kept for this dog only.'),
-    );
-    let changed = '';
-    const actions = [{ label: 'Cancel', value: null }];
-    if (preset && progress.get(preset.id)?.homework) actions.push({ label: 'Remove homework', value: 'remove', variant: 'danger' });
-    actions.push({ label: 'Save homework', value: 'save', variant: 'primary', submit: true });
-    await openDialog({
-      title: preset ? `Homework: ${preset.name}` : 'Assign homework',
-      body,
-      actions,
-      onAction: async (value) => {
-        if (!value) return true;
-        try {
-          await repo.setHomework(dog.id, cmdSelect.value, value === 'remove' ? null : { repsPerDay: reps.value, minutesPerDay: minutes.value });
-          changed = value;
-          return true;
-        } catch (err) {
-          if (err && err.errors) { showErrors(body, err.errors); return false; }
-          toastError(err);
-          return false;
-        }
-      },
-    });
-    if (changed) { toast(changed === 'remove' ? 'Homework removed' : 'Homework saved'); ctx.refresh(); }
+  function updateTotals() {
+    let sum = 0;
+    for (const tr of tbody.children) {
+      let rowSum = 0;
+      for (const inp of tr.querySelectorAll('[data-kind="minutes"]')) {
+        const n = Number(/** @type {HTMLInputElement} */ (inp).value);
+        if (Number.isInteger(n) && n > 0) rowSum += n;
+      }
+      const cell = tr.querySelector('[data-row-total]');
+      if (cell) cell.textContent = String(rowSum);
+      sum += rowSum;
+    }
+    total.textContent = String(sum);
   }
+  function drawGrid() {
+    tbody.replaceChildren(...rows.map((r, i) => {
+      const labelId = uid('hw-row');
+      // On paper the whole task name prints as text; a text box would cut it off.
+      const printed = h('span', { class: 'print-only hw-task-print', 'aria-hidden': 'true' }, r.label);
+      return h('tr', { 'data-row': String(i) },
+        h('th', { scope: 'row', class: 'hw-task' },
+          h('label', { class: 'sr-only', for: labelId }, `Task ${i + 1} name`),
+          h('input', {
+            id: labelId, type: 'text', class: 'input input-compact', 'data-role': 'label', name: `row-${i}`, value: r.label, maxlength: 60,
+            onInput: (/** @type {Event} */ e) => { printed.textContent = /** @type {HTMLInputElement} */ (e.target).value; },
+          }),
+          printed,
+        ),
+        days.map((d) => {
+          const c = r.days[d] || {};
+          const dayName = formatDate(d, { weekday: 'long' });
+          return h('td', { class: ['hw-cell', d === t && 'is-today'] },
+            h('span', { class: 'hw-pair' },
+              h('input', { type: 'number', class: 'input hw-num', inputmode: 'numeric', min: 0, max: 99, step: 1, 'data-day': d, 'data-kind': 'times', name: `cell-${i}-${d}-times`, value: c.times ? String(c.times) : '', 'aria-label': `${r.label || `Task ${i + 1}`}, ${dayName}: times`, placeholder: 'X' }),
+              h('span', { class: 'hw-slash', 'aria-hidden': 'true' }, '/'),
+              h('input', { type: 'number', class: 'input hw-num', inputmode: 'numeric', min: 0, max: 600, step: 1, 'data-day': d, 'data-kind': 'minutes', name: `cell-${i}-${d}-minutes`, value: c.minutes ? String(c.minutes) : '', 'aria-label': `${r.label || `Task ${i + 1}`}, ${dayName}: minutes`, placeholder: 'M' }),
+            ),
+          );
+        }),
+        h('td', { class: 'hw-row-total', 'data-row-total': '' }, '0'),
+        h('td', { class: 'hw-remove' },
+          h('button', {
+            type: 'button', class: 'btn btn-ghost btn-small', 'aria-label': `Remove ${r.label || `task ${i + 1}`}`,
+            onClick: () => { readGrid(); rows.splice(i, 1); drawGrid(); /** @type {HTMLElement|null} */ (addSelect).focus(); },
+          }, icon('close')),
+        ),
+      );
+    }));
+    updateTotals();
+  }
+  tbody.addEventListener('input', updateTotals);
 
-  const homeworkTable = rows.length
-    ? h('div', { class: 'sheet-scroll' },
-        h('table', { class: 'sheet' },
-          h('caption', { class: 'sr-only' }, `Practice for each command, ${weekLabel}`),
-          h('thead', null, h('tr', null, h('th', { scope: 'col' }, 'Command'), days.map(dayHead), h('th', { scope: 'col' }, 'Week'))),
-          h('tbody', null, rows.map((/** @type {any} */ c) => {
-            const hw = progress.get(c.id)?.homework || null;
-            const row = week.get(c.id);
-            const target = weekTargets(hw);
-            const metDays = days.filter((d) => dayMeetsHomework(row?.days[d], hw)).length;
-            return h('tr', { 'data-command': c.id },
-              h('th', { scope: 'row' },
-                h('a', { href: `#/training/${encodeURIComponent(c.id)}` }, c.name),
-                h('span', { class: 'muted small' }, hw ? describeHomework(hw) : 'No homework set'),
-                h('button', { type: 'button', class: 'btn btn-ghost btn-small no-print', 'aria-label': `Change homework for ${c.name}`, onClick: () => assignHomework(c) }, icon('edit'), 'Change'),
-              ),
-              days.map((d) => {
-                const day = row?.days[d];
-                const met = dayMeetsHomework(day, hw);
-                const label = `${c.name}, ${formatDate(d, { weekday: 'long', month: 'long', day: 'numeric' })}: ${day ? cellText(day) : 'nothing logged'}${met ? ', homework done' : ''}`;
-                return h('td', { class: [met ? 'met' : null, d === t ? 'is-today' : null] },
-                  compare(d, t) > 0
-                    ? h('span', { class: 'hw-value muted', 'aria-label': `${label}. This day has not happened yet.` }, '–')
-                    : h('button', { type: 'button', class: 'cell-btn', 'aria-label': `${label}. Log practice.`, onClick: () => quickLog(c, d) },
-                        met ? icon('check') : null, h('span', { class: 'hw-value' }, cellText(day))));
-              }),
-              h('td', { class: 'week-total' },
-                h('span', { class: 'hw-value' }, cellText(row)),
-                hw ? h('span', { class: 'muted small hw-value' }, `${metDays} of 7 days`) : null,
-                target.reps ? progressBar(Math.min(row?.reps || 0, target.reps), target.reps, `${c.name} repetitions this week`) : null,
-                !target.reps && target.minutes ? progressBar(Math.min(row?.minutes || 0, target.minutes), target.minutes, `${c.name} minutes this week`) : null,
-              ),
-            );
-          })),
-        ))
-    : h('div', { class: 'empty' },
-        h('p', null, 'No homework yet. Assign daily repetitions or minutes for a command, then log practice right here.'));
+  const addSelect = h('select', { class: 'input input-compact', 'aria-label': 'Task to add' },
+    h('option', { value: '' }, 'Choose a standard task…'),
+    standard.map((/** @type {any} */ s) => h('option', { value: s.id }, s.name)),
+    h('option', { value: '__custom' }, 'Other task (type its name)'),
+  );
+  const addRow = h('button', {
+    type: 'button', class: 'btn btn-secondary btn-small',
+    onClick: () => {
+      readGrid();
+      if (rows.length >= HOMEWORK_MAX_ROWS) { toast(`Up to ${HOMEWORK_MAX_ROWS} tasks per week.`, { type: 'info' }); return; }
+      const st = standard.find((/** @type {any} */ s) => s.id === addSelect.value);
+      rows.push({ id: `row-${Date.now().toString(36)}-${rows.length}`, label: st ? st.name : '', standardTaskId: st ? st.id : null, days: {} });
+      drawGrid();
+      const last = /** @type {HTMLElement|null} */ (tbody.lastElementChild?.querySelector(st ? `[data-day="${days[0]}"]` : '[data-role="label"]') || null);
+      last?.focus();
+      addSelect.value = '';
+    },
+  }, icon('plus'), 'Add task row');
 
-  const homeworkCard = h('section', { class: 'card', 'aria-labelledby': 'hw-h' },
-    h('div', { class: 'card-header' },
-      h('h2', { id: 'hw-h' }, 'Training homework'),
-      h('button', { type: 'button', class: 'btn btn-secondary btn-small no-print', onClick: () => assignHomework() }, icon('plus'), 'Assign homework'),
+  const grid = h('div', { class: 'table-scroll', tabindex: '0', role: 'region', 'aria-label': 'Practice by day' },
+    h('table', { class: 'hw-table', 'aria-describedby': 'hw-xm-hint' },
+      h('thead', null, h('tr', null,
+        h('th', { scope: 'col' }, 'Task'),
+        days.map((d) => h('th', { scope: 'col', class: d === t ? 'is-today' : null }, formatDate(d, { weekday: 'short' }), h('span', { class: 'hw-date' }, formatDate(d, { month: 'numeric', day: 'numeric' })))),
+        h('th', { scope: 'col' }, 'Minutes'),
+        h('th', { scope: 'col', class: 'hw-remove' }, h('span', { class: 'sr-only' }, 'Remove')),
+      )),
+      tbody,
     ),
-    homeworkTable,
-    rows.length ? h('p', { class: 'muted small no-print' }, 'Tap a day to log practice. A check mark means that day met the homework.') : null,
+  );
+  drawGrid();
+
+  const save = h('button', { type: 'submit', class: 'btn btn-primary', 'data-action': 'save-homework' }, 'Save homework');
+  let saving = false;
+  const form = h('form', {
+    class: 'form hw-form',
+    novalidate: true,
+    onSubmit: async (/** @type {Event} */ e) => {
+      e.preventDefault();
+      if (saving) return;
+      readGrid();
+      saving = true; save.disabled = true; save.setAttribute('aria-busy', 'true');
+      try {
+        await repo.saveHomework({
+          dogId: dog.id, studentId, weekStart,
+          team: team.value, comments: comments.value,
+          checks: [...checkBoxes.entries()].filter(([, b]) => b.checked).map(([id]) => id),
+          rows,
+        });
+        toast('Homework saved');
+        ctx.refresh({ focusSelector: '[data-action="save-homework"]' });
+      } catch (err) {
+        saving = false; save.disabled = false; save.removeAttribute('aria-busy');
+        if (err && err.errors) showErrors(form, err.errors);
+        else toastError(err);
+      }
+    },
+  },
+    h('section', { class: 'card', 'aria-labelledby': 'hw-sheet-h' },
+      h('h2', { id: 'hw-sheet-h' }, teacher ? `${student.name}'s homework` : 'Your homework'),
+      field({ name: 'team', label: 'Team', control: team, optional: true, hint: 'The handler and dog working together this week.' }),
+      checkGroup('behavior', 'What you saw this week'),
+      checkGroup('health', 'Health'),
+      field({ name: 'comments', label: 'Comments and concerns', control: comments, optional: true }),
+      // A textarea prints only its first lines, so the whole comment prints as
+      // text, kept up to date as the person types.
+      commentsPrint,
+    ),
+    h('section', { class: 'card', 'aria-labelledby': 'hw-grid-h' },
+      h('div', { class: 'card-header' },
+        h('h2', { id: 'hw-grid-h' }, 'Daily practice'),
+        h('p', { class: 'muted small', id: 'hw-xm-hint' }, 'X = how many times a day. M = how many minutes a day.'),
+      ),
+      rows.length ? null : h('p', { class: 'muted' }, 'Add a row for each task you practiced, for example Back or Rise & Steady.'),
+      grid,
+      h('div', { class: 'button-row hw-add' }, addSelect, addRow),
+      h('p', { class: 'hw-total' }, 'Total number of minutes: ', total),
+    ),
+    errorSummary,
+    h('div', { class: 'button-row' }, save),
   );
 
-  // --- Behavior checklist
-  /** @param {any} b @param {string} d */
-  const box = (b, d) => {
-    const on = checked.has(`${b.id}|${d}`);
-    const future = compare(d, t) > 0;
-    return h('td', { class: d === t ? 'is-today' : null },
-      h('label', { class: 'bx' },
-        h('input', {
-          type: 'checkbox', checked: on, disabled: future,
-          'aria-label': `${b.name}, ${formatDate(d, { weekday: 'long', month: 'long', day: 'numeric' })}`,
-          onChange: async (/** @type {Event} */ e) => {
-            const input = /** @type {HTMLInputElement} */ (e.target);
-            try {
-              await repo.setBehaviorCheck(dog.id, b.id, d, input.checked, personId);
-              if (input.checked) checked.add(`${b.id}|${d}`); else checked.delete(`${b.id}|${d}`);
-              const count = days.filter((x) => checked.has(`${b.id}|${x}`)).length;
-              const cell = input.closest('tr')?.querySelector('.bx-count');
-              if (cell) cell.textContent = `${count} of 7`;
-            } catch (err) {
-              input.checked = !input.checked;
-              toastError(err);
-            }
-          },
-        })));
-  };
-
-  async function editBehaviors() {
-    const nameInput = textInput({ maxlength: 80, autocomplete: 'off' });
-    const item = (/** @type {any} */ b) =>
-      h('li', null, h('span', null, b.name),
-        h('button', {
-          type: 'button', class: 'btn btn-ghost btn-small', 'aria-label': `Remove ${b.name}`,
-          onClick: async (/** @type {Event} */ e) => {
-            const ok = await confirmDialog({ title: `Remove "${b.name}"?`, message: 'It leaves the checklist. Past ticks are kept.', confirmLabel: 'Remove' });
-            if (!ok) return;
-            try {
-              await repo.archiveBehavior(b.id);
-              /** @type {HTMLElement} */ (e.target).closest('li')?.remove();
-              changed = true;
-            } catch (err) { toastError(err); }
-          },
-        }, icon('trash'), 'Remove'));
-    const list = h('ul', { class: 'simple-list' }, behaviors.map(item));
-    const body = h('div', null,
-      field({ name: 'name', label: 'Add a behavior', control: nameInput, hint: 'For example: Settles on a mat during meals.' }),
-      h('h3', { class: 'section-title' }, 'On the checklist'),
-      list,
-    );
-    let changed = false;
-    await openDialog({
-      title: 'Edit behavior checklist',
-      body,
-      actions: [{ label: 'Done', value: null }, { label: 'Add', value: 'add', variant: 'primary', submit: true }],
-      onAction: async (value) => {
-        if (value !== 'add') return true;
-        try {
-          const b = await repo.saveBehavior({ name: nameInput.value });
-          list.appendChild(item(b));
-          nameInput.value = '';
-          showErrors(body, {});
-          nameInput.focus();
-          changed = true;
-        } catch (err) {
-          if (err && err.errors) showErrors(body, err.errors);
-          else toastError(err);
-        }
-        return false;
+  // --- Teacher review
+  let reviewCard = null;
+  if (teacher) {
+    const review = textArea({ value: hw.review || '', rows: 3, maxlength: 2000 });
+    const reviewPrint = h('p', { class: 'pre print-only' }, hw.review || '');
+    const saveReview = h('button', { type: 'submit', class: 'btn btn-secondary', 'data-action': 'save-review' }, 'Save review');
+    const reviewForm = h('form', {
+      class: 'form no-print',
+      novalidate: true,
+      onSubmit: async (/** @type {Event} */ e) => {
+        e.preventDefault();
+        if (!existing) { showErrors(reviewForm, { review: 'Save the homework first, then add your review.' }); return; }
+        saveReview.disabled = true;
+        try { await repo.reviewHomework(existing.id, review.value); toast('Review saved'); ctx.refresh({ focusSelector: '[data-action="save-review"]' }); } catch (err) {
+          if (err && err.errors) showErrors(reviewForm, err.errors); else toastError(err);
+        } finally { saveReview.disabled = false; }
       },
+    },
+      field({ name: 'review', label: 'Your review for the student', control: review, optional: true }),
+      saveReview,
+    );
+    // With no review there is nothing to print, so the card is screen-only.
+    reviewCard = h('section', { class: ['card', !hw.review && 'no-print'], 'aria-labelledby': 'hw-review-h' },
+      h('h2', { id: 'hw-review-h' }, 'Teacher review'),
+      existing?.reviewedAt ? h('p', { class: 'muted small' }, `Last reviewed ${formatDateLong(isoToLocalDate(existing.reviewedAt))}.`) : null,
+      reviewForm,
+      // On paper, the review prints as text instead of the form.
+      reviewPrint,
+    );
+    review.addEventListener('input', () => {
+      reviewPrint.textContent = review.value;
+      reviewCard?.classList.toggle('no-print', !review.value.trim());
     });
-    if (changed) ctx.refresh();
+  } else if (hw.review) {
+    reviewCard = h('section', { class: 'card banner-info', 'aria-labelledby': 'hw-review-h' },
+      h('h2', { id: 'hw-review-h' }, 'From your teacher'),
+      h('p', { class: 'pre' }, hw.review),
+    );
   }
 
-  const behaviorCard = h('section', { class: 'card', 'aria-labelledby': 'bx-h' },
-    h('div', { class: 'card-header' },
-      h('h2', { id: 'bx-h' }, 'Behavior checklist'),
-      h('button', { type: 'button', class: 'btn btn-secondary btn-small no-print', onClick: editBehaviors }, icon('edit'), 'Edit list'),
-    ),
-    behaviors.length
-      ? h('div', { class: 'sheet-scroll' },
-          h('table', { class: 'sheet' },
-            h('caption', { class: 'sr-only' }, `Behaviors seen each day, ${weekLabel}`),
-            h('thead', null, h('tr', null, h('th', { scope: 'col' }, 'Behavior'), days.map(dayHead), h('th', { scope: 'col' }, 'Week'))),
-            h('tbody', null, behaviors.map((/** @type {any} */ b) =>
-              h('tr', { 'data-behavior': b.id },
-                h('th', { scope: 'row' }, b.name),
-                days.map((d) => box(b, d)),
-                h('td', { class: 'week-total' }, h('span', { class: 'bx-count hw-value' }, `${days.filter((d) => checked.has(`${b.id}|${d}`)).length} of 7`)),
-              ))),
-          ))
-      : h('div', { class: 'empty' }, h('p', null, 'The checklist is empty. Use Edit list to add behaviors to watch for.')),
-    behaviors.some((/** @type {any} */ b) => b.isSample) ? h('p', { class: 'muted small no-print' }, 'Sample list. Change it to match your trainer\'s checklist.') : null,
-  );
-
-  function printSheet(/** @type {boolean} */ blank) {
-    document.body.classList.toggle('print-blank', blank);
-    const done = () => { document.body.classList.remove('print-blank'); window.removeEventListener('afterprint', done); };
-    window.addEventListener('afterprint', done);
-    window.print();
-  }
-
-  const link = (/** @type {string} */ d) => `#/homework?week=${d}`;
-  const handler = personName(dog.handlerId);
-  const trainer = personName(dog.trainerId);
-
-  return h('section', { class: 'page homework-page', dataset: { title: 'Weekly homework' } },
-    pageHeader({
-      title: 'Weekly homework',
-      eyebrow: `${dog.name} · ${weekLabel}`,
-      actions: [
-        h('button', { type: 'button', class: 'btn btn-secondary', onClick: () => printSheet(false) }, 'Print this week'),
-        h('button', { type: 'button', class: 'btn btn-secondary', onClick: () => printSheet(true) }, 'Print blank sheet'),
-      ],
-    }),
-    h('p', { class: 'program-line' },
-      h('span', null, h('strong', null, 'Handler: '), handler || 'Not assigned'),
-      h('span', null, h('strong', null, 'Trainer: '), trainer || 'Not assigned'),
-      personId && personId !== dog.handlerId ? h('span', { class: 'no-print' }, h('strong', null, 'Recording for: '), personName(personId)) : null,
-    ),
-    h('nav', { class: 'cal-nav no-print', 'aria-label': 'Choose a week' },
-      h('a', { class: 'btn btn-secondary', href: link(addDays(weekStart, -7)) }, icon('back'), 'Previous week'),
-      weekStart !== startOfWeek(t, settings.firstDayOfWeek) ? h('a', { class: 'btn btn-secondary', href: link(t) }, 'This week') : null,
-      h('a', { class: 'btn btn-secondary', href: link(addDays(weekStart, 7)) }, 'Next week', icon('next')),
-    ),
-    homeworkCard,
-    behaviorCard,
-    h('div', { class: 'print-only signatures' },
-      h('p', null, 'Handler signature: ______________________   Date: __________'),
-      h('p', null, 'Trainer signature: ______________________   Date: __________'),
-    ),
+  return h('section', { class: 'page', dataset: { title: 'Weekly Homework' } },
+    header,
+    librarySubnav('homework'),
+    teacher ? backLink(`#/library/homework?week=${weekStart}`, 'All students') : null,
+    weekNav,
+    h('p', { class: 'print-only' }, `Blue Star Service Dogs · Weekly Homework · ${student.name} · ${dog.name} · Week of ${weekTitle}`),
+    reviewCard,
+    form,
+    existing ? h('p', { class: 'muted small' }, `Last saved ${formatDateLong(isoToLocalDate(existing.updatedAt))}${existing.updatedBy && existing.updatedBy !== user.id ? ` by ${app.people.get(existing.updatedBy)?.name || 'someone else'}` : ''}.`) : null,
   );
 }

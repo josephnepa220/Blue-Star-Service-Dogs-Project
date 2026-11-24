@@ -1,9 +1,17 @@
 // @ts-check
 // Thin promise wrapper around IndexedDB. Every store uses `id` as its key.
 
-export const DB_VERSION = 2;
+export const DB_VERSION = 3;
 
-/** Store name -> secondary indexes. */
+/**
+ * Store name -> secondary indexes.
+ * Version 2 came in two forms: one added accounts, sign-in state, task
+ * feedback, and the Library subsections; the training-program release added
+ * people, behaviors, and behavior checks. Version 3 has all of them, so a
+ * device on either version 2 (or on version 1) gets whatever it is missing.
+ * Upgrading only creates the missing stores; existing records are never
+ * touched and no store is ever removed.
+ */
 export const STORES = {
   dogs: [],
   careTasks: ['dogId'],
@@ -15,11 +23,22 @@ export const STORES = {
   commandProgress: ['dogId', 'commandId'],
   trainingSessions: ['dogId', 'commandId'],
   settings: [],
+  users: ['username'],
+  authState: [],
+  taskFeedback: ['taskId', 'dogId', 'studentId'],
+  standardTasks: [],
+  manualSections: [],
+  homework: ['dogId', 'studentId'],
+  // From the training-program release (handlers and trainers, the behavior
+  // checklist). Kept so its saved records stay on the device and in backups.
   people: [],
   behaviors: [],
   behaviorChecks: ['dogId'],
 };
 export const STORE_NAMES = /** @type {(keyof typeof STORES)[]} */ (Object.keys(STORES));
+/** Sign-in sessions and lockouts belong to one device, so backups leave them out. */
+export const LOCAL_ONLY_STORES = ['authState'];
+export const BACKUP_STORE_NAMES = STORE_NAMES.filter((n) => !LOCAL_ONLY_STORES.includes(n));
 
 /** @param {IDBRequest} req */
 function promisify(req) {

@@ -5,20 +5,31 @@ import { today } from '../../lib/dates.js';
 import { icon } from '../icons.js';
 import { field, textInput, showErrors } from '../forms.js';
 import { toast, toastError } from '../toast.js';
-import { starterRoutine, medPresetTask } from '../../data/seed.js';
+import { starterRoutine, preventionTask } from '../../data/seed.js';
+import { CARE_ITEMS } from '../../lib/validate.js';
 import { restoreBackupFile } from '../importFlow.js';
 
 /** @param {any} ctx */
 export async function welcomeView(ctx) {
   const { app, navigate } = ctx;
+  if (app.user.role !== 'teacher') {
+    return h('section', { class: 'welcome', dataset: { title: 'Welcome' } },
+      h('div', { class: 'brand' }, icon('starFilled'), h('strong', null, 'Service Dog Companion')),
+      h('h1', null, `Welcome, ${app.user.name}`),
+      h('p', null, 'A teacher needs to add a dog profile on this device before you can see tasks and training. Ask your teacher, then sign in again.'),
+      h('button', { type: 'button', class: 'btn btn-secondary', onClick: () => app.signOut() }, icon('logout'), 'Sign out'),
+    );
+  }
 
-  /** @param {any} dogInput @param {boolean} withRoutine @param {boolean} [withMeds] */
-  async function createDog(dogInput, withRoutine, withMeds = false) {
+  /** @param {any} dogInput @param {boolean} withRoutine @param {boolean} [withPrevention] */
+  async function createDog(dogInput, withRoutine, withPrevention = false) {
     const dog = await app.repo.saveDog(dogInput);
     if (withRoutine) {
       for (const t of starterRoutine(today())) await app.repo.createTask(dog.id, t);
     }
-    if (withMeds) await app.repo.createTask(dog.id, medPresetTask('combo', today()));
+    // Heartworm and flea/tick prevention, one monthly task each, shown under
+    // "Monthly prevention" on Home.
+    if (withPrevention) for (const item of CARE_ITEMS) await app.repo.createTask(dog.id, preventionTask(item.id, today()));
     await app.repo.updateSettings({ activeDogId: dog.id });
     await app.reload();
     return dog;
@@ -26,14 +37,14 @@ export async function welcomeView(ctx) {
 
   const nameInput = textInput({ autocomplete: 'off', maxlength: 60, autofocus: true });
   const starter = h('input', { type: 'checkbox', name: 'starter', checked: true });
-  const meds = h('input', { type: 'checkbox', name: 'meds' });
+  const prevention = h('input', { type: 'checkbox', name: 'prevention' });
   const form = h('form', {
     class: 'card form',
     novalidate: true,
     onSubmit: async (/** @type {Event} */ e) => {
       e.preventDefault();
       try {
-        const dog = await createDog({ name: nameInput.value }, starter.checked, meds.checked);
+        const dog = await createDog({ name: nameInput.value }, starter.checked, prevention.checked);
         toast(`Welcome, ${dog.name}!`);
         navigate('/', { replace: true });
       } catch (err) {
@@ -45,8 +56,8 @@ export async function welcomeView(ctx) {
     field({ name: 'name', label: "Your dog's name", control: nameInput }),
     h('label', { class: 'checkbox' }, starter,
       h('span', null, 'Add a starter routine: meals, walks, training practice, and weekly brushing. You can change or delete these later.')),
-    h('label', { class: 'checkbox' }, meds,
-      h('span', null, 'Add a monthly flea, tick, and heartworm reminder. Your veterinarian sets the product and dose.')),
+    h('label', { class: 'checkbox' }, prevention,
+      h('span', null, "Add heartworm and flea/tick prevention to the calendar, monthly from today. Blue Star's handler manual says they must be given monthly.")),
     h('button', { type: 'submit', class: 'btn btn-primary btn-block' }, 'Continue'),
   );
 
@@ -72,9 +83,9 @@ export async function welcomeView(ctx) {
   });
 
   return h('section', { class: 'welcome', dataset: { title: 'Welcome' } },
-    h('div', { class: 'brand' }, icon('paw'), h('strong', null, 'Service Dog Companion')),
-    h('h1', null, "Let's start with your dog"),
-    h('p', null, 'Track daily care, appointments, and training in one place. Everything stays on this device.'),
+    h('div', { class: 'brand' }, icon('starFilled'), h('strong', null, 'Service Dog Companion')),
+    h('h1', null, "Let's start with the dog"),
+    h('p', null, 'Track daily care, appointments, training, and homework in one place. Everything stays on this device.'),
     app.dog ? h('p', null, h('a', { href: '#/' }, 'Back to Home')) : null,
     form,
     h('div', { class: 'divider' }, 'or'),
@@ -83,6 +94,6 @@ export async function welcomeView(ctx) {
     restoreInput,
     h('label', { class: 'btn btn-secondary btn-block file-label', for: 'welcome-backup-file' }, 'Restore from a backup file'),
     h('p', { class: 'muted small', style: { marginTop: '16px' } },
-      'No account needed. Your information is never sent anywhere unless you export it yourself.'),
+      'Your information is never sent anywhere unless a teacher exports it.'),
   );
 }

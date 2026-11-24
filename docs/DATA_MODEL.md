@@ -46,6 +46,9 @@ erDiagram
 | notes | string | ≤ 2000 chars |
 | recurrence | Recurrence \| null | null = one-off |
 | archivedAt | ISO \| null | deleted series; completions kept |
+| assigneeId | string \| null | the student it is for; null = everyone. Students can only set themselves. Added in version 2; older tasks read as null |
+| createdBy | string \| null | account that added it; null for tasks from before accounts |
+| careItem | `heartworm-prevention` \| `flea-tick-prevention` \| `heartworm-flea-tick-prevention` \| null | marks one of Blue Star's monthly prevention items, shown under "Monthly prevention" on Home; the all-in-one value counts as a dose of both. Tasks the training-program release's medication presets made have no such field; at start-up and after every restore, a Medication task that repeats every month with one of those titles (ignoring capitals and spaces at either end) is given the matching value (DECISIONS D13). Only teachers set or clear it (the data layer keeps the saved value on a student's edit). Any other value, including one in an imported backup, is stored as null. Kept through every kind of edit. Older tasks read as null |
 | createdAt, updatedAt | ISO | |
 
 ```js
@@ -81,6 +84,7 @@ One row per day that differs from the repeat rule.
 | titleSnapshot | string | task title at that moment |
 | categorySnapshot | enum | category at that moment |
 | scheduledDateSnapshot | `YYYY-MM-DD` | the effective date (after any move) |
+| completedBy | string \| null | account that marked it; only that person or a teacher can undo it |
 
 ### `trainingCategories` (key `id`)
 | Field | Type | Rules |
@@ -139,6 +143,7 @@ Last practiced is computed from sessions.
 | result | `struggled` `okay` `good` | |
 | note | string | ≤ 2000 chars |
 | commandNameSnapshot | string | |
+| loggedBy | string \| null | account that logged it; only that person or a teacher can delete it |
 
 ### `settings` (single row, key `app`)
 ```js
@@ -151,48 +156,103 @@ Last practiced is computed from sessions.
   hour12: boolean,
   showSampleContent: boolean,
   lastExportAt: ISO | null,
-  seedVersionApplied: string | null
+  seedVersionApplied: string | null,
+  blueStarContentApplied: string | null,  // version of Blue Star's standard task list added
+  manualNotice: string | null             // the handler manual's disclaimer, saved when the manual file is loaded
 }
 ```
 
-### `people` (key `id`) — v2
+### `users` (key `id`, index `username`) — added in version 2
 | Field | Type | Rules |
 |---|---|---|
 | id | string | UUID |
-| name | string | required, 1–60 chars |
-| role | `handler` \| `trainer` | |
-| notes | string | ≤ 2000 chars |
-| archivedAt | ISO \| null | removed from lists; names stay on past records |
+| role | `student` \| `teacher` | decides what the person can do |
+| name | string | 1–60 chars |
+| username | string | sign-in name, lowercase `a-z 0-9 . _ -`, 3–30 chars, unique |
+| pinHash, pinSalt, pinIterations | string, string, number | salted PBKDF2-SHA256; the PIN itself is never stored. Students at least 4 characters, teachers at least 6; easy PINs such as `1111` or `123456` are refused |
+| recoveryHash, recoverySalt | string | teachers only; hash of the one-time recovery code |
+| active | boolean | turned-off accounts cannot sign in; at least one active teacher is kept |
+| createdBy | string \| null | |
 | createdAt, updatedAt | ISO | |
 
-`dogs` gains `handlerId` and `trainerId` (person ID or null). `settings` gains `activePersonId` (who new entries are recorded for; null = the dog's handler).
+### `authState` (key `id`) — added in version 2, never exported
+- `{ id: 'session', userId, role, startedAt, lastActiveAt }`: the one signed-in person on this device. Ends after 30 idle minutes or 12 hours.
+- `{ id: 'lock:<username>', failures, lockedUntil }`: failed sign-in counter. Five failures lock that name for 60 seconds.
 
-### `behaviors` (key `id`) — v2
-`{ id, name (1–80, unique ignoring case among active items), sortOrder, isSample, archivedAt, updatedAt }`. Shared by all dogs. Removing archives it.
+### `taskFeedback` (key `id`, indexes `taskId`, `dogId`, `studentId`) — added in version 2
+| Field | Type | Rules |
+|---|---|---|
+| taskId, dogId | string | |
+| occurrenceDate | `YYYY-MM-DD` | the day the feedback is about |
+| studentId | string \| null | the student it is for. On an assigned task this is the assignee; a student's own feedback is always about themselves; null = everyone on the task |
+| authorId, authorRole | string, role | |
+| body | string | 1–1000 chars, shown as plain text |
+| taskTitleSnapshot | string | |
+| createdAt | ISO | |
 
-### `behaviorChecks` (key `id` = `dogId|behaviorId|date`, index `dogId`) — v2
-`{ id, dogId, behaviorId, date, personId, checkedAt }`. Exists only while ticked; dates after today are refused.
+Feedback never changes completion, and completion never changes feedback. Editing "this and future days" moves feedback for later days to the new series.
 
-### Additions to existing records — v2
-- `trainingSessions`: `reps` (1–500 or null), `handlerId`, `handlerNameSnapshot`.
-- `commandProgress`: `homework` `{ repsPerDay, minutesPerDay }` or null; `signOff` `{ trainerId, trainerName, signedOn }` or null.
+### `standardTasks` (key `id`) — added in version 2
+| Field | Type | Rules |
+|---|---|---|
+| name | string | 1–60 chars |
+| description | string | 1–500 chars |
+| commandId | string \| null | optional link to a command with training steps |
+| sortOrder | number | |
+| source | `blue-star` \| `custom` | `blue-star` rows come from `src/content/blue-star.json` (the 21 tasks in Blue Star's Standard Task List) |
+| createdAt, updatedAt | ISO | |
+
+### `manualSections` (key `id`) — added in version 2
+| Field | Type | Rules |
+|---|---|---|
+| id | string | `manual-<id from the manual file>` for loaded sections, UUID for sections added by hand |
+| title | string | 1–120 chars |
+| body | string | 1–60,000 chars. Blank line = new paragraph, `## ` = sub-heading, `• ` or `- ` = bullet (indent two spaces to nest). Never read as HTML |
+| sortOrder, source | number, string | |
+
+Manual file format: `{ "format": "sdc-manual-pack", "version": 1, "title": "…", "sections": [{ "id", "title", "body" }] }`. Loading adds sections whose ids are missing and skips the rest.
+
+### `homework` (key `id` = `dogId|studentId|weekStart`, indexes `dogId`, `studentId`) — added in version 2
+| Field | Type | Rules |
+|---|---|---|
+| dogId, studentId | string | one sheet per student, dog, and week |
+| weekStart | `YYYY-MM-DD` | the Monday of the week |
+| team | string | ≤ 120 chars |
+| checks | string[] | ids from the weekly checklist on the paper sheet |
+| comments | string | ≤ 4000 chars |
+| rows | `{ id, label, standardTaskId, days: { 'YYYY-MM-DD': { times, minutes } } }[]` | up to 30 rows; label ≤ 60 chars; times 0–99 and minutes 0–600, whole numbers |
+| review, reviewedBy, reviewedAt | string, string, ISO | teacher's note to the student |
+| updatedBy, createdAt, updatedAt | | |
+
+### Training-program stores: `people`, `behaviors`, `behaviorChecks` — version 2 of the training-program release
+The training-program release (built at the same time as the accounts above) kept handlers and trainers, a shared behavior checklist, and daily ticks. Their screens were replaced by accounts, the Library's Weekly Homework, and Monthly prevention (DECISIONS D14), but the stores stay so nothing it saved is lost. No screen writes them now.
+- `people` (key `id`): `{ id, name (1–60), role: 'handler' | 'trainer', notes, archivedAt, createdAt, updatedAt }`.
+- `behaviors` (key `id`): `{ id, name (1–80), sortOrder, isSample, archivedAt, updatedAt }`.
+- `behaviorChecks` (key `id` = `dogId|behaviorId|date`, index `dogId`): `{ id, dogId, behaviorId, date, personId, checkedAt, updatedAt }`. Deleting a dog permanently removes its ticks.
+- Records it added to other stores are kept as they are: `dogs.handlerId` and `dogs.trainerId` (saving the dog keeps them), `settings.activePersonId`, `trainingSessions.handlerId` and `handlerNameSnapshot` (still shown in the practice log and on Progress), and `commandProgress.homework` (`{ repsPerDay, minutesPerDay }`).
+
+### Additions from the training program that are in use
+- `trainingSessions.reps`: whole number 1–500, or null. Shown in the practice log and totaled on Progress.
+- `commandProgress.signOff`: `{ trainerId, trainerName, signedOn }` or null. Set only by a teacher (the guarded data layer refuses students, and a progress update can never set or clear it); `trainerId` is the teacher's account id and `trainerName` their name at that time. Sign-offs from the training-program release name a trainer from `people` the same way. Never changes `state`.
+- `settings.deletedSampleIds`: sample command and category ids a teacher deleted, so a newer sample pack does not bring them back. **Settings → Restore sample commands** clears it. Versions before it did not keep track, so when a newer pack loads on a device that applied an older one, a sample from that older pack that is no longer on the device is added to the list. The pack marks each sample with `since` (the first pack version that had it; none means the first pack).
 
 ### Versions
-IndexedDB version 2 adds the three stores; existing data is kept. Export `schemaVersion` is 2. Version 1 backups still import; a version 1 app refuses a version 2 backup instead of silently dropping the new data.
+IndexedDB version 3 has every store of both version 2 releases. Opening it creates whatever a device is missing (from version 1, or from either version 2) and never removes a store or a record. Export `schemaVersion` is 3. Backups from version 1 and from either version 2 still import. Replacing from a backup clears those stores like every other store, so a backup from before the training-program release leaves them empty; merging leaves them as they are.
+
 
 ## Deletion behavior
 
 | Action | Effect |
 |---|---|
 | Archive dog | Hidden. All its data kept. |
-| Delete dog permanently | Removes the dog, its tasks, overrides, completions, progress, sessions, and behavior ticks after typed confirmation. |
+| Delete dog permanently | Teachers only. Removes the dog, its tasks, overrides, completions, feedback, homework, progress, sessions, and old behavior ticks after typed confirmation. |
 | Delete one-off task | Archived. Its completion stays in History. |
 | Delete "this day only" | Override with `cancelled: true`. |
 | Delete "this and future" | `recurrence.endDate` = day before. If that is before the start, the series is archived. |
 | Delete "every day" | Series archived. Completions stay. |
 | Delete command | Removes command, its stored video, progress rows, and sessions after a confirmation stating the counts. |
 | Delete category | Allowed only when empty. |
-| Delete all data | Every store cleared. Welcome screen shown. |
+| Delete all data | Teachers only. Every store cleared, accounts included. The first-teacher setup screen is shown. |
 
 ## Content pack and seed format
 
@@ -200,28 +260,38 @@ IndexedDB version 2 adds the three stores; existing data is kept. Export `schema
 ```json
 {
   "format": "sdc-content-pack",
-  "version": "2026.11.1",
+  "version": "2026.11.2",
   "categories": [{ "id": "basic-obedience", "name": "Basic obedience", "sortOrder": 1 }],
   "commands": [{ "id": "sit", "categoryId": "basic-obedience", "name": "Sit", "summary": "…",
                  "steps": ["…"], "successCriteria": ["…"], "troubleshooting": [{ "problem": "…", "fix": "…" }],
                  "video": { "type": "none" } }]
 }
 ```
-Loading a pack inserts categories and commands whose IDs are missing. It never overwrites existing records or progress.
+Loading a pack inserts categories and commands whose IDs are missing. It never overwrites existing records or progress. When a new pack version loads at start-up, samples listed in `settings.deletedSampleIds` are skipped. The pack has 8 categories and 32 commands.
 
 ## Export file
 
 ```json
 {
   "app": "service-dog-companion",
-  "schemaVersion": 1,
+  "schemaVersion": 3,
   "exportedAt": "2026-11-02T14:00:00-05:00",
   "stores": {
     "dogs": [], "careTasks": [], "taskOverrides": [], "taskCompletions": [],
     "trainingCategories": [], "trainingCommands": [], "commandProgress": [],
-    "trainingSessions": [], "settings": [], "videoAssets": []
+    "trainingSessions": [], "settings": [], "videoAssets": [],
+    "users": [], "taskFeedback": [], "standardTasks": [], "manualSections": [], "homework": [],
+    "people": [], "behaviors": [], "behaviorChecks": []
   },
   "omittedVideoAssets": [{ "id": "…", "fileName": "sit.mp4", "sizeBytes": 123 }]
 }
 ```
 Blobs are written as `{ "__blob": true, "type": "video/mp4", "base64": "…" }`.
+
+Version 1 files (from before accounts) and version 2 files (from the accounts release or the training-program release) still import. `authState` is never exported.
+
+- **Replace** clears the device and writes the backup. A backup with no accounts keeps the device's accounts, so someone can still sign in. Sign-in sessions and lockouts are never part of a backup and are left as they are. Everything else is replaced, as the confirmation says. Afterwards the sample commands and Blue Star's standard tasks are added again if the backup did not have them.
+- **Merge** adds records that are missing and keeps the newer copy (by `updatedAt`) of records found on both sides. Settings: on a device whose settings nobody has changed (new or just wiped), the backup's settings are used; otherwise the device's own settings are kept and only empty ones (such as the handler manual's notice) are filled in from the backup. The device's own records of which built-in content it already added are always kept. An incoming account whose sign-in name is already used here is skipped; when it is the same role, the backup's tasks, completions, feedback, homework, and practice records for that person are moved onto the account here so nothing points at a missing account.
+- A built-in Library entry nobody changed (a Blue Star standard task, a handler-manual section, or a sample command whose `createdAt` equals its `updatedAt`) never replaces a copy on the device in a merge. Its `updatedAt` only says when that device added it, so it must not undo a teacher's edits here. The other way round, an edited copy in the backup always replaces an untouched built-in copy here, even when the untouched copy was added later.
+
+Moving a one-off task to another day moves its feedback (`occurrenceDate`) with it, so links to that feedback keep working.

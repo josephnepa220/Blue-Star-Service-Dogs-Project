@@ -1,32 +1,45 @@
 // @ts-check
-// App frame: navigation (bottom bar or side rail) and the dog switcher.
+// App frame: navigation (bottom bar or side rail), the dog switcher, and who
+// is signed in. Tasks live in the Calendar, so there is no separate tasks tab.
 import { h, clear } from '../lib/dom.js';
 import { icon } from './icons.js';
+import { roleLabel } from '../lib/validate.js';
 
+/** @typedef {{href:string, label:string, icon:string, match:(p:string)=>boolean, teacherOnly?:boolean}} NavItem */
+/** @type {NavItem[]} */
 const NAV = [
-  { href: '#/', label: 'Home', icon: 'home', match: (/** @type {string} */ p) => p === '/' },
-  { href: '#/calendar', label: 'Calendar', icon: 'calendar', match: (/** @type {string} */ p) => p.startsWith('/calendar') },
-  { href: '#/tracker', label: 'Care', icon: 'care', match: (/** @type {string} */ p) => p.startsWith('/tracker') || p.startsWith('/task') },
-  { href: '#/training', label: 'Training', icon: 'training', match: (/** @type {string} */ p) => p.startsWith('/training') },
-  { href: '#/homework', label: 'Homework', icon: 'homework', match: (/** @type {string} */ p) => p.startsWith('/homework') },
-  { href: '#/progress', label: 'Progress', icon: 'progress', match: (/** @type {string} */ p) => p.startsWith('/progress') },
-  { href: '#/settings', label: 'Settings', icon: 'settings', match: (/** @type {string} */ p) => p.startsWith('/settings') || p.startsWith('/dog') || p.startsWith('/person') },
+  { href: '#/', label: 'Home', icon: 'home', match: (p) => p === '/' },
+  { href: '#/calendar', label: 'Calendar', icon: 'calendar', match: (p) => p.startsWith('/calendar') || p.startsWith('/task') },
+  { href: '#/training', label: 'Library', icon: 'book', match: (p) => p.startsWith('/training') || p.startsWith('/library') },
+  { href: '#/progress', label: 'Progress', icon: 'progress', match: (p) => p.startsWith('/progress') },
+  { href: '#/people', label: 'Students', icon: 'users', match: (p) => p.startsWith('/people'), teacherOnly: true },
+  { href: '#/settings', label: 'Settings', icon: 'settings', match: (p) => p.startsWith('/settings') || p.startsWith('/dog') },
 ];
 
 /** @type {any} */
 let appRef = null;
+let renderedFor = '';
+
+/** @param {any} app */
+function navItems(app) {
+  const teacher = app.user && app.user.role === 'teacher';
+  return NAV.filter((n) => !n.teacherOnly || teacher);
+}
 
 /** @param {any} app */
 export function renderShell(app) {
   appRef = app;
   const nav = /** @type {HTMLElement} */ (document.getElementById('nav'));
+  const items = navItems(app);
+  renderedFor = items.map((i) => i.href).join();
   clear(nav);
+  nav.style.setProperty('--nav-cols', String(items.length));
   nav.appendChild(
-    h('div', { class: 'nav-brand' }, icon('paw'), h('span', null, 'Service Dog Companion')),
+    h('div', { class: 'nav-brand' }, icon('starFilled'), h('span', null, 'Service Dog Companion')),
   );
   nav.appendChild(
     h('ul', { class: 'nav-list' },
-      NAV.map((item) =>
+      items.map((item) =>
         h('li', null,
           h('a', { class: 'nav-link', href: item.href, 'data-nav': item.href },
             icon(item.icon),
@@ -39,30 +52,53 @@ export function renderShell(app) {
   updateShell(app);
 }
 
-/** Re-draws the dog switcher after dogs change. @param {any} app */
+/** Re-draws the dog switcher and the signed-in person after changes. @param {any} app */
 export function updateShell(app) {
   appRef = app;
+  if (document.getElementById('nav') && navItems(app).map((i) => i.href).join() !== renderedFor) {
+    renderShell(app);
+    return;
+  }
   const slot = document.getElementById('dog-switcher');
-  if (!slot) return;
-  clear(slot);
-  if (app.dogs.length > 1 && app.dog) {
-    slot.appendChild(
-      h('label', { class: 'dog-switch' },
-        h('span', null, 'Showing'),
-        h('select', {
-          class: 'input input-compact',
-          value: app.dog.id,
-          'aria-label': 'Choose which dog to show',
-          onChange: async (/** @type {Event} */ e) => {
-            const id = /** @type {HTMLSelectElement} */ (e.target).value;
-            await app.repo.updateSettings({ activeDogId: id });
-            await app.reload();
-            const { render } = await import('./router.js');
-            render({ focus: false });
-          },
-        }, app.dogs.map((/** @type {any} */ d) => h('option', { value: d.id }, d.name))),
-      ),
-    );
+  if (slot) {
+    clear(slot);
+    if (app.user && app.dogs.length > 1 && app.dog) {
+      slot.appendChild(
+        h('label', { class: 'dog-switch' },
+          h('span', null, 'Showing'),
+          h('select', {
+            class: 'input input-compact',
+            value: app.dog.id,
+            'aria-label': 'Choose which dog to show',
+            onChange: async (/** @type {Event} */ e) => {
+              const id = /** @type {HTMLSelectElement} */ (e.target).value;
+              await app.repo.updateSettings({ activeDogId: id });
+              await app.reload();
+              const { render } = await import('./router.js');
+              render({ focus: false });
+            },
+          }, app.dogs.map((/** @type {any} */ d) => h('option', { value: d.id }, d.name))),
+        ),
+      );
+    }
+  }
+  const who = document.getElementById('who');
+  if (who) {
+    clear(who);
+    if (app.user) {
+      who.appendChild(
+        h('div', { class: 'who' },
+          h('span', { class: ['role-pill', `role-${app.user.role}`] }, icon(app.user.role === 'teacher' ? 'starFilled' : 'user'), roleLabel(app.user.role)),
+          h('span', { class: 'who-name' }, app.user.name),
+          h('button', {
+            type: 'button',
+            class: 'btn btn-secondary btn-small',
+            'data-action': 'sign-out',
+            onClick: () => app.signOut(),
+          }, icon('logout'), h('span', null, 'Sign out')),
+        ),
+      );
+    }
   }
 }
 

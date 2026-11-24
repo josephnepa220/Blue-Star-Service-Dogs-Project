@@ -4,36 +4,58 @@
 import { h, uid } from '../../lib/dom.js';
 import { today, isValidDate, weekday, parts, formatDateLong, weekdayName } from '../../lib/dates.js';
 import { describeRecurrence } from '../../lib/recurrence.js';
-import { CATEGORIES } from '../../lib/validate.js';
-import { field, chipGroup, textInput, textArea, showErrors } from '../forms.js';
+import { CATEGORIES, categoryLabel, validateTask, CARE_ITEMS, CARE_ITEM_BOTH, CARE_ITEM_IDS, careItemLabel } from '../../lib/validate.js';
+import { field, chipGroup, textInput, textArea, showErrors, selectInput } from '../forms.js';
 import { toast, toastError } from '../toast.js';
 import { backLink, missing } from '../common.js';
-import { MED_PRESETS, medPresetTask } from '../../data/seed.js';
+import { preventionTask } from '../../data/seed.js';
 
 /** @param {any} ctx */
 export async function taskFormView(ctx) {
   const { app, params, query, navigate } = ctx;
-  const { repo, dog } = app;
+  const { repo, dog, user } = app;
+  const teacher = user.role === 'teacher';
   const isNew = !params.id;
   /** @type {any} */
   let task = null;
   /** @type {any} */
   let occ = null;
   let scope = ['one', 'future', 'all'].includes(query.scope) ? query.scope : 'all';
-  const back = query.back && query.back.startsWith('/') ? query.back : '/tracker';
+  const back = query.back && query.back.startsWith('/') && !query.back.startsWith('//') ? query.back : '/calendar';
+  /** Data-layer error names to form field names ("startDate" is the Due date field). @param {Record<string,string>} errors */
+  const formErrors = (errors) => Object.fromEntries(Object.entries(errors).map(([k, v]) => [k === 'startDate' ? 'date' : k, v]));
+  /** The task's details page, keeping where the person came from. @param {string} id @param {string} d */
+  const detailPath = (id, d) => `/task/${encodeURIComponent(id)}?d=${d}&back=${encodeURIComponent(back)}`;
 
   if (!isNew) {
     task = await repo.getTask(params.id);
-    if (!task || task.archivedAt) return missing('Task not found', 'This task no longer exists.', '#/tracker', 'Go to Care Tracker');
+    if (!task || task.archivedAt) return missing('Task not found', 'This task no longer exists.', '#/calendar', 'Go to Calendar');
+    if (!(await repo.taskAbilities(task)).manage) {
+      return missing('Only a teacher can change this task', 'This task was set up by a teacher. You can still tick it off and leave feedback on it.', `#/task/${encodeURIComponent(task.id)}`, 'Back to task');
+    }
     if (isValidDate(query.d)) occ = await repo.getOccurrence(task.id, query.d);
     if (!task.recurrence) scope = 'all';
     if (scope !== 'all' && !occ) scope = 'all';
   }
   const single = scope === 'one';
 
+  // Home's "Add to calendar" for a monthly prevention item fills in the whole
+  // task: name, Medication, the manual's rule, and monthly on that day.
+  const careItem = isNew ? (CARE_ITEM_IDS.includes(query.care) ? query.care : null) : (CARE_ITEM_IDS.includes(task.careItem) ? task.careItem : null);
+  const careStart = isValidDate(query.date) ? query.date : today();
   // Initial values
-  const init = isNew
-    ? { title: '', category: CATEGORIES.some((c) => c.id === query.category) ? query.category : '', startDate: isValidDate(query.date) ? query.date : today(), time: null, durationMinutes: null, location: '', notes: '', recurrence: null }
+  const init = isNew && careItem
+    ? { ...preventionTask(careItem, careStart), durationMinutes: null, location: '' }
+    : isNew
+    ? {
+        // A Standard Task's "Add to calendar" fills in the title and description.
+        title: typeof query.title === 'string' ? query.title.slice(0, 80) : '',
+        category: CATEGORIES.some((c) => c.id === query.category) ? query.category : '',
+        startDate: isValidDate(query.date) ? query.date : today(),
+        time: null, durationMinutes: null, location: '',
+        notes: typeof query.notes === 'string' ? query.notes.slice(0, 2000) : '',
+        recurrence: null,
+      }
     : single
       ? { ...task, title: occ.title, notes: occ.notes, location: occ.location, durationMinutes: occ.durationMinutes, startDate: occ.date, time: occ.time, recurrence: null }
       : scope === 'future'
@@ -41,6 +63,10 @@ export async function taskFormView(ctx) {
         : { ...task };
 
   const r = init.recurrence || null;
+  const students = teacher ? await repo.listStudents() : [];
+  const presetAssignee = isNew
+    ? (students.some((/** @type {any} */ s) => s.id === query.assignee) ? query.assignee : '')
+    : (task.assigneeId || '');
 
   // --- Controls
   const titleInput = textInput({ value: init.title, maxlength: 80, autocomplete: 'off' });
@@ -123,12 +149,48 @@ export async function taskFormView(ctx) {
   }
   for (const el of [freqSelect, intervalInput, domInput, endInput]) el.addEventListener('input', syncRepeat);
   freqSelect.addEventListener('change', syncRepeat);
+  freqSelect.addEventListener('change', () => { dateLabel.textContent = freqSelect.value ? 'Starts on' : 'Due date'; });
   weekdayField.addEventListener('change', syncRepeat);
 
   const durationInput = h('input', { type: 'number', class: 'input', min: 1, max: 1440, step: 1, inputmode: 'numeric', value: init.durationMinutes ? String(init.durationMinutes) : '' });
   const locationInput = textInput({ value: init.location || '', maxlength: 120 });
-  const notesInput = textArea({ value: init.notes || '', maxlength: 2000 });
+  const notesInput = textArea({ value: init.notes || '', maxlength: 2000, rows: 4 });
   const locationField = field({ name: 'location', label: 'Location', control: locationInput, optional: true, hint: 'Useful for appointments.' });
+
+  // Who the task is for. Teachers pick a student or everyone; a student's own
+  // tasks are always for themselves.
+  // Category and who the task is for belong to the whole series, so a
+  // "this day only" edit shows them without letting them be changed.
+  const assigneeSelect = teacher && !single
+    ? selectInput([{ value: '', label: 'Everyone (all students)' }, ...students.map((/** @type {any} */ s) => ({ value: s.id, label: s.name }))], { value: presetAssignee })
+    : null;
+  if (assigneeSelect && presetAssignee && !students.some((/** @type {any} */ s) => s.id === presetAssignee)) {
+    // Assigned to an account that was turned off: keep showing it until changed.
+    assigneeSelect.appendChild(h('option', { value: presetAssignee }, `${app.people.get(presetAssignee)?.name || 'Former student'} (turned off)`));
+    assigneeSelect.value = presetAssignee;
+  }
+  // What the task counts as on Home's "Monthly prevention". It belongs to the
+  // whole series, like the category.
+  const careSelect = teacher && !single
+    ? selectInput([{ value: '', label: 'Nothing (an ordinary task)' }, ...[...CARE_ITEMS, CARE_ITEM_BOTH].map((c) => ({ value: c.id, label: c.label }))], { value: careItem || '' })
+    : null;
+  const careField = careSelect
+    ? field({ name: 'careItem', label: 'Counts as', control: careSelect, hint: 'Heartworm and flea/tick prevention show on Home under "Monthly prevention". Marking a day done records a dose. Choose all-in-one for one product that covers both.' })
+    : careItem
+      ? h('div', { class: 'field' }, h('p', { class: 'field-label' }, 'Counts as'), h('p', null, careItemLabel(careItem)))
+      : null;
+  const assignedText = !teacher ? `You (${user.name})`
+    : task && task.assigneeId ? (app.people.get(task.assigneeId)?.name || 'Former student') : 'Everyone (all students)';
+  const assigneeField = assigneeSelect
+    ? field({ name: 'assigneeId', label: 'Assigned to', control: assigneeSelect, hint: students.length ? 'The student sees it in their calendar. "Everyone" shows it to all students.' : 'Add students on the Students page to assign tasks to one person.' })
+    : h('div', { class: 'field' }, h('p', { class: 'field-label' }, 'Assigned to'), h('p', null, assignedText));
+  const seriesNote = single
+    ? h('p', { class: 'field-hint' }, 'Category and who it is for apply to every day of this task. To change them, edit "This and future days" or "Every day in the series".')
+    : null;
+  const categoryShown = single
+    ? h('div', { class: 'field' }, h('p', { class: 'field-label' }, 'Category'), h('p', null, h('span', { class: `cat cat-${task.category}` }, categoryLabel(task.category))))
+    : categoryField;
+  const dateLabel = h('span', null, single || !(init.recurrence) ? 'Due date' : 'Starts on');
 
   const repeatSection = single ? null : h('section', { class: 'card' },
     h('h2', null, 'Repeat'),
@@ -146,11 +208,15 @@ export async function taskFormView(ctx) {
               : 'You are changing every day in this series. Past completions keep the details they had.'))
     : null;
 
+  const submitButton = h('button', { type: 'submit', class: 'btn btn-primary' }, isNew ? 'Save task' : 'Save changes');
+  let saving = false;
   const form = h('form', {
     class: 'form',
     novalidate: true,
     onSubmit: async (/** @type {Event} */ e) => {
       e.preventDefault();
+      // One save at a time, so a double tap never makes two tasks.
+      if (saving) return;
       const input = {
         title: titleInput.value,
         category,
@@ -160,11 +226,20 @@ export async function taskFormView(ctx) {
         location: locationInput.value,
         notes: notesInput.value,
         recurrence: single ? null : readRecurrence(),
+        ...(assigneeSelect ? { assigneeId: assigneeSelect.value || null } : {}),
+        // Teachers choose what the task counts as. Students never change it;
+        // the data layer keeps the saved value for them.
+        ...(careSelect ? { careItem: careSelect.value || null } : {}),
       };
       if (!input.time && !anyTime.checked) {
-        showErrors(form, { time: 'Enter a time, or tick "Any time of day".' });
+        // Show every problem at once, not only the missing time.
+        const { errors } = validateTask({ ...input, time: null });
+        showErrors(form, formErrors({ ...errors, time: 'Enter a time, or tick "Any time of day".' }));
         return;
       }
+      saving = true;
+      submitButton.disabled = true;
+      submitButton.setAttribute('aria-busy', 'true');
       try {
         if (isNew) {
           await repo.createTask(dog.id, input);
@@ -173,13 +248,16 @@ export async function taskFormView(ctx) {
         } else {
           const res = await repo.editOccurrence(task.id, occ ? occ.originalDate : task.startDate, /** @type {any} */ (scope), input);
           toast('Changes saved');
-          navigate(`/task/${encodeURIComponent(res.taskId)}?d=${res.originalDate}`, { replace: true });
+          navigate(detailPath(res.taskId, res.originalDate), { replace: true });
         }
       } catch (err) {
+        // Only a failed save unlocks the form. After a successful save the
+        // screen is leaving, and a second tap must not save again.
+        saving = false;
+        submitButton.disabled = false;
+        submitButton.removeAttribute('aria-busy');
         if (err && err.errors) {
-          const mapped = { ...err.errors };
-          if (mapped.startDate) { mapped.date = mapped.startDate; delete mapped.startDate; }
-          showErrors(form, mapped);
+          showErrors(form, formErrors(err.errors));
         } else {
           toastError(err);
         }
@@ -188,10 +266,14 @@ export async function taskFormView(ctx) {
   },
     scopeBanner,
     h('section', { class: 'card' },
-      field({ name: 'title', label: 'Task name', control: titleInput, hint: 'For example: Breakfast, Evening walk, Vet checkup.' }),
-      categoryField,
+      field({ name: 'title', label: 'Title', control: titleInput, hint: 'For example: Practice Rise & Steady, Evening walk, Vet checkup.' }),
+      field({ name: 'notes', label: 'Description', control: notesInput, optional: true, hint: 'What to do, and anything the student should know.' }),
+      categoryShown,
+      careField,
+      assigneeField,
+      seriesNote,
       h('div', { class: 'inline-fields' },
-        field({ name: 'date', label: single || !freqSelect.value ? 'Date' : 'Starts on', control: dateInput }),
+        field({ name: 'date', label: 'Due date', control: dateInput }),
         h('div', { class: 'field', 'data-field': 'time' },
           h('label', { class: 'field-label', for: (timeInput.id = uid('time')) }, 'Time'),
           timeInput,
@@ -205,47 +287,24 @@ export async function taskFormView(ctx) {
       h('h2', null, 'More details'),
       field({ name: 'durationMinutes', label: 'Duration in minutes', control: durationInput, optional: true }),
       locationField,
-      field({ name: 'notes', label: 'Notes', control: notesInput, optional: true }),
     ),
     h('p', { class: 'field-error form-error-summary', role: 'alert' }),
     h('div', { class: 'button-row' },
-      h('button', { type: 'submit', class: 'btn btn-primary' }, isNew ? 'Add task' : 'Save changes'),
-      h('a', { class: 'btn btn-secondary', href: isNew ? `#${back}` : `#/task/${encodeURIComponent(task.id)}?d=${occ ? occ.originalDate : task.startDate}` }, 'Cancel'),
+      submitButton,
+      h('a', { class: 'btn btn-secondary', href: isNew ? `#${back}` : `#${detailPath(task.id, occ ? occ.originalDate : task.startDate)}` }, 'Cancel'),
     ),
   );
   timeInput.setAttribute('name', 'time');
   dateInput.setAttribute('name', 'date');
+  // The date field's label follows whether the task repeats.
+  const dateLabelEl = form.querySelector('[data-field="date"] .field-label');
+  if (dateLabelEl) { dateLabelEl.textContent = ''; dateLabelEl.appendChild(dateLabel); }
   syncRepeat();
 
-  /** Fills the form with a monthly preventive-medication preset. @param {string} id */
-  function applyPreset(id) {
-    const p = medPresetTask(id, isValidDate(dateInput.value) ? dateInput.value : today());
-    titleInput.value = p.title;
-    category = 'medication';
-    const radio = /** @type {HTMLInputElement|null} */ (categoryField.querySelector('input[value="medication"]'));
-    if (radio) radio.checked = true;
-    freqSelect.value = 'monthly';
-    intervalInput.value = '1';
-    domInput.value = String(p.recurrence.dayOfMonth);
-    if (!notesInput.value.trim()) notesInput.value = p.notes;
-    syncRepeat();
-    toast(`${p.title} filled in. Check the date, then press Add task.`, { type: 'info' });
-    titleInput.focus();
-  }
-  const presetCard = isNew
-    ? h('section', { class: 'card', 'aria-labelledby': 'preset-h' },
-        h('h2', { id: 'preset-h' }, 'Quick add: preventive medication'),
-        h('p', { class: 'muted small' }, 'Fills in a monthly reminder. Ask your veterinarian which product and dose to use.'),
-        h('div', { class: 'chips' }, MED_PRESETS.map((p) =>
-          h('button', { type: 'button', class: 'btn btn-secondary btn-small', 'data-preset': p.id, onClick: () => applyPreset(p.id) }, p.label))),
-      )
-    : null;
-
-  const title = isNew ? 'Add a care task' : 'Edit task';
+  const title = isNew ? (query.date && isValidDate(query.date) ? `Add a task for ${formatDateLong(query.date)}` : 'Add a task') : 'Edit task';
   return h('section', { class: 'page', dataset: { title } },
-    isNew ? backLink(`#${back}`, 'Back') : backLink(`#/task/${encodeURIComponent(task.id)}?d=${occ ? occ.originalDate : task.startDate}`, 'Back to task'),
+    isNew ? backLink(`#${back}`, 'Back') : backLink(`#${detailPath(task.id, occ ? occ.originalDate : task.startDate)}`, 'Back to task'),
     h('h1', null, title),
-    presetCard,
     form,
   );
 }

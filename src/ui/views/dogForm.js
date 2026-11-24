@@ -2,7 +2,7 @@
 // Add or edit a dog profile.
 import { h } from '../../lib/dom.js';
 import { today } from '../../lib/dates.js';
-import { field, textInput, textArea, selectInput, showErrors } from '../forms.js';
+import { field, textInput, textArea, showErrors } from '../forms.js';
 import { confirmDialog } from '../dialog.js';
 import { toast, toastError } from '../toast.js';
 import { backLink, missing } from '../common.js';
@@ -19,18 +19,6 @@ export async function dogFormView(ctx) {
   const birthInput = h('input', { type: 'date', class: 'input', value: dog?.birthDate || '', max: today() });
   const breedInput = textInput({ value: dog?.breed || '', maxlength: 60 });
   const notesInput = textArea({ value: dog?.notes || '', maxlength: 2000 });
-  const allPeople = await repo.listPeople({ includeArchived: true });
-  const people = allPeople.filter((/** @type {any} */ p) => !p.archivedAt);
-  /** @param {string} role @param {string|null|undefined} current */
-  const personSelect = (role, current) => {
-    // A removed person stays assigned until someone picks another, so saving never clears them silently.
-    const list = allPeople.filter((/** @type {any} */ p) => (p.role === role && !p.archivedAt) || p.id === current);
-    const sel = selectInput([{ value: '', label: 'Not assigned' }, ...list.map((/** @type {any} */ p) => ({ value: p.id, label: p.archivedAt ? `${p.name} (removed)` : p.name }))]);
-    sel.value = list.some((/** @type {any} */ p) => p.id === current) ? /** @type {string} */ (current) : '';
-    return sel;
-  };
-  const handlerSelect = personSelect('handler', dog?.handlerId);
-  const trainerSelect = personSelect('trainer', dog?.trainerId);
   const photoInput = h('input', { type: 'file', class: 'input', accept: 'image/*' });
   const removePhoto = h('input', { type: 'checkbox' });
   /** @type {string} */
@@ -56,7 +44,7 @@ export async function dogFormView(ctx) {
       e.preventDefault();
       const file = photoInput.files && photoInput.files[0];
       /** @type {any} */
-      const input = { id: dog?.id, isSample: !!dog?.isSample && nameInput.value.trim() === dog.name, name: nameInput.value, birthDate: birthInput.value || null, breed: breedInput.value, notes: notesInput.value, handlerId: handlerSelect.value || null, trainerId: trainerSelect.value || null };
+      const input = { id: dog?.id, isSample: !!dog?.isSample && nameInput.value.trim() === dog.name, name: nameInput.value, birthDate: birthInput.value || null, breed: breedInput.value, notes: notesInput.value };
       if (file) input.photo = file;
       else if (removePhoto.checked) input.photo = null;
       try {
@@ -83,15 +71,6 @@ export async function dogFormView(ctx) {
       field({ name: 'birthDate', label: 'Birth date', control: birthInput, optional: true }),
       field({ name: 'breed', label: 'Breed', control: breedInput, optional: true }),
       field({ name: 'notes', label: 'Notes', control: notesInput, optional: true, hint: 'Avoid storing sensitive medical details here.' }),
-    ),
-    h('section', { class: 'card' },
-      h('h2', null, 'Training program'),
-      people.length
-        ? h('div', null,
-            field({ name: 'handlerId', label: 'Handler', control: handlerSelect, optional: true }),
-            field({ name: 'trainerId', label: 'Trainer', control: trainerSelect, optional: true }),
-          )
-        : h('p', { class: 'muted' }, 'Add handlers and trainers in Settings to assign them to this dog.'),
     ),
     h('div', { class: 'button-row' },
       h('button', { type: 'submit', class: 'btn btn-primary' }, isNew ? 'Add dog' : 'Save changes'),

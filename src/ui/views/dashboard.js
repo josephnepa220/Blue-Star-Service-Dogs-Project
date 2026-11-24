@@ -1,10 +1,13 @@
 // @ts-check
-// Home: today at a glance.
+// Home: today at a glance. Teachers also see their students' progress,
+// feedback from students, and homework waiting for review. Students see
+// feedback from their teacher and this week's homework.
 import { h } from '../../lib/dom.js';
 import {
-  today, addDays, nowTime, formatDateLong, relativeDay, formatTime, diffDays, isoToLocalDate, compare,
+  today, addDays, nowTime, formatDateLong, relativeDay, formatTime, diffDays, isoToLocalDate, compare, startOfWeek, formatDate,
 } from '../../lib/dates.js';
-import { categoryLabel, PROGRESS_STATES, resultLabel } from '../../lib/validate.js';
+import { categoryLabel, PROGRESS_STATES, resultLabel, CARE_ITEMS, careItemCovers } from '../../lib/validate.js';
+import { preventionStatus, doseDate, PREVENTION_LOOKAHEAD_DAYS, PREVENTION_MAX_LOOKBACK_DAYS } from '../../lib/prevention.js';
 import { icon } from '../icons.js';
 import { taskList } from '../taskRow.js';
 import { progressBar, objectUrl, emptyState } from '../common.js';
@@ -19,18 +22,49 @@ function greeting() {
 /** @param {any} ctx */
 export async function dashboardView(ctx) {
   const { app } = ctx;
-  const { repo, dog, settings } = app;
+  const { repo, dog, settings, user } = app;
+  const teacher = user.role === 'teacher';
   const t = today();
-  const [todayOcc, overdue, upcoming, sessions, commands, progress] = await Promise.all([
+  const weekStart = startOfWeek(t, 1);
+  const [todayOcc, overdue, upcoming, sessions, commands, progress, feedback, homework, students, careTasks] = await Promise.all([
     repo.getOccurrences(dog.id, t, t),
     repo.getOverdue(dog.id, t),
     repo.getOccurrences(dog.id, t, addDays(t, 7)),
     repo.listSessions(dog.id),
     repo.listCommands(),
     repo.progressMap(dog.id),
+    repo.recentFeedback(dog.id, { limit: 5, fromRole: teacher ? 'student' : 'teacher' }),
+    repo.listHomework(dog.id),
+    teacher ? repo.listStudents() : Promise.resolve([]),
+    // Prevention tasks this person can see, including deleted ones, whose
+    // doses still count.
+    repo.listTasks(dog.id, { includeArchived: true }).then((list) => list.filter((/** @type {any} */ x) => x.careItem)),
   ]);
+  /** @type {Map<string, string[]>} item -> dose days, from every completion on record */
+  const dosesByItem = new Map();
+  for (const [task, list] of await Promise.all(careTasks.map(async (/** @type {any} */ x) => [x, await repo.listCompletionsForTask(x.id)]))) {
+    // An all-in-one task's doses count for both items.
+    for (const item of CARE_ITEMS.filter((c) => careItemCovers(task.careItem, c.id))) {
+      const days = dosesByItem.get(item.id) || [];
+      for (const c of list) if (c.status === 'completed') days.push(doseDate(c));
+      dosesByItem.set(item.id, days);
+    }
+  }
+  // Look back to the oldest of the items' last doses (or first days), so an
+  // "Overdue since" date is the real first missed day.
+  const floor = addDays(t, -PREVENTION_MAX_LOOKBACK_DAYS);
+  let from = addDays(t, -31);
+  for (const x of careTasks) {
+    for (const item of CARE_ITEMS.filter((c) => careItemCovers(x.careItem, c.id))) {
+      const doses = (dosesByItem.get(item.id) || []).filter((d) => compare(d, t) <= 0).sort(compare);
+      const since = doses.length ? doses[doses.length - 1] : x.startDate;
+      if (compare(since, from) < 0) from = since;
+    }
+  }
+  if (compare(from, floor) < 0) from = floor;
+  const around = careTasks.length ? await repo.getOccurrences(dog.id, from, addDays(t, PREVENTION_LOOKAHEAD_DAYS)) : [];
   const refresh = (/** @type {any} */ o) => ctx.refresh(o);
-  const rowOpts = { app, onChanged: refresh };
+  const rowOpts = { app, onChanged: refresh, showAssignee: teacher, back: '/' };
 
   const done = todayOcc.filter((/** @type {any} */ o) => o.status !== 'pending').length;
   const pending = todayOcc.filter((/** @type {any} */ o) => o.status === 'pending');
@@ -68,7 +102,7 @@ export async function dashboardView(ctx) {
   const todayCard = h('section', { class: 'card', 'aria-labelledby': 'today-h' },
     h('div', { class: 'card-header' },
       h('h2', { id: 'today-h' }, 'Today'),
-      h('a', { class: 'btn btn-secondary btn-small', href: '#/tracker' }, 'Open Care Tracker'),
+      h('a', { class: 'btn btn-secondary btn-small', href: '#/calendar?view=day' }, 'Open today'),
     ),
     todayBody,
   );
@@ -88,17 +122,55 @@ export async function dashboardView(ctx) {
     comingUp.length
       ? h('ul', { class: 'simple-list' }, comingUp.map((/** @type {any} */ o) =>
           h('li', null,
-            h('a', { href: `#/task/${encodeURIComponent(o.taskId)}?d=${o.originalDate}` }, o.title),
+            h('a', { href: `#/task/${encodeURIComponent(o.taskId)}?d=${o.originalDate}&back=${encodeURIComponent('/')}` }, o.title),
             h('span', { class: 'muted' }, [relativeDay(o.date, t), o.time ? formatTime(o.time, settings.hour12) : null, categoryLabel(o.category)].filter(Boolean).join(' · ')),
           )))
       : h('p', { class: 'muted' }, 'Nothing else is scheduled in the next 7 days.'),
+  );
+
+  // --- Monthly prevention card (heartworm, flea/tick)
+  const taskLink = (/** @type {any} */ o) => `#/task/${encodeURIComponent(o.taskId)}?d=${o.originalDate}&back=${encodeURIComponent('/')}`;
+  const shortDate = (/** @type {string} */ d) => formatDate(d, { month: 'short', day: 'numeric' });
+  const preventionCard = h('section', { class: 'card', 'aria-labelledby': 'prevention-h' },
+    h('h2', { id: 'prevention-h' }, 'Monthly prevention'),
+    h('p', { class: 'muted small' }, "Blue Star's handler manual: heartworm and flea prevention must be given monthly."),
+    h('ul', { class: 'simple-list', 'data-prevention': '' }, CARE_ITEMS.map((item) => {
+      const s = preventionStatus(around.filter((/** @type {any} */ o) => careItemCovers(o.task?.careItem, item.id)), t, dosesByItem.get(item.id) || []);
+      const ago = s.lastGiven ? diffDays(s.lastGiven, t) : null;
+      const given = s.lastGiven
+        ? `Last given ${ago === 0 ? 'today' : ago === 1 ? 'yesterday' : shortDate(s.lastGiven)}`
+        : 'Not given yet';
+      const addLink = () => h('a', { class: 'btn btn-secondary btn-small', href: `#/task/new?care=${item.id}&back=${encodeURIComponent('/')}` }, icon('plus'), 'Add to calendar');
+      if (s.state === 'none') {
+        return h('li', { 'data-care-item': item.id, 'data-state': s.state },
+          h('span', { class: 'prevention-name' }, item.label),
+          teacher ? addLink() : h('span', { class: 'muted' }, 'Not on your calendar. Your teacher can add it.'),
+        );
+      }
+      const badges = [
+        s.state === 'overdue'
+          ? h('span', { class: 'badge badge-danger' }, `Overdue since ${shortDate(/** @type {string} */ (s.date))}`)
+          : s.state === 'due-today'
+            ? h('span', { class: 'badge badge-warn' }, 'Due today')
+            : s.state === 'upcoming'
+              ? h('span', { class: 'badge badge-info' }, `Next due ${shortDate(/** @type {string} */ (s.date))}`)
+              : h('span', { class: 'badge badge-warn' }, 'Nothing scheduled'),
+        // A skipped month is never overdue, but it stays visible until a dose.
+        s.skipped ? h('span', { class: 'badge badge-warn' }, `Skipped ${shortDate(s.skipped)}`) : null,
+      ];
+      return h('li', { 'data-care-item': item.id, 'data-state': s.state },
+        s.occ ? h('a', { href: taskLink(s.occ) }, item.label) : h('span', { class: 'prevention-name' }, item.label),
+        h('span', { class: 'prevention-status' }, badges, h('span', { class: 'muted' }, given)),
+        s.state === 'not-scheduled' && teacher ? addLink() : null,
+      );
+    })),
   );
 
   const recent = sessions.slice(0, 3);
   const trainingCard = h('section', { class: 'card', 'aria-labelledby': 'training-h' },
     h('div', { class: 'card-header' },
       h('h2', { id: 'training-h' }, 'Training'),
-      h('a', { class: 'btn btn-ghost btn-small', href: '#/training' }, 'Training Library'),
+      h('a', { class: 'btn btn-ghost btn-small', href: '#/training' }, 'Library'),
     ),
     h('div', { class: 'stat-row', style: { marginBottom: '12px' } },
       PROGRESS_STATES.slice().reverse().map((s) =>
@@ -117,7 +189,7 @@ export async function dashboardView(ctx) {
   const needsBackup = !lastExport || diffDays(lastExport, t) > 30;
   // Don't nag on day one: remind once the dog has been set up for a week.
   const establishedForAWeek = compare(isoToLocalDate(dog.createdAt), addDays(t, -7)) <= 0;
-  const backupBanner = needsBackup && establishedForAWeek
+  const backupBanner = teacher && needsBackup && establishedForAWeek
     ? h('div', { class: 'banner banner-info', role: 'note' },
         icon('download'),
         h('div', null,
@@ -128,19 +200,79 @@ export async function dashboardView(ctx) {
       )
     : null;
 
+  // --- Feedback card (from students for teachers, from teachers for students)
+  const feedbackCard = h('section', { class: 'card', 'aria-labelledby': 'fb-home-h' },
+    h('h2', { id: 'fb-home-h' }, teacher ? 'Latest from students' : 'Feedback from your teacher'),
+    feedback.length
+      ? h('ul', { class: 'simple-list' }, feedback.map((/** @type {any} */ f) =>
+          h('li', null,
+            h('a', { href: `#/task/${encodeURIComponent(f.taskId)}?d=${f.occurrenceDate}&back=${encodeURIComponent('/')}` }, f.taskTitleSnapshot),
+            h('span', { class: 'muted' }, `${teacher ? f.authorName : f.authorName} · ${relativeDay(isoToLocalDate(f.createdAt), t)}`),
+            h('span', { class: 'feedback-snippet' }, f.body.length > 140 ? `${f.body.slice(0, 140)}…` : f.body),
+          )))
+      : h('p', { class: 'muted' }, teacher ? 'Feedback students leave on tasks shows up here.' : 'When your teacher leaves feedback on one of your tasks, it shows up here.'),
+  );
+
+  // --- Homework card
+  // Only students who are still active: a turned-off student's sheet cannot be
+  // opened from here, so it would never leave the list.
+  const activeIds = new Set(students.map((/** @type {any} */ s) => s.id));
+  const toReview = homework.filter((/** @type {any} */ hw) => activeIds.has(hw.studentId) && (!hw.reviewedAt || compare(hw.updatedAt, hw.reviewedAt) > 0));
+  const mine = homework.find((/** @type {any} */ hw) => hw.studentId === user.id && hw.weekStart === weekStart);
+  const homeworkCard = h('section', { class: 'card', 'aria-labelledby': 'hw-home-h' },
+    h('div', { class: 'card-header' },
+      h('h2', { id: 'hw-home-h' }, teacher ? 'Homework to review' : "This week's homework"),
+      h('a', { class: 'btn btn-ghost btn-small', href: '#/library/homework' }, teacher ? 'All homework' : 'Open'),
+    ),
+    teacher
+      ? (toReview.length
+          ? h('ul', { class: 'simple-list' }, toReview.slice(0, 5).map((/** @type {any} */ hw) =>
+              h('li', null,
+                h('a', { href: `#/library/homework?student=${encodeURIComponent(hw.studentId)}&week=${hw.weekStart}` }, app.people.get(hw.studentId)?.name || 'Former student'),
+                h('span', { class: 'muted' }, `Week of ${formatDate(hw.weekStart, { month: 'short', day: 'numeric' })}${hw.reviewedAt ? ' · updated since your review' : ''}`),
+              )))
+          : h('p', { class: 'muted' }, students.length ? 'Nothing waiting. Homework students save shows up here.' : 'Add students on the Students page, then they can fill in weekly homework.'))
+      : h('div', null,
+          h('p', null, mine
+            ? (mine.reviewedAt ? 'Your teacher reviewed this week. Open it to read their note.' : 'Saved. You can keep adding to it all week.')
+            : 'Not started. Record what you practiced each day and how long.'),
+          h('a', { class: 'btn btn-secondary', href: '#/library/homework' }, icon('clipboard'), mine ? 'Continue homework' : 'Start homework'),
+        ),
+  );
+
+  const studentsCard = teacher
+    ? h('section', { class: 'card', 'aria-labelledby': 'students-home-h' },
+        h('div', { class: 'card-header' },
+          h('h2', { id: 'students-home-h' }, 'Students today'),
+          h('a', { class: 'btn btn-ghost btn-small', href: '#/people' }, 'Students'),
+        ),
+        students.length
+          ? h('ul', { class: 'simple-list' }, students.map((/** @type {any} */ s) => {
+              // Same rule as their calendar: tasks for them plus tasks for everyone.
+              const theirs = todayOcc.filter((/** @type {any} */ o) => !o.assigneeId || o.assigneeId === s.id);
+              const theirDone = theirs.filter((/** @type {any} */ o) => o.status !== 'pending').length;
+              return h('li', null,
+                h('a', { href: `#/calendar?view=day&date=${t}&student=${encodeURIComponent(s.id)}` }, s.name),
+                h('span', { class: 'muted' }, theirs.length ? `${theirDone} of ${theirs.length} tasks done` : 'No tasks for them today'),
+              );
+            }))
+          : h('p', { class: 'muted' }, 'No students yet. ', h('a', { href: '#/people' }, 'Add a student'), ' to assign tasks and homework.'),
+      )
+    : null;
+
   return h('section', { class: 'page', dataset: { title: 'Home' } },
     h('div', { class: 'hello' },
       photo,
       h('div', null,
-        h('p', { class: 'eyebrow' }, `${greeting()} · ${formatDateLong(t)}`),
+        h('p', { class: 'eyebrow' }, `${greeting()}, ${user.name} · ${formatDateLong(t)}`),
         h('h1', null, `${dog.name}'s day`),
       ),
     ),
     backupBanner,
     overdueCard,
     h('div', { class: 'grid-2' },
-      todayCard,
-      h('div', { class: 'stack' }, upcomingCard, trainingCard),
+      h('div', { class: 'stack' }, todayCard, preventionCard, teacher ? studentsCard : homeworkCard),
+      h('div', { class: 'stack' }, feedbackCard, teacher ? homeworkCard : null, upcomingCard, trainingCard),
     ),
   );
 }

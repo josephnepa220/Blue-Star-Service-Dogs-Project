@@ -1,10 +1,13 @@
 // @ts-check
 // Loads training content packs (the built-in samples use the same format).
 import { nowIso } from '../lib/dates.js';
-import { validateCommand } from '../lib/validate.js';
+import { validateCommand, CARE_ITEM_IDS, careItemLabel, MANUAL_PREVENTION_RULE } from '../lib/validate.js';
 
 export const PACK_FORMAT = 'sdc-content-pack';
 const SEED_URL = new URL('../content/seed.json', import.meta.url);
+const BLUE_STAR_URL = new URL('../content/blue-star.json', import.meta.url);
+export const BLUE_STAR_FORMAT = 'sdc-blue-star-pack';
+export const MANUAL_PACK_FORMAT = 'sdc-manual-pack';
 
 /** @param {any} pack */
 export function validatePack(pack) {
@@ -22,7 +25,7 @@ export function validatePack(pack) {
 /**
  * Inserts categories and commands that are not already present. Never
  * overwrites existing records or anyone's progress.
- * @param {import('./repo.js').Repo} repo @param {any} pack @param {{markSample?: boolean}} [opts]
+ * @param {import('./repo.js').Repo} repo @param {any} pack @param {{markSample?: boolean, skipIds?: string[]}} [opts] skipIds: sample IDs the user deleted
  */
 export async function applyContentPack(repo, pack, { markSample = true, skipIds = [] } = {}) {
   const problem = validatePack(pack);
@@ -63,23 +66,11 @@ export async function applyContentPack(repo, pack, { markSample = true, skipIds 
     newCmds.push({ id: c.id, ...value, categoryId, sortOrder: Number(c.sortOrder) || i + 1, isSample: markSample, createdAt: ts, updatedAt: ts });
   }
 
-  // Optional behavior checklist items. Matched by ID or name, never overwritten.
-  const existingBehaviors = await db.getAll('behaviors');
-  const newBehaviors = [];
-  for (const [i, b] of (Array.isArray(pack.behaviors) ? pack.behaviors : []).entries()) {
-    const name = typeof b?.name === 'string' ? b.name.trim().slice(0, 80) : '';
-    if (typeof b?.id !== 'string' || !name) continue;
-    if (existingBehaviors.some((e) => e.id === b.id || e.name.toLowerCase() === name.toLowerCase())) continue;
-    newBehaviors.push({ id: b.id, name, sortOrder: Number(b.sortOrder) || existingBehaviors.length + i + 1, isSample: markSample, archivedAt: null, updatedAt: ts });
-  }
-  let behaviorsAdded = 0;
-
-  await db.tx(['trainingCategories', 'trainingCommands', 'behaviors'], 'readwrite', async (t) => {
+  await db.tx(['trainingCategories', 'trainingCommands'], 'readwrite', async (t) => {
     for (const cat of newCats) { await t.put('trainingCategories', cat); categoriesAdded++; }
     for (const cmd of newCmds) { await t.put('trainingCommands', cmd); commandsAdded++; }
-    for (const b of newBehaviors) { await t.put('behaviors', b); behaviorsAdded++; }
   });
-  return { categoriesAdded, commandsAdded, behaviorsAdded, skipped };
+  return { categoriesAdded, commandsAdded, skipped };
 }
 
 export async function fetchSeedPack() {
@@ -92,37 +83,123 @@ export async function fetchSeedPack() {
  * Loads the built-in sample pack once per pack version.
  * @param {import('./repo.js').Repo} repo
  */
+/**
+ * Compares dotted version numbers such as "2026.11.2".
+ * @param {string} a @param {string} b
+ * @returns {number|null} below 0, 0, or above 0; null when either is not one
+ */
+export function compareVersions(a, b) {
+  const parse = (/** @type {string} */ v) => (/^\d+(\.\d+)*$/.test(String(v)) ? String(v).split('.').map(Number) : null);
+  const x = parse(a);
+  const y = parse(b);
+  if (!x || !y) return null;
+  for (let i = 0; i < Math.max(x.length, y.length); i++) {
+    const d = (x[i] || 0) - (y[i] || 0);
+    if (d) return d;
+  }
+  return 0;
+}
+
+/**
+ * The pack's categories and commands an earlier pack already had (`since`
+ * is the pack version that first had it; none means the first pack). A
+ * device that applied that earlier pack and no longer has one of these, has
+ * deleted it.
+ * @param {any} pack @param {string} applied the pack version this device applied
+ */
+function inEarlierPack(pack, applied) {
+  /** @param {any} x */
+  const earlier = (x) => !x.since || (compareVersions(x.since, applied) ?? 1) <= 0;
+  return [...pack.categories.filter(earlier), ...pack.commands.filter(earlier)].map((x) => String(x.id));
+}
+
 export async function ensureSeed(repo) {
   const settings = await repo.getSettings();
   const pack = await fetchSeedPack();
   if (settings.seedVersionApplied === pack.version) return null;
   // Samples the user deleted stay deleted; Settings → Restore sample commands brings them back.
-  const res = await applyContentPack(repo, pack, { markSample: true, skipIds: settings.deletedSampleIds || [] });
-  await repo.updateSettings({ seedVersionApplied: pack.version });
+  const deleted = new Set(settings.deletedSampleIds || []);
+  if (settings.seedVersionApplied) {
+    // Versions before deleted samples were tracked: a sample from the pack
+    // this device applied that is gone now was deleted by the user.
+    const [cats, cmds] = await Promise.all([repo.db.getAll('trainingCategories'), repo.db.getAll('trainingCommands')]);
+    const have = new Set([...cats, ...cmds].map((x) => x.id));
+    const names = new Set(cats.map((c) => String(c.name).trim().toLowerCase()));
+    for (const id of inEarlierPack(pack, settings.seedVersionApplied)) {
+      const cat = pack.categories.find((/** @type {any} */ c) => c.id === id);
+      if (!have.has(id) && !(cat && names.has(String(cat.name).trim().toLowerCase()))) deleted.add(id);
+    }
+  }
+  const res = await applyContentPack(repo, pack, { markSample: true, skipIds: [...deleted] });
+  await repo.updateSettings({ seedVersionApplied: pack.version, deletedSampleIds: [...deleted] });
   return res;
 }
 
-/** Monthly parasite-prevention reminders. Dose and product come from the dog's veterinarian. */
-export const MED_PRESETS = [
-  { id: 'flea-tick', title: 'Flea and tick prevention', label: 'Flea and tick (monthly)' },
-  { id: 'heartworm', title: 'Heartworm prevention', label: 'Heartworm (monthly)' },
-  { id: 'combo', title: 'Flea, tick, and heartworm prevention', label: 'All-in-one (monthly)' },
-];
+export async function fetchBlueStarPack() {
+  const res = await fetch(BLUE_STAR_URL, { cache: 'no-cache' });
+  if (!res.ok) throw new Error(`Blue Star content could not be loaded (${res.status}).`);
+  return res.json();
+}
 
 /**
- * A monthly medication task for a preset, repeating on the start date's day of the month.
- * @param {string} presetId @param {string} startDate
+ * Adds Blue Star's Standard Task List to the Library once per pack version.
+ * Entries that already exist (same id) are left exactly as they are, so a
+ * teacher's edits are never overwritten.
+ * @param {import('./repo.js').Repo} repo @param {any} [pack]
  */
-export function medPresetTask(presetId, startDate) {
-  const preset = MED_PRESETS.find((p) => p.id === presetId);
-  if (!preset) throw new Error(`Unknown medication preset: ${presetId}`);
+export async function ensureBlueStarContent(repo, pack) {
+  const settings = await repo.getSettings();
+  const p = pack || await fetchBlueStarPack();
+  if (!p || p.format !== BLUE_STAR_FORMAT || !Array.isArray(p.standardTasks)) throw new Error("This isn't a Blue Star content file.");
+  if (settings.blueStarContentApplied === p.version) return 0;
+  const db = repo.db;
+  const ts = nowIso();
+  let added = 0;
+  await db.tx(['standardTasks'], 'readwrite', async (t) => {
+    for (const st of p.standardTasks) {
+      if (!st || typeof st.id !== 'string' || typeof st.name !== 'string') continue;
+      if (await t.get('standardTasks', st.id)) continue;
+      await t.put('standardTasks', {
+        id: st.id, name: String(st.name).trim(), description: String(st.description || '').trim(),
+        commandId: null, sortOrder: Number(st.sortOrder) || 999, source: 'blue-star', createdAt: ts, updatedAt: ts,
+      });
+      added++;
+    }
+  });
+  await repo.updateSettings({ blueStarContentApplied: p.version });
+  return added;
+}
+
+/**
+ * Checks a handler-manual file (format sdc-manual-pack) before importing it.
+ * @param {any} pack @returns {string|null} a problem, or null when it looks right
+ */
+export function validateManualPack(pack) {
+  if (!pack || pack.format !== MANUAL_PACK_FORMAT) return "This file isn't a handler manual file.";
+  if (!Array.isArray(pack.sections) || !pack.sections.length) return 'This manual file has no sections.';
+  for (const [i, s] of pack.sections.entries()) {
+    if (!s || typeof s.id !== 'string' || typeof s.title !== 'string' || typeof s.body !== 'string') return `Section ${i + 1} is missing its ID, title, or text.`;
+  }
+  return null;
+}
+
+/**
+ * A monthly prevention task, from the handler manual's rule that heartworm and
+ * flea prevention must be given monthly: Medication, for everyone, repeating
+ * on the start date's day of the month, and counted under "Monthly
+ * prevention" on Home. Home's "Add to calendar" and first-run setup use it.
+ * @param {string} careItem one of CARE_ITEM_IDS @param {string} startDate
+ */
+export function preventionTask(careItem, startDate) {
+  if (!CARE_ITEM_IDS.includes(careItem)) throw new Error(`Unknown prevention item: ${careItem}`);
   return {
-    title: preset.title,
+    title: careItemLabel(careItem),
     category: 'medication',
     startDate,
     time: null,
+    careItem,
+    notes: `${MANUAL_PREVENTION_RULE} (Blue Star handler manual)`,
     recurrence: { frequency: 'monthly', interval: 1, dayOfMonth: Number(startDate.slice(8, 10)), endDate: null },
-    notes: 'Product and dose from your veterinarian: ',
   };
 }
 

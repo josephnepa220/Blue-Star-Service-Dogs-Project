@@ -93,15 +93,15 @@ IDs (FR-x) are referenced by the test plan. **MVP** = must ship. **Opt** = ship 
 - **FR-26 (MVP)** Import with "Replace everything" or "Merge", after a summary and confirmation. Invalid files change nothing.
 - **FR-27 (MVP)** Delete all data after typing DELETE.
 
-### 4.9 Training program (added in v1.1)
-- **FR-28** People: add, edit, remove, and restore handlers and trainers (name, role, notes). Assign a handler and a trainer to a dog. *Accept:* the dog form saves both; removing a person clears them as the active recorder.
-- **FR-29** Practice records repetitions (1–500) and who logged it (name snapshot). *Accept:* renaming a person never rewrites past sessions.
-- **FR-30** Weekly homework: per dog and command, repetitions and/or minutes a day. The Homework screen shows a week grid of practice per day, marks days that meet the homework, and logs practice from a cell. *Accept:* a logged cell persists after refresh and shows as met.
-- **FR-31** Behavior checklist: a shared, editable list (12 samples); one tick per dog, behavior, and day. Future days are locked. *Accept:* ticks persist; removing a behavior keeps past ticks.
-- **FR-32** Printable week and blank sheet with handler and trainer signature lines.
-- **FR-33** Trainer sign-off on a command records trainer and date and never changes the progress level.
-- **FR-34** Monthly flea/tick, heartworm, and combined medication presets on Add task and the welcome screen.
-- **FR-35** Standard service-dog task library: 32 sample commands in 8 categories.
+### 4.9 Training program (added in v1.1, combined with accounts in v1.2)
+- **FR-28** *(replaced)* Handlers and trainers as a separate list. Replaced by student and teacher accounts; the list's records are kept on the device and in backups (DECISIONS D14).
+- **FR-29** Practice records repetitions (1–500) and who logged it (the signed-in account). *Accept:* the practice log and Progress show the repetitions and, to anyone allowed to see it (DECISIONS D12), the name; Progress totals the repetitions. Practice logged by the v1.1 release still shows its handler's name.
+- **FR-30** *(replaced)* Per-command homework targets and a Homework tab. Replaced by the Library's Weekly Homework, built from Blue Star's sheet; old `#/homework` links open it.
+- **FR-31** *(replaced)* A made-up behavior checklist. Replaced by the checklist on Blue Star's Weekly Homework sheet; earlier ticks are kept in storage and backups.
+- **FR-32** *(covered)* Printing: Weekly Homework has a Print button.
+- **FR-33** Trainer sign-off on a command records the teacher and the date and never changes the progress level. *Accept:* only teachers can sign off or remove a sign-off, in the screens and in the data layer; students see it.
+- **FR-34** *(replaced)* Medication presets. Replaced by Monthly prevention (heartworm and flea/tick) on Home and Add task; the welcome screen can add both. Reminders the presets made count under Monthly prevention, and the all-in-one preset counts for both.
+- **FR-35** Standard service-dog task library: 32 sample commands in 8 categories. A deleted sample stays deleted when the sample pack is updated, until **Restore sample commands**, including one deleted on an earlier version that did not keep track.
 
 ---
 

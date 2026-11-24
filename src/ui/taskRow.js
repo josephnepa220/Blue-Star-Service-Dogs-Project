@@ -8,21 +8,30 @@ import { formatTime, relativeDay, today, nowTime, compare } from '../lib/dates.j
 
 /**
  * @param {any} occ occurrence from repo.getOccurrences
- * @param {{app:any, onChanged:(opts?:any)=>void, showDate?:boolean, ref?:string}} opts
+ * @param {{app:any, onChanged:(opts?:any)=>void, showDate?:boolean, showAssignee?:boolean, ref?:string, back?:string}} opts
+ *   back: the screen the task's details page should return to.
  */
-export function taskRow(occ, { app, onChanged, showDate = false, ref = today() }) {
+export function taskRow(occ, { app, onChanged, showDate = false, showAssignee = false, ref = today(), back = '' }) {
   const done = occ.status === 'completed';
   const skipped = occ.status === 'skipped';
   const pending = occ.status === 'pending';
   const overdue = pending && compare(occ.date, ref) < 0;
   const late = pending && occ.date === ref && occ.time && occ.time < nowTime();
   const hour12 = app.settings.hour12;
-  const href = `#/task/${encodeURIComponent(occ.taskId)}?d=${occ.originalDate}`;
+  const href = `#/task/${encodeURIComponent(occ.taskId)}?d=${occ.originalDate}${back ? `&back=${encodeURIComponent(back)}` : ''}`;
+  const user = app.user;
+  const nameOf = (/** @type {string|null} */ id) => (id ? app.people.get(id)?.name || 'Former account' : null);
+  // Students can only undo a day they marked themselves. The data layer checks this too.
+  const by = occ.completion ? occ.completion.completedBy || null : null;
+  const locked = !pending && user && user.role !== 'teacher' && by !== user.id;
+  const byLabel = !pending && by && by !== user?.id ? `${done ? 'Done' : 'Skipped'} by ${nameOf(by)}` : null;
 
   const meta = [
     showDate ? relativeDay(occ.date, ref) : null,
     occ.time ? formatTime(occ.time, hour12) : 'Any time',
     occ.location || null,
+    showAssignee ? (occ.assigneeId ? `For ${nameOf(occ.assigneeId)}` : 'For everyone') : null,
+    byLabel,
   ].filter(Boolean).join(' · ');
 
   const badges = [
@@ -34,7 +43,9 @@ export function taskRow(occ, { app, onChanged, showDate = false, ref = today() }
   ];
 
   const focusSel = `[data-key="${occ.key}"] .check`;
-  const label = pending ? `Mark "${occ.title}" as done` : `Mark "${occ.title}" as not done`;
+  const label = locked
+    ? `"${occ.title}" was marked by ${nameOf(by) || 'someone else'}. Ask a teacher to change it.`
+    : pending ? `Mark "${occ.title}" as done` : `Mark "${occ.title}" as not done`;
 
   async function toggle() {
     try {
@@ -66,6 +77,7 @@ export function taskRow(occ, { app, onChanged, showDate = false, ref = today() }
       'aria-pressed': done ? 'true' : 'false',
       'aria-label': label,
       title: label,
+      disabled: locked,
       onClick: toggle,
     }, icon(skipped ? 'skip' : 'check')),
     h('a', { class: 'task-link', href },

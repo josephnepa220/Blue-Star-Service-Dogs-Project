@@ -2,7 +2,9 @@
 // App start-up: open storage, load sample content, start the router.
 import { openDatabase } from './data/db.js';
 import { createRepo } from './data/repo.js';
-import { ensureSeed } from './data/seed.js';
+import { ensureSeed, ensureBlueStarContent, fetchBlueStarPack } from './data/seed.js';
+import { createAccounts } from './data/accounts.js';
+import { createGuardedRepo } from './data/guard.js';
 import { addRoute, startRouter } from './ui/router.js';
 import { renderShell, updateShell } from './ui/shell.js';
 import { applyDisplaySettings } from './ui/display.js';
@@ -10,7 +12,11 @@ import { h, clear } from './lib/dom.js';
 import { welcomeView } from './ui/views/welcome.js';
 import { dashboardView } from './ui/views/dashboard.js';
 import { calendarView } from './ui/views/calendar.js';
-import { trackerView } from './ui/views/tracker.js';
+import { loginView, setupView, recoverView } from './ui/views/login.js';
+import { peopleView } from './ui/views/people.js';
+import { standardTasksView, standardTaskFormView } from './ui/views/standardTasks.js';
+import { manualView, manualSectionView, manualSectionFormView } from './ui/views/manual.js';
+import { homeworkView } from './ui/views/homework.js';
 import { taskFormView } from './ui/views/taskForm.js';
 import { taskDetailView } from './ui/views/taskDetail.js';
 import { trainingView } from './ui/views/training.js';
@@ -19,10 +25,8 @@ import { commandFormView } from './ui/views/commandForm.js';
 import { progressView } from './ui/views/progress.js';
 import { settingsView } from './ui/views/settings.js';
 import { dogFormView } from './ui/views/dogForm.js';
-import { homeworkView } from './ui/views/homework.js';
-import { personFormView } from './ui/views/personForm.js';
 
-export const APP_VERSION = '1.1.0';
+export const APP_VERSION = '1.2.0';
 
 const params = new URLSearchParams(location.search);
 // ?db=<name> uses a separate database. Automated tests rely on this.
@@ -31,9 +35,13 @@ const testMode = params.has('db');
 
 function registerRoutes() {
   addRoute('/', dashboardView);
+  addRoute('/login', loginView);
+  addRoute('/setup', setupView);
+  addRoute('/recover', recoverView);
   addRoute('/welcome', welcomeView);
   addRoute('/calendar', calendarView);
-  addRoute('/tracker', trackerView);
+  // The old Care Tracker address opens today in the calendar.
+  addRoute('/tracker', (/** @type {any} */ ctx) => { ctx.navigate(`/calendar?view=day`, { replace: true }); return document.createElement('div'); });
   addRoute('/task/new', taskFormView);
   addRoute('/task/:id/edit', taskFormView);
   addRoute('/task/:id', taskDetailView);
@@ -41,13 +49,25 @@ function registerRoutes() {
   addRoute('/training/new', commandFormView);
   addRoute('/training/:id/edit', commandFormView);
   addRoute('/training/:id', commandDetailView);
+  addRoute('/library/standard-tasks', standardTasksView);
+  addRoute('/library/standard-tasks/new', standardTaskFormView);
+  addRoute('/library/standard-tasks/:id/edit', standardTaskFormView);
+  addRoute('/library/manual', manualView);
+  addRoute('/library/manual/new', manualSectionFormView);
+  addRoute('/library/manual/:id/edit', manualSectionFormView);
+  addRoute('/library/manual/:id', manualSectionView);
+  addRoute('/library/homework', homeworkView);
+  addRoute('/people', peopleView);
   addRoute('/progress', progressView);
   addRoute('/settings', settingsView);
   addRoute('/dog/new', dogFormView);
   addRoute('/dog/:id', dogFormView);
-  addRoute('/homework', homeworkView);
-  addRoute('/person/new', personFormView);
-  addRoute('/person/:id', personFormView);
+  // The training-program release kept Weekly Homework at #/homework.
+  addRoute('/homework', (/** @type {any} */ ctx) => {
+    const week = typeof ctx.query.week === 'string' ? `?week=${encodeURIComponent(ctx.query.week)}` : '';
+    ctx.navigate(`/library/homework${week}`, { replace: true });
+    return document.createElement('div');
+  });
 }
 
 /** @param {any} err */
@@ -71,37 +91,141 @@ async function boot() {
   document.getElementById('skip-link')?.addEventListener('click', () => document.getElementById('main')?.focus());
 
   const db = await openDatabase(dbName);
-  const repo = createRepo(db);
+  // The plain repository is only used here, for start-up content. Screens get
+  // the guarded one, which checks who is signed in on every call.
+  const rawRepo = createRepo(db);
+  const accounts = createAccounts(db);
+  const repo = createGuardedRepo(rawRepo, accounts, {
+    // A data call found the session over (idle, 12 hours, or signed out in
+    // another tab). Leave the screen at once instead of waiting for the next tap.
+    onSessionEnded: (reason) => {
+      if (!app.user) return;
+      app.user = null;
+      updateShell(app);
+      setTimeout(() => {
+        import('./ui/router.js').then(({ navigate }) => {
+          if (!/^#\/(login|setup|recover)\b/.test(location.hash)) navigate(`/login${reason === 'expired' ? '?expired=1' : ''}`, { replace: true });
+        }).catch(() => {});
+      }, 0);
+    },
+  });
   const app = {
     version: APP_VERSION,
-    db,
     repo,
     testMode,
+    /** @type {any} */ user: null,
     /** @type {any} */ settings: null,
     /** @type {any[]} */ dogs: [],
     /** @type {any} */ dog: null,
+    /** @type {Map<string, {name:string, role:string, active:boolean}>} */ people: new Map(),
+    userCount: 0,
+    auth: {
+      countUsers: () => accounts.countUsers(),
+      /** @param {'student'|'teacher'} role @param {string} username @param {string} pin */
+      async signIn(role, username, pin) {
+        await accounts.authenticate(role, username, pin);
+        await app.reload();
+      },
+      /** First teacher account. Only allowed while the device has no accounts. @param {any} input */
+      async setupFirstTeacher(input) {
+        if ((await accounts.countUsers()) > 0) throw new Error('This device already has accounts. Sign in instead.');
+        const { recoveryCode } = await accounts.createUser({ ...input, role: 'teacher' }, { withRecoveryCode: true });
+        await accounts.authenticate('teacher', input.username, input.pin);
+        return recoveryCode;
+      },
+      /** @param {string} username @param {string} code @param {string} pin @param {string} pinConfirm */
+      recover: (username, code, pin, pinConfirm) => accounts.recoverWithCode(username, code, pin, pinConfirm),
+      touch: () => accounts.touch(),
+      session: () => accounts.currentSession(),
+    },
+    /** Reads who is signed in and what they can see. Safe to call when signed out. */
     async reload() {
-      app.settings = await repo.getSettings();
-      app.dogs = await repo.listDogs();
-      app.dog = await repo.getActiveDog();
+      const s = await accounts.currentSession();
+      app.user = s.user;
+      app.userCount = await accounts.countUsers();
+      if (app.user) {
+        app.settings = await repo.getSettings();
+        app.dogs = await repo.listDogs();
+        app.dog = await repo.getActiveDog();
+        app.people = new Map((await repo.peopleNames()).map((p) => [p.id, p]));
+      } else {
+        // Display preferences still apply on the sign-in screen.
+        app.settings = await rawRepo.getSettings();
+        app.dogs = [];
+        app.dog = null;
+        app.people = new Map();
+      }
       applyDisplaySettings(app.settings);
       updateShell(app);
     },
+    /**
+     * Adds the sample commands and Blue Star's standard tasks when they are
+     * missing: at start-up, and again after "Delete all data" or a Replace
+     * restore empties the Library. Existing entries are never changed. Uses
+     * the plain repository because nobody may be signed in at that point.
+     */
+    async restoreBuiltInContent() {
+      try {
+        await ensureSeed(rawRepo);
+      } catch (err) {
+        // Sample content is optional; the app works without it.
+        console.warn('Sample training content was not loaded:', err);
+      }
+      try {
+        await ensureBlueStarContent(rawRepo, await fetchBlueStarPack());
+      } catch (err) {
+        console.warn('Blue Star standard tasks were not loaded:', err);
+      }
+      try {
+        // Medication reminders from the training-program release count on Home
+        // (a restore also does this, in the data layer).
+        await rawRepo.linkTrainingProgramPresets();
+      } catch (err) {
+        console.warn('Earlier medication reminders were not linked:', err);
+      }
+    },
+    async signOut() {
+      await accounts.signOut();
+      await app.reload();
+      const { navigate } = await import('./ui/router.js');
+      navigate('/login', { replace: true });
+    },
   };
-  if (testMode) /** @type {any} */ (window).__sdcApp = app;
-
-  try {
-    await ensureSeed(repo);
-  } catch (err) {
-    // Sample content is optional; the app works without it.
-    console.warn('Sample training content was not loaded:', err);
+  if (testMode) {
+    // Automated tests read storage directly to check results.
+    /** @type {any} */ (window).__sdcApp = app;
+    /** @type {any} */ (app).db = db;
   }
+
+  await app.restoreBuiltInContent();
   await app.reload();
   renderShell(app);
   registerRoutes();
   startRouter(app);
 
   matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => applyDisplaySettings(app.settings));
+
+  // Counts taps and key presses as activity, and checks once a minute whether
+  // the session has run out so a shared device does not stay signed in.
+  let lastTouch = 0;
+  const activity = () => {
+    const t = Date.now();
+    if (app.user && t - lastTouch > 30000) { lastTouch = t; accounts.touch().catch(() => {}); }
+  };
+  document.addEventListener('pointerdown', activity, { passive: true });
+  document.addEventListener('keydown', activity);
+  const check = async () => {
+    if (!app.user) return;
+    const s = await accounts.currentSession();
+    if (!s.user) {
+      app.user = null;
+      await app.reload();
+      const { navigate } = await import('./ui/router.js');
+      navigate(`/login${/** @type {any} */ (s).reason === 'expired' ? '?expired=1' : ''}`, { replace: true });
+    }
+  };
+  setInterval(() => { check().catch(() => {}); }, 60000);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') check().catch(() => {}); });
 
   if (!testMode) {
     try { await navigator.storage?.persist?.(); } catch { /* not supported */ }

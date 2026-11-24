@@ -1,17 +1,19 @@
 // @ts-check
-// Settings: dogs, display, training content, backup, and data deletion.
+// Settings: dogs, display, account, training content, backup, and data
+// deletion. Students see only display options and their own account.
 import { h } from '../../lib/dom.js';
 import { today, nowIso, isoToLocalDate, relativeDay } from '../../lib/dates.js';
 import { formatBytes } from '../../lib/video.js';
 import { icon } from '../icons.js';
-import { chipGroup, field } from '../forms.js';
-import { roleLabel } from '../../lib/validate.js';
-import { confirmDialog } from '../dialog.js';
+import { chipGroup, field, showErrors } from '../forms.js';
+import { confirmDialog, openDialog } from '../dialog.js';
 import { toast, toastError } from '../toast.js';
 import { pageHeader } from '../common.js';
-import { buildExport, backupFileName } from '../../data/backup.js';
+import { backupFileName } from '../../data/backup.js';
 import { restoreBackupFile, readJsonFile } from '../importFlow.js';
-import { applyContentPack, fetchSeedPack } from '../../data/seed.js';
+import { fetchSeedPack } from '../../data/seed.js';
+import { roleLabel, MIN_PIN } from '../../lib/validate.js';
+import { showRecoveryCode } from './login.js';
 
 /** Saves a Blob as a file download. @param {Blob} blob @param {string} name */
 export function downloadBlob(blob, name) {
@@ -26,7 +28,8 @@ export function downloadBlob(blob, name) {
 /** @param {any} ctx */
 export async function settingsView(ctx) {
   const { app, navigate } = ctx;
-  const { repo, settings } = app;
+  const { repo, settings, user } = app;
+  const teacher = user.role === 'teacher';
   const allDogs = await repo.listDogs({ includeArchived: true });
   const active = allDogs.filter((/** @type {any} */ d) => !d.archivedAt);
   const archived = allDogs.filter((/** @type {any} */ d) => d.archivedAt);
@@ -89,52 +92,6 @@ export async function settingsView(ctx) {
       : null,
   );
 
-  // --- Training program: handlers and trainers
-  const people = await repo.listPeople({ includeArchived: true });
-  const activePeople = people.filter((/** @type {any} */ p) => !p.archivedAt);
-  const archivedPeople = people.filter((/** @type {any} */ p) => p.archivedAt);
-  const recorder = h('select', {
-    class: 'input', id: 'active-person',
-    value: activePeople.some((/** @type {any} */ p) => p.id === settings.activePersonId) ? settings.activePersonId : '',
-    onChange: (/** @type {Event} */ e) => {
-      const v = /** @type {HTMLSelectElement} */ (e.target).value;
-      save({ activePersonId: v || null }, v ? `Entries are now recorded for ${activePeople.find((/** @type {any} */ p) => p.id === v)?.name}` : "Entries are recorded for the dog's handler");
-    },
-  },
-    h('option', { value: '' }, "The dog's assigned handler"),
-    activePeople.map((/** @type {any} */ p) => h('option', { value: p.id }, `${p.name} (${roleLabel(p.role)})`)),
-  );
-  const programCard = h('section', { class: 'card settings-section', 'aria-labelledby': 'program-h' },
-    h('div', { class: 'card-header' },
-      h('h2', { id: 'program-h' }, 'Handlers and trainers'),
-      h('a', { class: 'btn btn-secondary btn-small', href: '#/person/new' }, icon('plus'), 'Add a person'),
-    ),
-    h('p', { class: 'muted small' }, 'For training programs: add each handler and trainer, then assign them to a dog with Edit. Practice and checklist entries record who did them.'),
-    activePeople.length
-      ? h('ul', { class: 'dog-list' }, activePeople.map((/** @type {any} */ p) =>
-          h('li', null,
-            h('span', null, h('strong', null, p.name), ' ', h('span', { class: p.role === 'trainer' ? 'badge badge-info' : 'badge' }, roleLabel(p.role))),
-            h('a', { class: 'btn btn-secondary btn-small', href: `#/person/${encodeURIComponent(p.id)}`, 'aria-label': `Edit ${p.name}` }, icon('edit'), 'Edit'),
-          )))
-      : h('p', { class: 'muted' }, 'No handlers or trainers yet.'),
-    activePeople.length ? field({ name: 'activePerson', label: 'Record new entries for', control: recorder, hint: 'Choose who is using this device right now.' }) : null,
-    archivedPeople.length
-      ? h('details', { style: { marginTop: '12px' } },
-          h('summary', { class: 'btn btn-ghost btn-small' }, `Removed people (${archivedPeople.length})`),
-          h('ul', { class: 'dog-list' }, archivedPeople.map((/** @type {any} */ p) =>
-            h('li', null,
-              h('strong', null, p.name),
-              h('button', {
-                type: 'button', class: 'btn btn-secondary btn-small', 'aria-label': `Restore ${p.name}`,
-                onClick: async () => {
-                  try { await repo.archivePerson(p.id, false); toast(`${p.name} restored`); ctx.refresh(); } catch (err) { toastError(err); }
-                },
-              }, 'Restore'),
-            ))),
-        )
-      : null,
-  );
-
   // --- Display
   const displayCard = h('section', { class: 'card settings-section', 'aria-labelledby': 'display-h' },
     h('h2', { id: 'display-h' }, 'Display'),
@@ -172,7 +129,12 @@ export async function settingsView(ctx) {
     if (!f) return;
     try {
       const pack = await readJsonFile(f);
-      const res = await applyContentPack(repo, pack, { markSample: pack.sample === true });
+      if (pack && pack.format === 'sdc-manual-pack') {
+        const res = await repo.importManualPack(pack);
+        toast(`Handler manual loaded: ${res.added} new section${res.added === 1 ? '' : 's'}${res.skipped ? `, ${res.skipped} already here` : ''}.`);
+        return;
+      }
+      const res = await repo.importContentPack(pack, { markSample: pack.sample === true });
       toast(`Content pack loaded: ${res.commandsAdded} new command${res.commandsAdded === 1 ? '' : 's'}${res.skipped.length ? `, ${res.skipped.length} skipped` : ''}.`);
     } catch (err) { toastError(err); }
   });
@@ -180,12 +142,14 @@ export async function settingsView(ctx) {
     h('h2', { id: 'content-h' }, 'Training content'),
     h('label', { class: 'checkbox' }, sampleToggle, h('span', null, 'Show sample commands')),
     h('p', { class: 'muted small' }, 'Sample commands contain general example guidance and no videos. Hiding them keeps your progress.'),
+    h('p', { class: 'muted small' }, 'Import a content pack to add commands, or a handler manual file to add sections to the Handler Manual.'),
     h('div', { class: 'button-row' },
       h('button', {
         type: 'button', class: 'btn btn-secondary',
         onClick: async () => {
           try {
-            const res = await applyContentPack(repo, await fetchSeedPack(), { markSample: true });
+            const res = await repo.importContentPack(await fetchSeedPack(), { markSample: true });
+            // Samples deleted earlier came back, so new sample packs may add them again.
             await repo.updateSettings({ deletedSampleIds: [] });
             toast(res.commandsAdded ? `Restored ${res.commandsAdded} sample command${res.commandsAdded === 1 ? '' : 's'}.` : 'All sample commands are already here.', { type: 'info' });
           } catch (err) { toastError(err); }
@@ -199,7 +163,7 @@ export async function settingsView(ctx) {
   // --- Backup
   const lastExport = settings.lastExportAt ? relativeDay(isoToLocalDate(settings.lastExportAt), today()) : 'Never';
   const storageLine = h('p', { class: 'muted' }, 'Checking storage…');
-  (async () => {
+  if (teacher) (async () => {
     try {
       const media = await repo.storedMediaBytes();
       const est = navigator.storage?.estimate ? await navigator.storage.estimate() : null;
@@ -227,7 +191,7 @@ export async function settingsView(ctx) {
     onClick: async () => {
       exportButton.disabled = true;
       try {
-        const data = await buildExport(app.db);
+        const data = await repo.exportData();
         const name = backupFileName(today());
         downloadBlob(new Blob([JSON.stringify(data, null, 1)], { type: 'application/json' }), name);
         await repo.updateSettings({ lastExportAt: nowIso() });
@@ -245,6 +209,7 @@ export async function settingsView(ctx) {
   const backupCard = h('section', { class: 'card settings-section', 'aria-labelledby': 'backup-h' },
     h('h2', { id: 'backup-h' }, 'Backup and storage'),
     h('p', null, 'Your information is stored only in this browser on this device. Save a backup file regularly and keep it somewhere safe, such as cloud storage or email to yourself.'),
+    h('p', { class: 'muted small' }, 'Backups include student and teacher accounts (never their PINs in readable form), feedback, and homework. Keep backup files private.'),
     h('p', null, h('strong', null, 'Last backup: '), lastExport),
     storageLine,
     h('div', { class: 'button-row' },
@@ -257,7 +222,7 @@ export async function settingsView(ctx) {
   // --- Danger zone
   const dangerCard = h('section', { class: 'card settings-section danger-zone', 'aria-labelledby': 'danger-h' },
     h('h2', { id: 'danger-h' }, 'Delete all data'),
-    h('p', null, 'Removes every dog, task, note, video, and setting from this device. Export a backup first if you might want it later.'),
+    h('p', null, 'Removes every dog, task, note, video, account, and setting from this device. Export a backup first if you might want it later.'),
     h('button', {
       type: 'button', class: 'btn btn-danger',
       onClick: async () => {
@@ -268,9 +233,10 @@ export async function settingsView(ctx) {
         if (!ok) return;
         try {
           await repo.deleteAllData();
+          await app.restoreBuiltInContent();
           await app.reload();
           toast('All data deleted', { type: 'info' });
-          navigate('/welcome', { replace: true });
+          navigate('/setup', { replace: true });
         } catch (err) { toastError(err); }
       },
     }, icon('trash'), 'Delete all data'),
@@ -279,15 +245,75 @@ export async function settingsView(ctx) {
   const aboutCard = h('section', { class: 'card settings-section', 'aria-labelledby': 'about-h' },
     h('h2', { id: 'about-h' }, 'About'),
     h('p', null, `Service Dog Companion, version ${app.version}.`),
-    h('p', null, 'Privacy: the app has no account, no tracking, and no server. Nothing leaves this device unless you export it. YouTube or Vimeo videos load from those sites only when you press play.'),
+    h('p', null, 'Privacy: accounts live only on this device. The app has no tracking and no server. Nothing leaves this device unless a teacher exports it. YouTube or Vimeo videos load from those sites only when you press play.'),
     h('p', { class: 'muted small' }, 'Sample training content is general guidance, not professional advice. Work with a qualified service dog trainer.'),
   );
 
+  const accountCard = h('section', { class: 'card settings-section', 'aria-labelledby': 'account-h' },
+    h('h2', { id: 'account-h' }, 'Your account'),
+    h('p', null, h('strong', null, user.name), ' ', h('span', { class: ['role-pill', `role-${user.role}`] }, roleLabel(user.role))),
+    h('p', { class: 'muted' }, `Sign-in name: ${user.username}`),
+    h('div', { class: 'button-row' },
+      h('button', { type: 'button', class: 'btn btn-secondary', onClick: () => changePinDialog(app) }, icon('lock'), 'Change my PIN'),
+      teacher
+        ? h('button', {
+            type: 'button', class: 'btn btn-secondary',
+            onClick: async () => {
+              const ok = await confirmDialog({ title: 'Make a new recovery code?', message: 'Your old recovery code will stop working.', confirmLabel: 'Make new code' });
+              if (!ok) return;
+              try { await showRecoveryCode(await repo.newRecoveryCode()); } catch (err) { toastError(err); }
+            },
+          }, 'New recovery code')
+        : null,
+      h('button', { type: 'button', class: 'btn btn-secondary', onClick: () => app.signOut() }, icon('logout'), 'Sign out'),
+    ),
+    teacher ? h('p', { class: 'muted small' }, h('a', { href: '#/people' }, 'Add students and teachers, or reset a PIN')) : h('p', { class: 'muted small' }, 'Other settings are managed by your teacher.'),
+  );
+
+  if (!teacher) {
+    return h('section', { class: 'page', dataset: { title: 'Settings' } },
+      pageHeader({ title: 'Settings' }),
+      h('div', { class: 'grid-2' },
+        h('div', { class: 'stack' }, displayCard),
+        h('div', { class: 'stack' }, accountCard, aboutCard),
+      ),
+    );
+  }
   return h('section', { class: 'page', dataset: { title: 'Settings' } },
     pageHeader({ title: 'Settings' }),
     h('div', { class: 'grid-2' },
-      h('div', { class: 'stack' }, dogsCard, programCard, displayCard, contentCard),
-      h('div', { class: 'stack' }, backupCard, dangerCard, aboutCard),
+      h('div', { class: 'stack' }, dogsCard, displayCard, contentCard),
+      h('div', { class: 'stack' }, accountCard, backupCard, dangerCard, aboutCard),
     ),
   );
+}
+
+/** @param {any} app */
+async function changePinDialog(app) {
+  const make = (/** @type {string} */ ac) => h('input', { type: 'password', class: 'input', autocomplete: ac, maxlength: 64 });
+  const current = make('current-password');
+  const next = make('new-password');
+  const again = make('new-password');
+  const form = h('div', { class: 'form' },
+    field({ name: 'currentPin', label: 'Current PIN', control: current }),
+    field({ name: 'pin', label: 'New PIN', control: next, hint: `At least ${app.user.role === 'teacher' ? MIN_PIN.teacher : MIN_PIN.student} characters.` }),
+    field({ name: 'pinConfirm', label: 'Type the new PIN again', control: again }),
+  );
+  await openDialog({
+    title: 'Change my PIN',
+    body: form,
+    actions: [{ label: 'Cancel', value: null }, { label: 'Save new PIN', value: true, variant: 'primary', submit: true }],
+    onAction: async (value) => {
+      if (!value) return true;
+      try {
+        await app.repo.changeOwnPin(current.value, next.value, again.value);
+        toast('PIN changed');
+        return true;
+      } catch (err) {
+        if (err && err.errors) showErrors(form, err.errors);
+        else toastError(err);
+        return false;
+      }
+    },
+  });
 }

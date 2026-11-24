@@ -7,8 +7,8 @@ Tests run in the browser with no installed tooling. Each test uses a throwaway I
 | Level | Where | What |
 |---|---|---|
 | Static check | `tools/check.ps1` | Every relative import resolves. Every service-worker precache entry exists. JSON files parse. Every HTML script reference exists. |
-| Unit | `tests/index.html` | Date math, repeat engine, validation, video link parsing |
-| Integration | `tests/index.html` | Repository against real IndexedDB: tasks, overrides, completions, training, export and import |
+| Unit | `tests/index.html` | Date math, repeat engine, validation, video link parsing, PBKDF2 and SHA-256 test vectors, role rules |
+| Integration | `tests/index.html` | Repository against real IndexedDB: tasks, overrides, completions, training, export and import; accounts, sessions, lockout, recovery; guarded data layer with cross-role denial (`tests/auth.test.js`) |
 | End-to-end | `tests/e2e.html` | Drives the real app in an iframe: clicks, typing, reloads, layout at several widths, accessibility audit |
 | Manual visual | Browser at phone and tablet sizes | Screens render, nothing overlaps, focus is visible |
 
@@ -25,7 +25,7 @@ Tests run in the browser with no installed tooling. Each test uses a throwaway I
 | FR-8 overdue | Integration "overdue window" |
 | FR-9 delete keeps history | Integration "delete scopes keep completions" |
 | FR-10/11 calendar | E2E "appointment reschedule shows on new date in day, week, month" |
-| FR-13/14 tracker | E2E "empty state", "recurring task completes" |
+| FR-13/14 today list (now the calendar day view) | E2E "adding a dog shows helpful empty states, and the Care tab is gone", "recurring task completes" |
 | FR-15 search, favorites | E2E "training search and favorite" |
 | FR-16/17/18 command detail, progress, sessions | E2E "training progress, note, and session persist"; integration "logging practice never changes state" |
 | FR-19 video fallback | E2E "stored video plays", "broken video shows fallback"; unit "video link parsing" |
@@ -58,7 +58,34 @@ Tests run in the browser with no installed tooling. Each test uses a throwaway I
 - YouTube and Vimeo embeds. They depend on third-party sites and are verified by link parsing only.
 - Lint and type checking. No Node.js tooling is installed. JSDoc types support editors that read them.
 
-## Results (2026-11-23, v1.1 training program, Chromium-based browser pane, Windows 11)
+## Results (2026-11-23, version 1.2: this update combined with the training-program update, headless Chromium through Playwright, Linux)
+
+| Suite | Result |
+|---|---|
+| Static check (imports, service-worker precache list, JSON) | Pass |
+| Unit and integration, `tests/index.html` | 114 passed, 0 failed |
+| End-to-end, `tests/e2e.html` | 42 passed, 0 failed |
+
+The training-program update was merged into `main` first (merge `c47d26f`), so this branch merges `main` in. Where both updates built the same thing, this update's version stayed (DECISIONS D14). The training-program tests were kept where their feature was kept, rewritten where the feature now works through accounts, and removed only where the feature itself was replaced:
+
+| Training-program test | Now |
+|---|---|
+| Repetitions are validated; the sample pack has 32 commands; deleted samples stay deleted until restored; backups need names on people and behaviors | Kept |
+| Version 1 database upgrades and keeps its data | Kept, now for version 3 and every store. New: a device on either version 2 upgrades and keeps that version's records |
+| Medication presets repeat monthly (short months) | Rewritten for Monthly prevention: the same dates, plus the prevention item and the manual's rule |
+| Handlers and trainers recorded on practice; trainer sign-off | Rewritten: practice records repetitions and the signed-in account; a sign-off records the teacher and never changes progress; only teachers sign off (unit and end-to-end), and a progress update cannot set or clear one |
+| Behavior ticks go with the dog; program data survives export and import | Rewritten against records the training-program release saved: deleting a dog removes its ticks, and its people, behaviors, and ticks survive export and import; replacing from an older backup clears them like everything else, and merging leaves them |
+| Weekly homework sums and "day meets homework" (unit); homework grid and behavior checklist (end-to-end) | Removed with the per-command homework targets and the made-up checklist. The Library's Weekly Homework has its own tests above. Its old address now opens the Library's (end-to-end) |
+| Handlers and trainers added and assigned to a dog; a removed handler kept on dog save | Removed with that list. New: saving a dog keeps the handler and trainer it already had (unit) |
+| Medication preset on Add task (end-to-end) | Removed with the presets. New: first-run setup can add both prevention tasks (end-to-end), and the tasks the presets made count under Monthly prevention, the all-in-one one for both (unit and end-to-end) |
+
+An independent check of the combined version found that the training-program release's medication reminders did not count under Monthly prevention (so Home invited a second task for the same medication), and five smaller things: samples deleted before deletions were tracked came back with the new pack, Replace kept the training-program records although its confirmation says everything is replaced, Progress did not name who logged new practice, the Remove sign-off button could break mid-word on a phone, and an old Weekly Homework link to one week lost the week. All six are fixed and tested. A second independent check of those fixes found that a Merge restore did not link the old reminders until the app was next opened (and saving one in that window unlinked it for good), plus three doc sentences that said more or less than the code does; the link now runs after every restore, and the docs match.
+
+Each new rule was broken on purpose, one at a time, and its test failed: progress updates passing a sign-off through, students allowed to sign off, students shown the sign-off or Remove buttons, the all-in-one reminder counting for one item only, old reminders never linked (in the data layer, at start-up, and after a restore), reminders every 3 months or with typed titles handled wrongly, a task marked Nothing being linked, samples deleted before tracking coming back, Replace keeping training-program records, the sign-off banner not wrapping (its button broke onto 3 lines), an old homework link dropping its week, Progress showing no name, the database staying at version 2 (3 tests fail), deleting a dog leaving its ticks, repetitions dropped, the first-run prevention box doing nothing, and the old Weekly Homework address not redirecting. Comparing the new deleted-samples setting by reference made a fresh device ignore a backup's settings; 2 tests fail, so the check now compares values.
+
+Not run: Safari on a real iPad, Firefox, and printing on paper.
+
+## Results (2026-11-23, v1.1 training program, before it was combined, Chromium-based browser pane, Windows 11)
 
 | Suite | Result |
 |---|---|
@@ -86,3 +113,92 @@ Defects found and fixed during testing:
 - A new device could not restore a backup without first creating a dog (found while writing the restore test).
 
 Not run: Safari on a real iPad, Firefox, the `-Lan` tablet mode, and YouTube or Vimeo playback.
+
+## Blue Star upgrade (November 2026)
+
+All test people are made up (Test Teacher, Student Alpha, Student Bravo). No real student data is used.
+
+| Requirement | Test(s) |
+|---|---|
+| 4.1 Blue theme, AA contrast, dark mode, all widths | Contrast of every blue token pair computed against WCAG AA (light and dark, all pass: lowest 4.04:1 for borders against the 3:1 rule, lowest text pair 5.45:1); E2E "no horizontal scrolling": teacher screens at 320, 360, 375, 768, 1024, 1280 px with a long student name; student screens at 320, 360, 768, 1280 px; sign-in screens at 360, 768, 1280 px; "a long name at Extra large text keeps the account bar on screen" at 320 and 375 px; the error message colour is checked for 4.5:1 in light and dark; screenshots in light and dark |
+| 4.2 Star replaces the paw brand icon | Static: `index.html`, manifest, icons, header brand; old accent color `#0f6b5c` no longer appears anywhere |
+| 4.3 Library sections | E2E "the Library has four sections, and a standard task can be added to the calendar"; "a teacher loads the handler manual from a file and the text stays plain text"; "a student fills in weekly homework and the total adds up"; "a teacher reviews a student's homework" |
+| 4.4 Student Login and Teacher Login, role enforcement | Unit "wrong PIN, wrong role, and unknown names all get the same message", "choosing Teacher Login never grants teacher access", "5 wrong PINs lock that name", "sessions end after inactivity, after 12 hours, and on sign-out", "turning an account off ends its session", "a teacher recovery code resets the PIN once", and the seven "guarded data layer: cross-role denial" tests; E2E "teachers add students, and each login checks the account type", "a student cannot use data or account tools, even by calling them directly", "an idle session ends and asks the person to sign in again" |
+| 4.5 Care tab removed; calendar date menu and Add Task | E2E "clicking a date opens a menu, and Add task starts on that date" (prefilled due date, assignment, validation, double submit makes one task, focus returns on Escape); "Cancel leaves the calendar unchanged, and week view has an Add button per day"; "a teacher can assign a task to one student only"; `/tracker` redirect checked in first-run test |
+| 4.6 Feedback per task and student | Unit "completion and feedback are independent and private"; E2E "a teacher leaves feedback on a task without completing it", "a student sees only their tasks and feedback, and cannot change teacher tasks" |
+| Heartworm and flea/tick prevention tracked on their own (review note 3) | Unit "a task keeps a known prevention item and drops anything else", the five "status: ..." tests in "monthly prevention", "a monthly prevention task keeps its prevention item through every kind of edit", "a backup's prevention items are kept, and unknown ones are cleared", and "only teachers choose what a task counts as on Home's Monthly prevention"; E2E "heartworm and flea/tick prevention are tracked on Home from the calendar" (teacher adds it from Home, the form is filled in, Due today, Mark done, Last given today; the student sees the status without the Add button; the card passes the label and touch-target audit) |
+| Backups with accounts | Unit "backups carry accounts but never sessions"; E2E "export downloads a complete, valid backup file", "the exported file restores on a fresh device, with its accounts" |
+
+The tests were checked against a deliberately broken rule: making every task visible to every student made two tests fail (one unit, one integration), as they should.
+
+### Fixes from the second review, and the tests that guard them
+
+Five independent reviewers (security, data safety, calendar and dates, design and accessibility, match with the PDFs) checked the work. Every finding a second reviewer confirmed was fixed and has a test:
+
+| Fix | Test |
+|---|---|
+| A tap racing Sign out could bring the session back | Unit "a tap that races Sign out never brings the session back" |
+| Students could read the full list of accounts | Unit "students get names only for themselves, teachers, and people on tasks they can see" |
+| Changing your own PIN had no limit on wrong tries | Unit "changing your own PIN locks after 5 wrong current PINs" |
+| Recovery reset answered faster for unknown names | Unit "a recovery attempt hashes the code even for unknown and student names" |
+| Merging a backup undid a teacher's edits to standard tasks and manual sections | Unit "merging another device's backup keeps a teacher's edits..." |
+| Moving a one-off task left its feedback on the old day | Unit "moving a one-off task moves its feedback..." |
+| The manual's disclaimer and copyright line was not shown | Unit "loading the manual file keeps its disclaimer..."; E2E manual test checks it on the contents and each section |
+| Standard Tasks empty after Delete all data until a reload | E2E "deleting all data requires typing DELETE" checks 21 tasks and 32 commands are back |
+| Space did not open the date menu | E2E date-menu test |
+| The task form showed only the time error when several fields were wrong | E2E date-menu test (title, category, and time errors together, focus on the first) |
+| Student filter moved focus to the heading | E2E "a teacher can assign a task to one student only" |
+| Task details from a calendar row lost the calendar view | E2E reschedule test checks the Back link |
+| Home's "Students today" left out tasks for everyone | E2E "Home's Students today counts tasks for everyone too" |
+| Long student names widened the calendar on phones; long names at Extra large text widened every screen | E2E width tests with a long name, at 320 px |
+| Error messages were hard to read in dark mode | E2E "an invalid backup file is rejected..." measures the contrast |
+| Recovery code dialog closed on Escape or a tap outside | E2E first-run test |
+| Enter did nothing in dialogs with several fields | E2E "teachers add students..." adds Student Alpha with Enter |
+| List links were smaller than 44 px | E2E audit now measures links in lists; date-menu link checked |
+| Focus jumped to the top after saving homework, a review, or moving a section | E2E homework, review, and manual tests |
+| Homework printout spilled off the page and printed buttons | Print check at A4 width: the grid is 699 px inside a 718 px page, no Remove buttons, no review form, full comment and task names print |
+
+Each new test was run against the code before its fix and failed, then passed after it (10 end-to-end checks were checked one fix at a time). Also fixed, without a dedicated test: the turned-off student's homework no longer sticks in "Homework to review", and the sign-out message names both limits (30 minutes idle or 12 hours).
+
+### Fixes from the third check
+
+A separate check of the fixes above confirmed 10 smaller follow-ups. All were fixed, each with a test:
+
+| Fix | Test |
+|---|---|
+| A teacher's edit made before a second device was set up did not reach that device in a merge, because the second device's untouched copy looked newer | Unit "an edit made before another device was set up still reaches that device in a merge" |
+| A merge never brought settings over, so a new device lost the manual's notice | Unit "merging settings: a new or wiped device takes the backup's settings; a set-up device keeps its own" and "a merge into a new device brings over the backup's settings, such as the manual's notice" |
+| A student saw "Former account" as the person who added a task they can see | Unit "students get names only for themselves, teachers, and people on tasks they can see" |
+| Turning a one-off task into a repeating one left its feedback on a day no longer on the schedule | Unit "moving a one-off task moves its feedback, so feedback links still open it" |
+| Moving a one-off task that was marked done left the done mark on the old day | Unit "a one-off task marked done keeps its date until it is unmarked" |
+| Enter in a dialog showed the browser's message instead of the app's | E2E reschedule test (Enter on an empty date) |
+| Moving a standard task whose name contains "up" or "down" lost focus | E2E manual test |
+| An unsaved homework comment or review did not print | Print check types a comment and review without saving |
+
+Each of these was checked by breaking its fix again: the five unit tests and the print check fail on the broken code, and the new end-to-end checks fail on the code before this round. Also fixed, without a dedicated test: task links on Home's "Coming up" and on Progress now lead back to where they started.
+
+### Monthly prevention checks
+
+Each rule was broken on purpose, one at a time, and its test failed: dropping the prevention item (2 unit tests fail), letting an older open day stay overdue after a later dose, counting a skipped day as a dose, counting a dose marked ahead of time before its day (1 unit test each), the form not saving the item, and students getting the Add button (the end-to-end test fails for both).
+
+An independent check of this feature confirmed two problems, both now fixed with tests: an edit to the whole series (another day of the month, or a later start) hid a dose already given, and a dose more than 62 days old showed as "Not given yet" with a later "Overdue since" date. Home now reads every dose on record. Also fixed: students could set what a task counts as by calling the data layer directly; imported backups kept unknown values; "Given" stayed green with nothing scheduled; a skipped month left no trace; a dose marked ahead of time could make Home offer to add the item again; tasks made another way could not be linked. Each fix was broken on purpose and its test failed: Home ignoring the dose history and the form not sending "Counts as" (end-to-end), and students setting it, imports keeping unknown values, ignoring the doses, hiding skipped months, and counting an early dose on its scheduled day (unit).
+
+## Results (2026-11-23, headless Chromium through Playwright, Linux)
+
+| Suite | Result |
+|---|---|
+| Static check (imports, service-worker precache list, JSON) | Pass. Run with a Python port of `tools/check.ps1`, since PowerShell was not available |
+| Unit and integration, `tests/index.html` | 98 passed, 0 failed |
+| End-to-end, `tests/e2e.html` | 37 passed, 0 failed |
+| Homework print check at A4 width (a Playwright script, not part of the repository) | Pass |
+| Visual review at 375, 768, and 1280 px, light and dark | Pass, 55 screenshots of teacher and student screens |
+
+Defects found and fixed during this round:
+
+- The Weekly Homework page was too wide on phones (360 and 375 px) once a row was added: the "Task to add" list did not shrink.
+- The homework table header wrapped one letter per line, and a hidden caption pushed the page sideways.
+- The week title in the calendar read "Nov 22 – 2026 (day: 28)" in some browsers. It now reads "Nov 22 – 28, 2026".
+- A tap after the 30-minute idle limit could keep a session alive. It now ends on the next check.
+- On phones the account bar took two lines. Sign out is now an icon button there, with its label kept for screen readers.
+
+Not run: Safari on a real iPad, Firefox, `tools/check.ps1` itself under PowerShell, and the `-Lan` tablet mode.
