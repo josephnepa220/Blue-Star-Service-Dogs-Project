@@ -19,6 +19,40 @@ const NO_DOG_PATHS = ['/welcome', '/dog/new'];
 /** Screens only teachers can open. The data layer refuses their actions for anyone else too. */
 const TEACHER_PATHS = [/^\/people/, /^\/dog\//, /^\/training\/new$/, /^\/training\/[^/]+\/edit$/, /^\/library\/(standard-tasks|manual)\/(new|[^/]+\/edit)$/];
 
+/** @param {string} path */
+export const isTeacherPath = (path) => TEACHER_PATHS.some((re) => re.test(path));
+
+/**
+ * Short addresses people type or bookmark, sent to the screen they mean.
+ * The query string is kept.
+ */
+const ALIASES = /** @type {Record<string,string>} */ ({
+  '/home': '/',
+  '/library': '/training',
+  '/commands': '/training',
+  '/manual': '/library/manual',
+  '/standard-tasks': '/library/standard-tasks',
+  '/tasks': '/calendar',
+  '/students': '/people',
+  '/student': '/login?as=student',
+  '/teacher': '/login?as=teacher',
+});
+
+/**
+ * Where to go after signing in: the page someone opened before they were
+ * asked to sign in. Only an address inside this app, never a sign-in screen,
+ * and never a teachers' page for a student.
+ * @param {unknown} next @param {any} user
+ */
+export function safeNext(next, user) {
+  if (typeof next !== 'string' || !next.startsWith('/') || next.startsWith('//') || next.length > 500) return '/';
+  if (/[\\\s]/.test(next)) return '/';
+  const path = next.split('?')[0];
+  if (SIGNED_OUT_PATHS.includes(path) || ALIASES[path]?.startsWith('/login')) return '/';
+  if (!user || (user.role !== 'teacher' && isTeacherPath(path))) return '/';
+  return next;
+}
+
 /** @param {string} path e.g. '/task/:id/edit' @param {(ctx:any)=>Promise<Node>|Node} view */
 export function addRoute(path, view) {
   /** @type {string[]} */
@@ -76,6 +110,13 @@ export async function render({ focus = true, focusSelector } = {}) {
   /** @type {Node|null} */
   let node0 = null;
 
+  if (ALIASES[path]) {
+    const to = ALIASES[path];
+    const qs = new URLSearchParams(query).toString();
+    navigate(qs ? `${to}${to.includes('?') ? '&' : '?'}${qs}` : to, { replace: true });
+    return;
+  }
+
   // Who is signed in is read from storage on every screen change, so an
   // expired session or a sign-out in another tab takes effect here.
   const session = await app.auth.session();
@@ -84,14 +125,19 @@ export async function render({ focus = true, focusSelector } = {}) {
     if (app.user) await app.reload();
     if (!SIGNED_OUT_PATHS.includes(path)) {
       const users = await app.auth.countUsers();
-      const expired = session.reason === 'expired' ? '?expired=1' : '';
-      navigate(users === 0 ? '/setup' : `/login${expired}`, { replace: true });
+      // Remember the page that was opened so signing in goes straight there.
+      const raw = location.hash.replace(/^#/, '');
+      const q = new URLSearchParams();
+      if (session.reason === 'expired') q.set('expired', '1');
+      if (path !== '/' && raw.length <= 500) q.set('next', raw);
+      const qs = q.toString();
+      navigate(users === 0 ? '/setup' : `/login${qs ? `?${qs}` : ''}`, { replace: true });
       return;
     }
   } else {
     if (!app.user || app.user.id !== session.user.id || app.user.role !== session.user.role) await app.reload();
     if (SIGNED_OUT_PATHS.includes(path)) {
-      navigate('/', { replace: true });
+      navigate(safeNext(query.next, app.user), { replace: true });
       return;
     }
     if (!app.dog && !NO_DOG_PATHS.includes(path)) {
@@ -99,7 +145,7 @@ export async function render({ focus = true, focusSelector } = {}) {
       return;
     }
   }
-  const teacherOnly = TEACHER_PATHS.some((re) => re.test(path));
+  const teacherOnly = isTeacherPath(path);
   if (teacherOnly && app.user && app.user.role !== 'teacher') {
     node0 = forbiddenView();
   }

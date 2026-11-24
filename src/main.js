@@ -26,7 +26,7 @@ import { progressView } from './ui/views/progress.js';
 import { settingsView } from './ui/views/settings.js';
 import { dogFormView } from './ui/views/dogForm.js';
 
-export const APP_VERSION = '1.2.0';
+export const APP_VERSION = '1.3.0';
 
 const params = new URLSearchParams(location.search);
 // ?db=<name> uses a separate database. Automated tests rely on this.
@@ -52,6 +52,12 @@ function registerRoutes() {
   addRoute('/library/standard-tasks', standardTasksView);
   addRoute('/library/standard-tasks/new', standardTaskFormView);
   addRoute('/library/standard-tasks/:id/edit', standardTaskFormView);
+  // A link to one standard task opens the list filtered to it.
+  addRoute('/library/standard-tasks/:id', async (/** @type {any} */ ctx) => {
+    const t = await ctx.app.repo.getStandardTask(ctx.params.id).catch(() => null);
+    ctx.navigate(t ? `/library/standard-tasks?q=${encodeURIComponent(t.name)}` : '/library/standard-tasks', { replace: true });
+    return document.createElement('div');
+  });
   addRoute('/library/manual', manualView);
   addRoute('/library/manual/new', manualSectionFormView);
   addRoute('/library/manual/:id/edit', manualSectionFormView);

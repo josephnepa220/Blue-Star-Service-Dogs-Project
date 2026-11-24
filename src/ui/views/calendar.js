@@ -1,5 +1,5 @@
 // @ts-check
-// Calendar with day, week, and month views. This is where tasks are added:
+// Calendar with day, week, month, and year views. This is where tasks are added:
 // tap a date to open its menu, then "Add task" opens the form with that date
 // filled in. Today's overdue tasks also show here (the old Care Tracker).
 import { h } from '../../lib/dom.js';
@@ -17,6 +17,7 @@ const VIEWS = [
   { id: 'day', label: 'Day' },
   { id: 'week', label: 'Week' },
   { id: 'month', label: 'Month' },
+  { id: 'year', label: 'Year' },
 ];
 
 /** @param {any} ctx */
@@ -45,7 +46,14 @@ export async function calendarView(ctx) {
   let next;
   /** @type {string[]} */
   let grid = [];
-  if (view === 'month') {
+  if (view === 'year') {
+    const y = String(parts(date).y).padStart(4, '0');
+    from = `${y}-01-01`;
+    to = `${y}-12-31`;
+    title = String(parts(date).y);
+    prev = addMonths(date, -12);
+    next = addMonths(date, 12);
+  } else if (view === 'month') {
     grid = monthGrid(date, fd);
     from = grid[0];
     to = grid[grid.length - 1];
@@ -83,7 +91,7 @@ export async function calendarView(ctx) {
   }
   // Task details opened from a row come back to this exact view.
   const rowOpts = { app, onChanged: (/** @type {any} */ o) => ctx.refresh(o), showAssignee: teacher, back: decodeURIComponent(backFor(date)) };
-  const unit = view === 'month' ? 'month' : view === 'week' ? 'week' : 'day';
+  const unit = view === 'year' ? 'year' : view === 'month' ? 'month' : view === 'week' ? 'week' : 'day';
 
   /**
    * The date menu: what is on that day, plus Add task and Open day.
@@ -156,7 +164,49 @@ export async function calendarView(ctx) {
 
   /** @type {any} */
   let body;
-  if (view === 'month') {
+  if (view === 'year') {
+    // Twelve small months, like a wall planner. A dot marks a day with tasks;
+    // tapping a day opens its date menu, tapping a month name opens that month.
+    const y = String(parts(date).y).padStart(4, '0');
+    const dows = Array.from({ length: 7 }, (_, i) => (fd + i) % 7);
+    body = h('div', { class: 'year-grid' },
+      Array.from({ length: 12 }, (_, i) => {
+        const first = `${y}-${String(i + 1).padStart(2, '0')}-01`;
+        const isThisMonth = parts(t).y === parts(first).y && parts(t).m === i + 1;
+        const monthName = formatDate(first, { month: 'long' });
+        return h('section', { class: ['mini-month', isThisMonth && 'is-this-month'], 'aria-label': formatMonthYear(first) },
+          h('h2', null, h('a', { href: href('month', first), 'data-action': 'open-month' }, monthName)),
+          h('div', { class: 'mini-grid' },
+            dows.map((d) => h('span', { class: 'mini-dow', 'aria-hidden': 'true' }, weekdayName(d, 'short').slice(0, 1))),
+            monthGrid(first, fd).map((d) => {
+              if (parts(d).m !== i + 1) return h('span', { class: 'mini-day is-blank', 'aria-hidden': 'true' });
+              const items = byDate.get(d) || [];
+              const label = `${formatDateLong(d)}: ${items.length ? `${items.length} task${items.length === 1 ? '' : 's'}` : 'nothing scheduled'}. Open the date menu.`;
+              const cell = h('a', {
+                class: ['mini-day', items.length && 'has-tasks', d === t && 'is-today'],
+                href: href('day', d),
+                'aria-label': label,
+                'aria-haspopup': 'dialog',
+                'aria-current': d === t ? 'date' : null,
+                'data-date': d,
+                onClick: (/** @type {MouseEvent} */ e) => {
+                  if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
+                  e.preventDefault();
+                  openDateMenu(d, cell);
+                },
+                onKeydown: (/** @type {KeyboardEvent} */ e) => {
+                  if (e.key !== ' ' || e.repeat) return;
+                  e.preventDefault();
+                  openDateMenu(d, cell);
+                },
+              }, String(parts(d).d));
+              return cell;
+            }),
+          ),
+        );
+      }),
+    );
+  } else if (view === 'month') {
     const month = parts(date).m;
     const dows = Array.from({ length: 7 }, (_, i) => (fd + i) % 7);
     body = h('div', { class: 'month-grid' },
@@ -245,7 +295,7 @@ export async function calendarView(ctx) {
 
   // New tasks default to today when it is on screen, otherwise to the day being viewed.
   const addDate = view === 'day' ? date : from <= t && t <= to ? t : date;
-  const summary = view === 'month' ? null : h('p', { class: 'sr-only', 'aria-live': 'polite' }, `${occ.length} tasks shown.`);
+  const summary = view === 'month' || view === 'year' ? null : h('p', { class: 'sr-only', 'aria-live': 'polite' }, `${occ.length} tasks shown.`);
 
   return h('section', { class: 'page', dataset: { title: 'Calendar' } },
     h('div', { class: 'page-header' },
@@ -258,7 +308,7 @@ export async function calendarView(ctx) {
     studentFilter,
     summary,
     body,
-    view === 'month' ? h('p', { class: 'muted small', style: { marginTop: '12px' } }, 'Tap a date to add a task or see what is planned.') : null,
+    view === 'month' || view === 'year' ? h('p', { class: 'muted small', style: { marginTop: '12px' } }, view === 'year' ? 'A dot marks a day with tasks. Tap a date to add a task or see what is planned, or a month name to open that month.' : 'Tap a date to add a task or see what is planned.') : null,
   );
 }
 

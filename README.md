@@ -2,7 +2,7 @@
 
 A tablet-friendly app for Blue Star Service Dogs handlers and their teachers:
 
-- **Calendar:** day, week, and month views for feeding, walks, grooming, medication, training, and appointments. Tap a date to see what is planned or add a task for that day. Tasks can repeat, can be assigned to one student or everyone, and are ticked off from the calendar.
+- **Calendar:** day, week, month, and year views for feeding, walks, grooming, medication, training, and appointments. Tap a date to see what is planned or add a task for that day. Tasks can repeat, can be assigned to one student or everyone, and are ticked off from the calendar.
 - **Library:** four sections.
   - **Commands:** one page per command with a video, steps, what success looks like, troubleshooting, notes, a practice log (with repetitions and minutes), a progress level, and a teacher's sign-off.
   - **Standard Tasks:** Blue Star's Standard Task List. Any task can be added to the calendar as practice.
@@ -10,7 +10,7 @@ A tablet-friendly app for Blue Star Service Dogs handlers and their teachers:
   - **Weekly Homework:** the weekly practice sheet (times and minutes per day, checklist, comments) that students fill in and teachers review.
 - **Monthly prevention:** Home shows when heartworm and flea/tick prevention were last given and when they are due, from the handler manual's rule that both are given monthly.
 - **Feedback:** teachers and students leave notes on a task for a specific student. Feedback is separate from marking a task done.
-- **Student Login and Teacher Login:** teachers add students, assign tasks, manage the Library, and handle backups. Students see their own tasks, homework, and feedback.
+- **Student Login and Teacher Login:** the first screen welcomes you to Blue Star Service Dogs and asks Teacher or Student, then opens that login. teachers add students, assign tasks, manage the Library, and handle backups. Students see their own tasks, homework, and feedback.
 
 Everything is stored on the device you use. There is no server and no tracking. Accounts are local to the device: see [the security note](#accounts-and-security).
 

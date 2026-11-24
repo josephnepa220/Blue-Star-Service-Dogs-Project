@@ -58,6 +58,15 @@ Tests run in the browser with no installed tooling. Each test uses a throwaway I
 - YouTube and Vimeo embeds. They depend on third-party sites and are verified by link parsing only.
 - Lint and type checking. No Node.js tooling is installed. JSDoc types support editors that read them.
 
+## Results (2026-11-24, version 1.3: Year view, welcome screen, plain-http network address)
+
+| Suite | localhost | Plain-http network address (as a tablet on Wi-Fi sees it: no secure context, built-in PIN hashing) |
+|---|---|---|
+| Unit and integration, `tests/index.html` | 114 passed, 0 failed | 114 passed, 0 failed |
+| End-to-end, `tests/e2e.html` | 43 passed, 0 failed | 43 passed, 0 failed |
+
+New end-to-end checks: the year view (twelve months, days with tasks marked, a day opens its date menu, a month name opens that month, previous and next year) and the welcome screen (Teacher and Student buttons, each opening its own login, the signed-out note kept). The broken-video test now uses a local address that serves nothing, because a plain-http network address only accepts https or localhost video links.
+
 ## Results (2026-11-23, version 1.2: this update combined with the training-program update, headless Chromium through Playwright, Linux)
 
 | Suite | Result |

@@ -1,6 +1,6 @@
 // @ts-check
-// Sign-in screens: Student Login, Teacher Login, first-teacher setup, and
-// teacher PIN recovery.
+// Sign-in screens: the welcome screen (choose Teacher or Student), Teacher
+// Login, Student Login, first-teacher setup, and teacher PIN recovery.
 //
 // Which login a person uses only decides which account type is checked. The
 // role stored on the account decides what they can do, so choosing "Teacher
@@ -11,6 +11,7 @@ import { field, textInput, showErrors } from '../forms.js';
 import { toast, toastError } from '../toast.js';
 import { openDialog } from '../dialog.js';
 import { restoreBackupFile } from '../importFlow.js';
+import { safeNext } from '../router.js';
 import { MIN_PIN } from '../../lib/validate.js';
 
 /** @param {string} title @param {any[]} children */
@@ -64,12 +65,42 @@ export async function showRecoveryCode(code) {
 /** @param {any} ctx */
 export async function loginView(ctx) {
   const { app, query, navigate } = ctx;
-  const role = query.as === 'teacher' ? 'teacher' : 'student';
-  const label = role === 'teacher' ? 'Teacher Login' : 'Student Login';
   if (app.userCount === 0) {
     navigate('/setup', { replace: true });
     return h('div');
   }
+  const expiredBanner = query.expired
+    ? h('div', { class: 'banner banner-info', role: 'status' }, icon('clock'), h('p', null, 'You were signed out after 30 minutes without use, or after 12 hours signed in. Sign in again to continue.'))
+    : null;
+  // The signed-out note and the page that was opened carry over to the login.
+  const carry = new URLSearchParams();
+  if (query.expired) carry.set('expired', '1');
+  if (query.next) carry.set('next', query.next);
+  const keep = carry.toString() ? `&${carry}` : '';
+
+  // First screen: welcome, then one button for each kind of login.
+  if (query.as !== 'teacher' && query.as !== 'student') {
+    return authPage('Sign in',
+      h('h1', null, 'Welcome to Blue Star Service Dogs'),
+      h('p', { class: 'muted' }, 'Choose how you are signing in.'),
+      expiredBanner,
+      h('div', { class: 'role-choice' },
+        h('a', { class: 'role-choice-btn', href: `#/login?as=teacher${keep}`, 'data-login': 'teacher' },
+          icon('starFilled'),
+          h('span', null, h('strong', null, 'Teacher'), h('span', { class: 'muted small' }, 'Trainers and staff')),
+          icon('next')),
+        h('a', { class: 'role-choice-btn', href: `#/login?as=student${keep}`, 'data-login': 'student' },
+          icon('user'),
+          h('span', null, h('strong', null, 'Student'), h('span', { class: 'muted small' }, 'Handlers in the program')),
+          icon('next')),
+      ),
+      h('p', { class: 'muted small', style: { marginTop: '16px' } },
+        'Accounts and everything you enter stay on this device. Sign out when you finish on a shared tablet.'),
+    );
+  }
+
+  const role = query.as;
+  const label = role === 'teacher' ? 'Teacher Login' : 'Student Login';
 
   const nameInput = textInput({ autocomplete: 'username', autocapitalize: 'none', spellcheck: 'false', maxlength: 30, autofocus: true });
   const pin = pinInput();
@@ -90,7 +121,7 @@ export async function loginView(ctx) {
           await app.auth.signIn(role, nameInput.value, pin.value);
           pin.value = '';
           toast(`Signed in as ${app.user.name}`);
-          navigate('/', { replace: true });
+          navigate(safeNext(query.next, app.user), { replace: true });
         } catch (err) {
           pin.value = '';
           if (err && err.name === 'AuthError') showErrors(form, { pin: err.message });
@@ -99,7 +130,6 @@ export async function loginView(ctx) {
       });
     },
   },
-    h('h2', { id: 'login-title' }, label),
     h('p', { class: 'muted' }, role === 'teacher'
       ? 'For trainers and staff. Teachers set up students, assign tasks, and review homework.'
       : 'For handlers in the program. Use the sign-in name and PIN your teacher gave you.'),
@@ -113,12 +143,9 @@ export async function loginView(ctx) {
   );
 
   return authPage(label,
-    h('h1', null, 'Sign in'),
-    query.expired ? h('div', { class: 'banner banner-info', role: 'status' }, icon('clock'), h('p', null, 'You were signed out after 30 minutes without use, or after 12 hours signed in. Sign in again to continue.')) : null,
-    h('nav', { class: 'segmented login-switch', 'aria-label': 'Choose how to sign in' },
-      h('a', { href: '#/login?as=student', 'aria-current': role === 'student' ? 'page' : null, 'data-login': 'student' }, icon('user'), h('span', null, 'Student Login')),
-      h('a', { href: '#/login?as=teacher', 'aria-current': role === 'teacher' ? 'page' : null, 'data-login': 'teacher' }, icon('starFilled'), h('span', null, 'Teacher Login')),
-    ),
+    h('a', { class: 'back-link', href: `#/login${keep ? `?${keep.slice(1)}` : ''}`, 'data-action': 'choose-login' }, icon('back'), h('span', null, 'Choose Teacher or Student')),
+    h('h1', { id: 'login-title' }, label),
+    expiredBanner,
     form,
     h('p', { class: 'muted small', style: { marginTop: '16px' } },
       'Accounts and everything you enter stay on this device. Sign out when you finish on a shared tablet.'),

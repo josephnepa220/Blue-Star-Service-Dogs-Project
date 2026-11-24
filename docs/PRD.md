@@ -64,7 +64,7 @@ IDs (FR-x) are referenced by the test plan. **MVP** = must ship. **Opt** = ship 
 - **FR-9 (MVP)** Deleting asks for confirmation. Past completions remain in History with the title they had at the time.
 
 ### 4.3 Calendar
-- **FR-10 (MVP)** Day, week, and month views with previous, next, and Today. *Accept:* a task appears on the same date in all three views.
+- **FR-10 (MVP)** Day, week, month, and year views (year: twelve small months, a dot on days with tasks, tap a day for its menu or a month name for that month) with previous, next, and Today. *Accept:* a task appears on the same date in all three views.
 - **FR-11 (MVP)** Tap a day in month view to open it. Tap a task to open its details.
 - **FR-12 (Opt)** Week starts on Sunday or Monday (setting).
 
@@ -124,7 +124,7 @@ IDs (FR-x) are referenced by the test plan. **MVP** = must ship. **Opt** = ship 
 Navigation: bottom bar on phones and portrait tablets, left rail on landscape tablets and desktops.
 
 1. **Dashboard** — today at a glance
-2. **Calendar** — day, week, month
+2. **Calendar** — day, week, month, year
 3. **Care Tracker** — today's planner
 4. **Training** — command library
 5. **Progress** — history and statistics

@@ -78,11 +78,12 @@ Hash routes, so the app works from any folder or static host:
 | Route | Screen | Who |
 |---|---|---|
 | `#/setup` | Create the first teacher account (only when the device has no accounts) | Signed out |
+| `#/login?next=…` | Welcome: choose Teacher or Student. `next` is the page someone opened while signed out; signing in goes straight there (only pages inside the app, never a teachers' page for a student) | Signed out |
 | `#/login?as=student\|teacher` | Student Login and Teacher Login | Signed out |
 | `#/recover` | Reset a teacher PIN with the recovery code | Signed out |
 | `#/` | Dashboard (different for teachers and students) | Everyone |
 | `#/welcome` | First run: add the dog | Teachers |
-| `#/calendar?view=day\|week\|month&date=YYYY-MM-DD&student=…` | Calendar with the date menu | Everyone (teachers can filter by student) |
+| `#/calendar?view=day\|week\|month\|year&date=YYYY-MM-DD&student=…` | Calendar with the date menu | Everyone (teachers can filter by student) |
 | `#/tracker` | Redirects to `#/calendar?view=day` (the Care tab was removed) | Everyone |
 | `#/task/new?date=…&assignee=…&title=…&back=…` | Add task | Everyone (students add only for themselves) |
 | `#/task/:id?d=YYYY-MM-DD` | Task details and feedback for one occurrence | Everyone, if the task is theirs or for everyone |
@@ -91,6 +92,7 @@ Hash routes, so the app works from any folder or static host:
 | `#/training/new`, `#/training/:id/edit` | Add or edit a command | Teachers |
 | `#/training/:id` | Command details | Everyone |
 | `#/library/standard-tasks` | Library: Standard Tasks | Everyone |
+| `#/library/standard-tasks/:id` | Opens Standard Tasks searched to that task | Everyone |
 | `#/library/standard-tasks/new`, `…/:id/edit` | Add or edit a standard task | Teachers |
 | `#/library/manual`, `#/library/manual/:id` | Library: Handler Manual and one section | Everyone |
 | `#/library/manual/new`, `…/:id/edit` | Add or edit a manual section | Teachers |
@@ -99,6 +101,8 @@ Hash routes, so the app works from any folder or static host:
 | `#/progress?range=7&type=all` | Progress & History | Everyone (students see their own) |
 | `#/settings` | Settings | Everyone (students see display settings and their account only) |
 | `#/dog/new`, `#/dog/:id` | Dog form | Teachers |
+
+Short addresses people type are sent to the screen they mean: `#/home`, `#/library` and `#/commands` (Library), `#/manual`, `#/standard-tasks`, `#/tasks` (Calendar), `#/students` (Students, teachers only), and `#/student` or `#/teacher` (that login, or Home when already signed in).
 
 ## Persistence
 
