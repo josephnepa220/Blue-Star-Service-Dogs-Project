@@ -10,6 +10,7 @@ import {
   PROGRESS_STATES, PROGRESS_SUMMARY_ORDER, progressLabel, progressBadgeClass, countProgress,
 } from '../src/lib/validate.js';
 import { progressStats } from '../src/ui/common.js';
+import { openDialog } from '../src/ui/dialog.js';
 import { preventionTask, starterRoutine } from '../src/data/seed.js';
 import { parseVideoInput, mediaErrorMessage, formatBytes, embedUrl } from '../src/lib/video.js';
 import { setNow } from '../src/lib/clock.js';
@@ -495,3 +496,37 @@ describe('storage errors people can act on', () => {
   });
 });
 
+describe('dialogs', () => {
+  test('a dialog that is still saving stays open on Escape, a tap outside or a close, then closes with the saved result', async () => {
+    let release;
+    const gate = new Promise((r) => { release = r; });
+    let saves = 0;
+    const result = openDialog({
+      title: 'Save something',
+      actions: [{ label: 'Cancel', value: null }, { label: 'Save', value: 'saved', variant: 'primary' }],
+      onAction: async (v) => { if (v === 'saved') { saves++; await gate; } },
+    });
+    const dlg = [...document.querySelectorAll('dialog.dialog')].pop();
+    const save = [...dlg.querySelectorAll('button')].find((b) => b.textContent === 'Save');
+    save.click();
+    assert.equal(save.getAttribute('aria-busy'), 'true', 'saving');
+    dlg.dispatchEvent(new Event('cancel', { cancelable: true }));
+    dlg.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    dlg.close();
+    save.click();
+    await new Promise((r) => setTimeout(r, 30));
+    assert.ok(dlg.open && dlg.isConnected, 'still open while saving');
+    assert.equal(saves, 1, 'a second tap does not save twice');
+    release();
+    assert.equal(await result, 'saved');
+    assert.ok(!dlg.isConnected, 'closed after saving');
+  });
+
+  test('when nothing is saving, Escape still cancels', async () => {
+    const result = openDialog({ title: 'Question', actions: [{ label: 'OK', value: 'ok', variant: 'primary' }] });
+    const dlg = [...document.querySelectorAll('dialog.dialog')].pop();
+    dlg.dispatchEvent(new Event('cancel', { cancelable: true }));
+    assert.equal(await result, null);
+    assert.ok(!dlg.isConnected);
+  });
+});

@@ -117,20 +117,21 @@ function setFiles(input, files) {
 }
 
 /**
- * A short real video for playback tests: recorded from a canvas where the
- * browser can (MediaRecorder), otherwise a small sample file in
- * tests/fixtures (WebM, or MP4 for browsers without WebM).
+ * A short real video for playback tests: the 2-second sample in tests/fixtures
+ * (WebM, or MP4 for browsers without WebM). Only if that file can't be loaded
+ * is one recorded from a canvas: a recording made on a busy computer can hold
+ * so few frames that the browser can't play it, which made this test flaky.
  * @returns {Promise<{blob: Blob, name: string}>}
  */
 async function makeTestVideo() {
+  const probe = document.createElement('video');
+  const name = probe.canPlayType('video/webm') ? 'sit-demo.webm' : 'sit-demo.mp4';
+  const res = await fetch(`fixtures/${name}`).catch(() => null);
+  if (res && res.ok) return { blob: await res.blob(), name };
   if (typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported?.('video/webm')) {
     return { blob: await makeWebm(), name: 'sit-demo.webm' };
   }
-  const probe = document.createElement('video');
-  const name = probe.canPlayType('video/webm') ? 'sit-demo.webm' : 'sit-demo.mp4';
-  const res = await fetch(`fixtures/${name}`);
-  if (!res.ok) throw new Error(`Sample video ${name} could not be loaded (${res.status})`);
-  return { blob: await res.blob(), name };
+  throw new Error(`Sample video ${name} could not be loaded (${res ? res.status : 'network error'})`);
 }
 
 /** Records a short real WebM video from a canvas so playback can be tested offline. */
@@ -2794,7 +2795,7 @@ describe("Blue Star's notes", () => {
     assert.equal(text($('.command-card[data-command="down"] [data-video-badge]')), 'YouTube video');
   });
 
-  test('on a narrow phone and at Extra large text, words wrap whole: headings, level badges and the week grid', async () => {
+  test('on phones, tablets and at Extra large text, words wrap whole and no page scrolls sideways: headings, level badges and the week', async () => {
     /** The widest a line around `node` can be: the nearest block that is not a flex, grid or table part. */
     const lineWidth = (node) => {
       let el = node.parentElement;
@@ -2840,8 +2841,26 @@ describe("Blue Star's notes", () => {
           if (path === '/') assert.ok($('[data-needs-work] .section-title'), 'Home lists what needs improvement');
           if (path.startsWith('/progress/student')) assert.ok($('.level-group[data-level="needs_improvement"] h3'), 'a Needs improvement group');
           if (path.startsWith('/task/')) assert.ok(text($(`.week-count td[data-day="${tomorrow}"]`)).includes('Skipped'), 'the grid shows the skipped day');
-          for (const width of [320, 375]) {
-            await atWidth(width, async () => assert.deepEqual(splitWords($('main')), [], `${path} at ${width} px, ${size} text`));
+          for (const width of [320, 375, 768]) {
+            await atWidth(width, async () => {
+              const where = `${path} at ${width} px, ${size} text`;
+              assert.deepEqual(splitWords($('main')), [], where);
+              const page = doc().documentElement;
+              assert.ok(page.scrollWidth <= page.clientWidth, `${where}: the page scrolls sideways (${page.scrollWidth} > ${page.clientWidth})`);
+              if (path.startsWith('/task/')) {
+                const week = $('.week-count');
+                assert.ok(week.getBoundingClientRect().width <= week.parentElement.clientWidth + 1, `${where}: the whole week shows without scrolling`);
+              }
+              if (path === '/') {
+                const title = $('[data-needs-work] .section-title');
+                const mark = $('svg', title).getBoundingClientRect();
+                const first = doc().createRange();
+                first.setStart($('span', title).firstChild, 0);
+                first.setEnd($('span', title).firstChild, 1);
+                const n = first.getBoundingClientRect();
+                assert.ok(mark.right <= n.left + 1 && mark.bottom > n.top && mark.top < n.bottom, `${where}: the warning icon stays next to "Needs"`);
+              }
+            });
           }
         }
       }

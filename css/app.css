@@ -596,7 +596,10 @@ input[type='file'].input { padding: 8px; }
 .stat-attention { background: var(--danger-soft); border-color: var(--danger); }
 .stat-attention .stat-value, .stat-attention .stat-label { color: var(--danger-text); }
 .needs-work { margin: 4px 0 14px; padding: 12px 14px; border-left: 5px solid var(--danger); border-radius: 10px; background: var(--danger-soft); color: var(--danger-text); }
-.needs-work .section-title { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-top: 0; color: var(--danger-text); overflow-wrap: break-word; }
+/* The icon sits inline before the words, so it stays next to "Needs" and a
+   long word can take the whole next line instead of splitting. */
+.needs-work .section-title { margin-top: 0; color: var(--danger-text); overflow-wrap: break-word; }
+.needs-work .section-title svg { vertical-align: -0.2em; margin-right: 8px; }
 .needs-work .muted { color: var(--danger-text); opacity: 0.9; }
 .needs-work a { color: var(--danger-text); font-weight: 700; }
 .simple-list { list-style: none; padding: 0; margin: 0; }
@@ -1057,16 +1060,18 @@ body.no-nav .topbar { display: none; }
 .student-card a.student-link:hover strong { text-decoration: underline; }
 @media (max-width: 560px) { .levels-list > div { grid-template-columns: 1fr; gap: 4px; } }
 
-/* Training task: this week's counts, like the homework sheet */
-/* Words never split inside ("Skipped", "Not done"): when the days don't fit,
-   the table grows with the text size and scrolls inside .table-wrap. */
-.week-count { width: 100%; border-collapse: collapse; min-width: 17.5em; }
-.week-count th, .week-count td { width: calc(100% / 7); border: 1px solid var(--border); padding: 6px 3px; text-align: center; font-size: 0.85rem; line-height: 1.3; overflow-wrap: normal; }
-.week-count td .count-line { display: block; }
-.week-count td.is-current { outline: 2px solid var(--accent); outline-offset: -2px; }
-.week-count td.is-met { background: var(--success-soft); color: var(--success-text); font-weight: 650; }
+/* Training task: this week's counts, one row per day so the week fits any
+   width and text size without scrolling sideways or splitting a word. */
+.week-count { width: 100%; border-collapse: collapse; position: relative; margin-bottom: 8px; }
+.week-count th, .week-count td { border-bottom: 1px solid var(--border); padding: 8px 10px; text-align: left; vertical-align: middle; line-height: 1.35; overflow-wrap: normal; }
+.week-count thead th { font-size: 0.85rem; color: var(--muted); font-weight: 700; padding-top: 0; }
+.week-count tbody th { font-weight: 600; width: 45%; }
+.week-count tr.is-current > th { box-shadow: inset 4px 0 0 var(--accent); }
+.week-count tr.is-met > * { background: var(--success-soft); color: var(--success-text); }
+.goal-met { display: block; font-size: 0.9rem; font-weight: 700; }
+.goal-met svg { width: 1em; height: 1em; vertical-align: -0.15em; margin-right: 4px; }
 .training-fields[hidden] { display: none; }
-.table-wrap { overflow-x: auto; }
+.table-wrap { overflow-x: auto; position: relative; } /* positioned, so screen-reader-only text inside is clipped too */
 
 /* Toggles that open and close ("Show them", "What the levels mean") look tappable. */
 details > summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; gap: 8px; color: var(--accent); font-weight: 650; list-style: none; }

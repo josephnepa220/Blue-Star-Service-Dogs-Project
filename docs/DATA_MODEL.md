@@ -142,9 +142,10 @@ Last practiced is computed from sessions.
 | loggedAt | ISO | |
 | durationMinutes | number \| null | 1–240 |
 | result | `struggled` `okay` `good` | |
-| note | string | ≤ 2000 chars |
+| note | string | ≤ 2000 chars. An entry added by marking a Training task done says "From the calendar", followed by the task's title only when the task is for everyone. Entries older builds saved with a one-student task's title are shown without it to people who can't see that task; the stored note is not changed |
 | commandNameSnapshot | string | |
 | loggedBy | string \| null | account that logged it; only that person or a teacher can delete it |
+| taskCompletionId | string \| null | the Training task day (`<taskId>\|<date>`) that added this entry; undoing the day removes it |
 
 ### `settings` (single row, key `app`)
 ```js

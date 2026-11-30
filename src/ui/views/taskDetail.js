@@ -5,7 +5,7 @@
 // without the other.
 import { h } from '../../lib/dom.js';
 import {
-  formatDateLong, formatTime, formatIsoTime, formatDate, today, isValidDate, nowTime, compare, startOfWeek, addDays, weekdayName, weekday,
+  formatDateLong, formatTime, formatIsoTime, formatDate, today, isValidDate, nowTime, compare, startOfWeek, addDays,
 } from '../../lib/dates.js';
 import { describeRecurrence } from '../../lib/recurrence.js';
 import { categoryLabel, roleLabel, careItemLabel } from '../../lib/validate.js';
@@ -307,7 +307,8 @@ export async function taskDetailView(ctx) {
   );
 
   // This week at a glance, like the paper homework sheet: each day's count and
-  // whether it met the daily goal.
+  // whether it met the daily goal. One row per day, so the week fits a phone
+  // and a narrow card at every text size without scrolling sideways.
   let weekCard = null;
   if (task.category === 'training' && (task.recurrence || task.targetReps || task.targetMinutes)) {
     const ws = startOfWeek(occ.originalDate, settings.firstDayOfWeek);
@@ -316,25 +317,29 @@ export async function taskDetailView(ctx) {
     const cells = await Promise.all(days.map((d) => repo.getOccurrence(task.id, d)));
     weekCard = h('section', { class: 'card', 'aria-labelledby': 'week-h' },
       h('h2', { id: 'week-h' }, 'This week'),
-      h('div', { class: 'table-wrap' },
-        h('table', { class: 'week-count' },
-          h('thead', null, h('tr', null, days.map((d) => h('th', { scope: 'col' }, weekdayName(weekday(d)), h('span', { class: 'muted small', style: { display: 'block' } }, formatDate(d, { month: 'numeric', day: 'numeric' })))))),
-          h('tbody', null, h('tr', null, days.map((d, i) => {
-            const c = byDay.get(d);
-            const scheduled = !!cells[i];
-            return h('td', { 'data-day': d, class: [d === occ.originalDate && 'is-current', c && meetsGoal(c, task) && 'is-met'] },
-              !scheduled ? h('span', { class: 'muted' }, '—')
+      h('table', { class: 'week-count' },
+        h('thead', null, h('tr', null, h('th', { scope: 'col' }, 'Day'), h('th', { scope: 'col' }, 'Done'))),
+        h('tbody', null, days.map((d, i) => {
+          const c = byDay.get(d);
+          const scheduled = !!cells[i];
+          const met = !!(c && c.status !== 'skipped' && meetsGoal(c, task));
+          const marks = [d === occ.originalDate && 'is-current', met && 'is-met'];
+          const counts = c ? [
+            c.reps !== null && c.reps !== undefined ? `${c.reps}×` : '',
+            c.minutes !== null && c.minutes !== undefined ? `${c.minutes} min` : '',
+          ].filter(Boolean) : [];
+          return h('tr', { class: marks },
+            // "Nov 22" stays together when the day wraps at large text.
+            h('th', { scope: 'row' }, formatDate(d, { weekday: 'short', month: 'short', day: 'numeric' }).replace(/ (\d+)$/, '\u00a0$1')),
+            h('td', { 'data-day': d, class: marks },
+              !scheduled ? h('span', { class: 'muted' }, h('span', { 'aria-hidden': 'true' }, '—'), h('span', { class: 'sr-only' }, 'Not scheduled'))
                 : !c ? h('span', { class: 'muted' }, compare(d, t) <= 0 ? 'Not done' : '')
                   : c.status === 'skipped' ? 'Skipped'
-                    : h('span', null,
-                        c.reps !== null && c.reps !== undefined ? h('span', { class: 'count-line' }, `${c.reps}×`) : null,
-                        c.minutes !== null && c.minutes !== undefined ? h('span', { class: 'count-line' }, `${c.minutes} min`) : null,
-                        (c.reps === null || c.reps === undefined) && (c.minutes === null || c.minutes === undefined) ? 'Done' : null,
-                        meetsGoal(c, task) ? h('span', { class: 'sr-only' }, ' (goal met)') : null));
-          }))),
-        ),
+                    : h('span', null, counts.length ? counts.join(' · ') : 'Done'),
+              met ? h('span', { class: 'goal-met' }, icon('check'), 'Goal met') : null));
+        })),
       ),
-      h('p', { class: 'muted small' }, task.targetReps || task.targetMinutes ? 'Green days met the daily goal.' : 'Counts from each day marked done.'),
+      h('p', { class: 'muted small' }, task.targetReps || task.targetMinutes ? 'Days that reached the daily goal say "Goal met".' : 'Counts from each day marked done.'),
     );
   }
 

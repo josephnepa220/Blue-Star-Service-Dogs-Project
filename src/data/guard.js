@@ -7,7 +7,7 @@
 // listed here do not exist for the screens. This is where the Student/Teacher
 // boundary is enforced; the screens only hide what a person cannot use.
 import { AuthError } from './accounts.js';
-import { ValidationError } from './repo.js';
+import { ValidationError, CALENDAR_NOTE } from './repo.js';
 import {
   can, isTeacher, canSeeTask, canManageTask, canUndoCompletion, canSeeFeedback, canEditHomework,
   canSeeHomework, canDeleteSession, DISPLAY_SETTING_KEYS,
@@ -58,6 +58,30 @@ export function createGuardedRepo(raw, accounts, { onSessionEnded } = {}) {
   /** @param {any} u @param {string|null} [studentId] */
   const visibleFilter = (u, studentId = null) => (/** @type {any} */ task) =>
     canSeeTask(u, task) && (!studentId || !task.assigneeId || task.assigneeId === studentId);
+  /**
+   * Marking a Training task done adds a practice entry, and builds before
+   * this one wrote the task's title into its note ("From the calendar: ...").
+   * Everyone who works with the dog reads the practice log, so a person who
+   * can't see that task gets the note without the title. Stored notes are
+   * left as they are, so a device can still go back to an older build.
+   * @template T @param {any} u @param {T[]} items @returns {Promise<T[]>}
+   */
+  async function hideTaskTitles(u, items) {
+    if (can(u, 'tasks.viewAll')) return items;
+    /** @type {Map<string, any>} */
+    const tasks = new Map();
+    const out = [];
+    for (const it of /** @type {any[]} */ (items)) {
+      const key = typeof it.taskCompletionId === 'string' ? it.taskCompletionId : '';
+      if (key && typeof it.note === 'string' && it.note.startsWith(CALENDAR_NOTE + ':')) {
+        const taskId = key.slice(0, key.lastIndexOf('|'));
+        if (!tasks.has(taskId)) tasks.set(taskId, (await raw.getTask(taskId)) || null);
+        if (!canSeeTask(u, tasks.get(taskId))) { out.push({ ...it, note: CALENDAR_NOTE }); continue; }
+      }
+      out.push(it);
+    }
+    return /** @type {any} */ (out);
+  }
   /** @param {any} u @param {string} id */
   async function visibleTask(u, id) {
     const t = await raw.getTask(id);
@@ -436,7 +460,7 @@ export function createGuardedRepo(raw, accounts, { onSessionEnded } = {}) {
       return raw.deleteSession(id);
     },
     /** @param {string} dogId @param {any} [filter] */
-    async listSessions(dogId, filter) { await need('library.view'); return raw.listSessions(dogId, filter); },
+    async listSessions(dogId, filter) { const u = await need('library.view'); return hideTaskTitles(u, await raw.listSessions(dogId, filter)); },
     /** @param {string} dogId */
     async lastPracticedMap(dogId) { await need('library.view'); return raw.lastPracticedMap(dogId); },
     /** @param {any} session */
@@ -540,7 +564,7 @@ export function createGuardedRepo(raw, accounts, { onSessionEnded } = {}) {
     /** @param {string} dogId @param {string|null} from @param {string} to */
     async getHistory(dogId, from, to) {
       const u = await me();
-      return raw.getHistory(dogId, from, to, { filter: visibleFilter(u) });
+      return hideTaskTitles(u, await raw.getHistory(dogId, from, to, { filter: visibleFilter(u) }));
     },
     /** @param {string} dogId @param {string} from @param {string} to */
     async careStats(dogId, from, to) {

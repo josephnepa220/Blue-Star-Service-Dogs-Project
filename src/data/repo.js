@@ -45,6 +45,9 @@ const ALL_TASKS = () => true;
 
 export const OVERDUE_LOOKBACK_DAYS = 7;
 
+/** The note on a practice entry added by marking a Training task done. */
+export const CALENDAR_NOTE = 'From the calendar';
+
 /**
  * The monthly medication tasks the training-program release's presets made
  * (its Add task buttons and its welcome checkbox), by their exact title. They
@@ -342,7 +345,7 @@ export function createRepo(db) {
         session = {
           id: uuid(), dogId: task.dogId, commandId: cmd.id, practicedOn, result: c.result,
           reps: c.reps || null, durationMinutes: c.minutes || null,
-          note: task.assigneeId ? 'From the calendar' : `From the calendar: ${occ.title}`, loggedAt: nowIso(), commandNameSnapshot: cmd.name, loggedBy: completedBy, taskCompletionId: key,
+          note: task.assigneeId ? CALENDAR_NOTE : `${CALENDAR_NOTE}: ${occ.title}`, loggedAt: nowIso(), commandNameSnapshot: cmd.name, loggedBy: completedBy, taskCompletionId: key,
         };
         record.sessionId = session.id;
       }
@@ -738,6 +741,7 @@ export function createRepo(db) {
             // Practice saved by the training-program release named its handler.
             handlerName: s.handlerNameSnapshot || '',
             note: s.note, title: s.commandNameSnapshot, commandId: s.commandId,
+            taskCompletionId: s.taskCompletionId || null,
           })),
       ];
       return items.sort((a, b) => compare(b.date, a.date) || compare(b.sortTime, a.sortTime));

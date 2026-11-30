@@ -65,7 +65,7 @@ Headless Chromium through Playwright, Linux.
 
 | Suite | Result |
 |---|---|
-| Unit and integration, `tests/index.html` | 168 passed, 0 failed |
+| Unit and integration, `tests/index.html` | 171 passed, 0 failed |
 | End-to-end, `tests/e2e.html` | 79 passed, 0 failed |
 | Upgrade check after combining with the notes work, one browser profile, the real `sdc` database and service worker (a Playwright script, not part of the repository) | 43 checks pass. Notes build to 1.4.0: Joe's password, the passwords Jessia and a new student chose, and an unused one-time PIN all work; a used PIN does not; levels, notes, text size and clock kept; no record lost; starts and signs in offline. Back to the notes build: everyone signs in, the newer note shows. `main` to 1.4.0: the teacher and student made on `main` sign in with the same PINs, no demo accounts added, no record lost; back to `main` they still sign in; a new PIN given there works when the device comes back to 1.4.0 and the PIN it replaced is refused; only the new offline copy is left |
 | Type check (`tsc --checkJs`) | The same warnings as the notes build, none new |
@@ -98,10 +98,12 @@ The upgrade reviewer found nothing to fix. The privacy reviewer found no leaks: 
 Fixes from a second review of the combined branch (five confirmed findings; every new test fails on the code before its fix):
 
 - Going back to `main`, getting a new PIN there, then coming back to 1.4.0 refused the new PIN and still took the old one. A PIN set by the older version now wins over the copied password (3 unit tests in "going back to the version before one-time PINs", and the upgrade check).
-- A dialog could be closed with Escape or a tap outside it while it was still saving, so the screen did not show the result. It now stays open until the save finishes.
-- Marking a Training task done added "From the calendar: " followed by the task title to the dog's practice log, which every student of the dog can read, so a task meant for one student showed its title to the others. Those entries now say "From the calendar" only (unit "a task for one student keeps its title out of the practice log").
-- On a 320 to 375 px phone, words split inside: "improvement" on the Home tiles, "Skipped" in a Training task's week grid, and at Extra large text the Needs improvement headings. Tiles now size with the text, headings wrap between words, and the week grid scrolls sideways instead (E2E "on a narrow phone and at Extra large text, words wrap whole", which checks Home, Progress, a student, a command and a task at 320 and 375 px, Normal and Extra large). A single word wider than the whole line, such as "Troubleshooting" at Extra large on a 320 px phone, still breaks.
-- The E2E video test now waits for the file's length check before saving, as a person would; on one Windows PC it had failed 2 times in 11 runs.
+- A dialog could be closed with Escape or a tap outside it while it was still saving, so the screen did not show the result. It now stays open until the save finishes (unit "a dialog that is still saving stays open...").
+- Marking a Training task done added "From the calendar: " followed by the task title to the dog's practice log, which every student of the dog can read, so a task meant for one student showed its title to the others. New entries say "From the calendar" only, and entries an older build saved keep their stored note but show without the title to anyone who can't see that task, in the practice log and in Progress (unit "a task for one student keeps its title out of the practice log" and "practice entries an older build saved with an assigned task title show it only to that student and teachers").
+- Words split inside on phones: "improvement" on the Home tiles, "Skipped" in a Training task's week, and at Extra large text the Needs improvement headings. Tiles now size with the text, headings wrap between words with the warning icon kept next to "Needs", and a Training task's week now shows one row per day, with "Goal met" written out, so it fits any width and text size without scrolling. E2E "on phones, tablets and at Extra large text, words wrap whole and no page scrolls sideways" checks Home, Progress, a student, a command and a task at 320, 375 and 768 px, Normal and Extra large. A single word wider than the whole line, such as "Troubleshooting" at Extra large on a 320 px phone, still breaks.
+- The E2E video test waits for the file's length check before saving, and uses the 2-second sample video in `tests/fixtures` instead of recording one: on one Windows PC the recording sometimes held so few frames that Chrome could not play it, and the test failed about half the time on every build tried there, the notes build included.
+
+A third look, at those fixes themselves, found the older practice entries above, the week scrolling sideways on tablets, and the warning icon left alone on its own line; all three are part of the list above.
 
 ## Results (2026-11-24, version 1.3: Year view, welcome screen, plain-http network address)
 

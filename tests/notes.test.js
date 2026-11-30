@@ -347,6 +347,33 @@ describe('notes: Training tasks with a command and a daily count', () => {
     assert.deepEqual(notes, ['From the calendar', 'From the calendar: Practice Sit']);
     assert.ok(!notes.some((n) => n.includes('hallway')), 'the assigned task title is not in any practice note');
   }));
+
+  test('practice entries an older build saved with an assigned task title show it only to that student and teachers', () => withDevice(async ({ db, raw, accounts, repo, dog }) => {
+    const sit = await raw.saveCommand({ name: 'Sit', categoryId: (await raw.createCategory('Basics')).id, summary: 'Sit.', steps: ['Ask'], successCriteria: ['Sits'] });
+    const india = await repo.createPerson({ role: 'student', name: 'Student India', username: 'sindia', pin: '2718', pinConfirm: '2718' });
+    await repo.createPerson({ role: 'student', name: 'Student Juliet', username: 'sjuliet', pin: '1618', pinConfirm: '1618' });
+    const mine = await repo.createTask(dog.id, { title: 'India: extra Sit after the hallway incident', category: 'training', startDate: TODAY, commandId: sit.id, assigneeId: india.id });
+    const all = await repo.createTask(dog.id, { title: 'Practice Sit', category: 'training', startDate: TODAY, commandId: sit.id });
+    await repo.setStatus(mine.id, TODAY, 'completed', '', { reps: 10, result: 'good' });
+    await repo.setStatus(all.id, TODAY, 'completed', '', { reps: 12, result: 'okay' });
+    // The note the notes build (and older builds) wrote for the assigned task.
+    const old = (await raw.listSessions(dog.id, { commandId: sit.id })).find((x) => x.taskCompletionId.startsWith(`${mine.id}|`));
+    await db.put('trainingSessions', { ...old, note: `From the calendar: ${mine.title}` });
+    const notes = async () => ({
+      log: (await repo.listSessions(dog.id, { commandId: sit.id })).map((x) => x.note).sort(),
+      history: (await repo.getHistory(dog.id, null, TODAY)).filter((i) => i.kind === 'training').map((i) => i.note).sort(),
+    });
+    const titled = ['From the calendar: India: extra Sit after the hallway incident', 'From the calendar: Practice Sit'];
+    assert.deepEqual(await notes(), { log: titled, history: titled }, 'a teacher sees both titles');
+    const hidden = ['From the calendar', 'From the calendar: Practice Sit'];
+    for (const [username, pin, password, expected] of [['sjuliet', '1618', 'juliet-pass-16', hidden], ['sindia', '2718', 'india-pass-27', titled]]) {
+      await accounts.signOut();
+      await accounts.authenticate('student', username, pin);
+      await repo.setFirstPassword(password, password);
+      assert.deepEqual(await notes(), { log: expected, history: expected }, username);
+    }
+    assert.equal((await raw.getSession(old.id)).note, `From the calendar: ${mine.title}`, 'the stored note is unchanged, so an older build still reads it');
+  }));
 });
 
 describe('notes: progress levels', () => {

@@ -180,7 +180,7 @@ export async function dashboardView(ctx) {
     progressStats(counts),
     needsWork.length
       ? h('div', { class: 'needs-work', 'data-needs-work': '' },
-          h('h3', { class: 'section-title' }, icon('alert'), 'Needs improvement'),
+          h('h3', { class: 'section-title' }, icon('alert'), h('span', null, 'Needs improvement')),
           h('p', { class: 'muted small' }, teacher
             ? `Skills marked as needing more work for ${dog.name}. Students see this list too.`
             : `Your trainer or you marked these for more work. Practice them first.`),
