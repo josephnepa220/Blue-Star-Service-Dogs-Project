@@ -49,15 +49,101 @@ export function careItemCovers(careItem, itemId) {
   return careItem === itemId || careItem === CARE_ITEM_BOTH.id;
 }
 
+/**
+ * A command's progress level for a dog. The first four are the path a skill
+ * moves along. "Needs improvement" marks a skill that has slipped or needs
+ * more work, whatever level it had reached. Records saved before it existed
+ * keep their level, so nothing needs converting. `tone` picks the badge color.
+ */
 export const PROGRESS_STATES = [
-  { id: 'not_started', label: 'Not started' },
-  { id: 'learning', label: 'Learning' },
-  { id: 'practicing', label: 'Practicing' },
-  { id: 'mastered', label: 'Mastered' },
+  { id: 'not_started', label: 'Not started', tone: '' },
+  { id: 'learning', label: 'Learning', tone: 'warn' },
+  { id: 'practicing', label: 'Practicing', tone: 'info' },
+  { id: 'mastered', label: 'Mastered', tone: 'success' },
+  { id: 'needs_improvement', label: 'Needs improvement', tone: 'danger' },
 ];
+/** Order for summaries and counts: strongest first, then what needs attention. */
+export const PROGRESS_SUMMARY_ORDER = ['mastered', 'practicing', 'learning', 'needs_improvement', 'not_started'];
 /** @param {string} id */
 export function progressLabel(id) {
   return PROGRESS_STATES.find((p) => p.id === id)?.label ?? 'Not started';
+}
+/** Badge classes for a progress level. @param {string} id */
+export function progressBadgeClass(id) {
+  const tone = PROGRESS_STATES.find((p) => p.id === id)?.tone;
+  return tone ? `badge badge-${tone}` : 'badge';
+}
+/**
+ * Counts commands at each level. Unknown or missing levels count as Not started.
+ * @param {any[]} commands @param {Map<string, any>} progress by command id
+ * @returns {Record<string, number>}
+ */
+export function countProgress(commands, progress) {
+  /** @type {Record<string, number>} */
+  const counts = Object.fromEntries(PROGRESS_STATES.map((p) => [p.id, 0]));
+  for (const c of commands) {
+    const s = progress.get(c.id)?.state;
+    counts[s && s in counts ? s : 'not_started'] += 1;
+  }
+  return counts;
+}
+
+/** Levels that mean a command is still being worked on. */
+export const IN_PROGRESS_STATES = ['needs_improvement', 'learning', 'practicing'];
+/** Order for "what to work on" lists: what needs attention first. */
+export const PROGRESS_FOCUS_ORDER = ['needs_improvement', 'learning', 'practicing', 'mastered', 'not_started'];
+
+/**
+ * Commands someone is working on, with their practice. A command is listed
+ * when its level is in progress, or (with `includePracticed`) when the
+ * practice counted here touched it in the period. With `studentId`, only that
+ * person's practice counts; without it, everyone's does. Sessions and minutes
+ * count the period; the last practice and its result look at all time.
+ * Sorted by PROGRESS_FOCUS_ORDER, then by name.
+ * @param {any[]} commands the commands this person can see
+ * @param {Map<string, any>} progress by command id
+ * @param {any[]} sessions practice for the dog, any period
+ * @param {{from?: string|null, to: string, studentId?: string|null, includePracticed?: boolean}} opts
+ * @returns {{command:any, state:string, notes:string, notesUpdatedAt:string|null, sessions:number, minutes:number, lastPracticed:string|null, lastResult:string|null, loggedBy:string[], handlerNames:string[]}[]}
+ */
+export function commandsInFocus(commands, progress, sessions, { from = null, to, studentId = null, includePracticed = false }) {
+  const counted = studentId ? sessions.filter((s) => s.loggedBy === studentId) : sessions;
+  /** @param {string} d */
+  const inPeriod = (d) => (!from || compare(d, from) >= 0) && compare(d, to) <= 0;
+  /** @type {Map<string, any[]>} */
+  const byCommand = new Map();
+  for (const s of counted) {
+    if (!byCommand.has(s.commandId)) byCommand.set(s.commandId, []);
+    /** @type {any[]} */ (byCommand.get(s.commandId)).push(s);
+  }
+  const rows = [];
+  for (const command of commands) {
+    const p = progress.get(command.id);
+    const state = p && PROGRESS_STATES.some((x) => x.id === p.state) ? p.state : 'not_started';
+    const all = (byCommand.get(command.id) || [])
+      .slice()
+      .sort((a, b) => compare(b.practicedOn, a.practicedOn) || compare(b.loggedAt || '', a.loggedAt || ''));
+    const recent = all.filter((s) => inPeriod(s.practicedOn));
+    if (!IN_PROGRESS_STATES.includes(state) && !(includePracticed && recent.length)) continue;
+    // Who practiced in the period: accounts, and the handler named on
+    // practice saved before accounts existed.
+    const loggedBy = [...new Set(recent.map((s) => s.loggedBy).filter(Boolean))];
+    const handlerNames = [...new Set(recent.filter((s) => !s.loggedBy).map((s) => s.handlerNameSnapshot).filter(Boolean))];
+    rows.push({
+      command,
+      state,
+      notes: (p && p.notes) || '',
+      notesUpdatedAt: (p && p.notesUpdatedAt) || null,
+      sessions: recent.length,
+      minutes: recent.reduce((n, s) => n + (s.durationMinutes || 0), 0),
+      lastPracticed: all[0] ? all[0].practicedOn : null,
+      lastResult: all[0] ? all[0].result : null,
+      loggedBy,
+      handlerNames,
+    });
+  }
+  return rows.sort((a, b) => PROGRESS_FOCUS_ORDER.indexOf(a.state) - PROGRESS_FOCUS_ORDER.indexOf(b.state)
+    || String(a.command.name).localeCompare(String(b.command.name)));
 }
 
 export const RESULTS = [

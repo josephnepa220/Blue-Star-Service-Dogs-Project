@@ -102,7 +102,7 @@ export async function taskFormView(ctx) {
       h('span', null, weekdayName(d, 'short')),
     ));
   const domInput = h('input', { type: 'number', class: 'input', min: 1, max: 31, step: 1, inputmode: 'numeric', value: String(r?.dayOfMonth || (isValidDate(init.startDate) ? parts(init.startDate).d : 1)) });
-  const endInput = h('input', { type: 'date', class: 'input', value: r?.endDate || '' });
+  const endInput = h('input', { type: 'date', class: 'input', value: r?.endDate || '', 'data-empty-label': 'No end date' });
   const summary = h('p', { class: 'badge badge-accent', 'aria-live': 'polite', style: { display: 'inline-block', fontSize: '0.95rem' } });
 
   const weekdayField = h('fieldset', { class: 'field', 'data-field': 'weekdays' },
@@ -278,7 +278,7 @@ export async function taskFormView(ctx) {
           h('label', { class: 'field-label', for: (timeInput.id = uid('time')) }, 'Time'),
           timeInput,
           h('label', { class: 'checkbox' }, anyTime, h('span', null, 'Any time of day')),
-          h('p', { class: 'field-error', 'data-error-for': 'time' }),
+          h('p', { class: 'field-error', 'data-error-for': 'time', id: `${timeInput.id}-err` }),
         ),
       ),
     ),
@@ -295,6 +295,7 @@ export async function taskFormView(ctx) {
     ),
   );
   timeInput.setAttribute('name', 'time');
+  timeInput.setAttribute('aria-describedby', `${timeInput.id}-err`);
   dateInput.setAttribute('name', 'date');
   // The date field's label follows whether the task repeats.
   const dateLabelEl = form.querySelector('[data-field="date"] .field-label');

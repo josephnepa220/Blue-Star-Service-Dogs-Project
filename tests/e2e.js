@@ -3,7 +3,7 @@
 // like a person would, reload to check persistence, and inspect layout and
 // accessibility at several screen widths.
 import { describe, test, assert, run } from './runner.js';
-import { today, addDays } from '../src/lib/dates.js';
+import { today, addDays, addMonths, formatDate, startOfWeek } from '../src/lib/dates.js';
 
 const frame = /** @type {HTMLIFrameElement} */ (document.getElementById('app-frame'));
 const RUN = Date.now();
@@ -72,6 +72,13 @@ function control(labelStart, root = doc()) {
   const el = id ? doc().getElementById(id) : label.querySelector('input,select,textarea');
   if (!el) throw new Error(`Label "${labelStart}" has no control`);
   return el;
+}
+
+/** The real control behind the focused element: the app's pickers put a button in front of drop-downs, dates and times. */
+function focusedControl() {
+  const a = doc().activeElement;
+  const id = a?.dataset?.pickerFor;
+  return id ? doc().getElementById(id) : a;
 }
 
 function setValue(el, value) {
@@ -447,7 +454,7 @@ describe('calendar tasks', () => {
     const filter = $('main select[name="student"]');
     filter.focus();
     await rendered(() => setValue(filter, state.ids.alpha), '/calendar');
-    assert.equal(doc().activeElement?.getAttribute('name'), 'student', 'focus stays on the filter');
+    assert.equal(focusedControl()?.getAttribute('name'), 'student', 'focus stays on the filter');
     assert.ok(win().location.hash.includes(`student=${state.ids.alpha}`) && win().location.hash.includes('view=day'));
     assert.ok(!$$('.task-row').some((r) => text(r).includes('Bravo only task')), "Bravo's task is hidden for Alpha");
     await rendered(() => setValue($('main select[name="student"]'), ''), '/calendar');
@@ -967,6 +974,49 @@ describe('training library', () => {
     assert.equal($$('main iframe').length, 0, 'no third-party frame until play is pressed');
   });
 
+  test('a stored video can be up to 1:30 long, and a longer one is refused with a clear message', async () => {
+    if (!document.createElement('video').canPlayType('video/webm')) return; // the length fixtures are WebM
+    const load = async (name) => new (win().File)([await (await fetch(`fixtures/${name}`)).blob()], name, { type: 'video/webm' });
+    await go('/training/come/edit');
+    assert.ok(text(main()).includes('Up to 1:30 long'), 'the limit is shown next to the file picker');
+    pickRadio('videoMode', 'file');
+    const status = () => text($('[data-video-status]'));
+    setFiles($('input[type=file][accept="video/*"]'), [await load('length-95s.webm')]);
+    await waitFor(() => status().includes('1:35 long'), { timeout: 10000, message: 'length warning' });
+    assert.ok($('[data-video-status]').classList.contains('field-error'));
+    $('main form').requestSubmit();
+    await waitFor(() => text($('[data-error-for="video"]')).includes('Videos can be up to 1:30'), { message: 'save refused' });
+    assert.equal(main().dataset.path, '/training/come/edit', 'still on the form');
+    assert.equal((await app().repo.getCommand('come')).video.type, 'none', 'nothing was stored');
+    // Cancelling the file dialog clears the box: the old message goes too.
+    setFiles($('input[type=file][accept="video/*"]'), []);
+    assert.equal(status(), '', 'no file chosen, and Come has no stored video');
+    assert.ok(!$('[data-video-status]').classList.contains('field-error'));
+
+    setFiles($('input[type=file][accept="video/*"]'), [await load('length-88s.webm')]);
+    await waitFor(() => status().includes('1:28'), { timeout: 10000, message: 'length shown' });
+    assert.ok(!$('[data-video-status]').classList.contains('field-error'));
+    const assetsBefore = (await app().db.getAll('videoAssets')).length;
+    const form = $('main form');
+    const submitBtn = $('button[type=submit]', form);
+    let afterFirst = null;
+    await rendered(() => {
+      form.requestSubmit();
+      afterFirst = [submitBtn.disabled, text(submitBtn)];
+      form.requestSubmit(); // a second tap while the first save is still going
+    }, '/training/come');
+    assert.deepEqual(afterFirst, [true, 'Saving…'], 'the button turns off at the first tap');
+    assert.equal((await app().db.getAll('videoAssets')).length, assetsBefore + 1, 'one copy of the video is stored');
+    const saved = (await app().repo.getCommand('come')).video;
+    assert.equal(saved.type, 'file');
+    assert.ok(Math.abs(saved.durationSeconds - 88) < 1.5, `stored length ${saved.durationSeconds}`);
+    await waitFor(() => $('main video'), { message: 'stored video plays' });
+    // Put the sample back so later tests see one stored video, as before.
+    const come = await app().repo.getCommand('come');
+    await app().repo.saveCommand({ ...come, video: { type: 'none' } });
+    assert.equal(await app().repo.getVideoAsset(saved.assetId), undefined);
+  });
+
   test('saving an invalid command shows errors', async () => {
     await go('/training/new');
     $('main form').requestSubmit();
@@ -1069,6 +1119,28 @@ describe('backup and settings', () => {
     await loadApp('/');
     assert.equal(doc().documentElement.dataset.textSize, 'large');
     await go('/settings');
+    // Text can be made smaller as well as bigger, and each step changes the size.
+    const px = () => parseFloat(win().getComputedStyle(doc().documentElement).fontSize);
+    const sizes = {};
+    for (const size of ['xsmall', 'small', 'normal', 'large', 'xlarge']) {
+      pickRadio('textSize', size);
+      await waitFor(() => doc().documentElement.dataset.textSize === size, { message: `text size ${size}` });
+      sizes[size] = px();
+    }
+    assert.ok(sizes.xsmall < sizes.small && sizes.small < sizes.normal && sizes.normal < sizes.large && sizes.large < sizes.xlarge, JSON.stringify(sizes));
+    assert.equal(sizes.normal, 18);
+    pickRadio('textSize', 'xsmall');
+    await waitFor(() => doc().documentElement.dataset.textSize === 'xsmall', { message: 'extra small' });
+    await loadApp('/settings');
+    assert.equal(doc().documentElement.dataset.textSize, 'xsmall', 'smaller text persists');
+    assert.ok($('input[name="textSize"][value="xsmall"]').checked);
+    // Tap targets keep their size, and typing fields stay 16px so phones don't zoom in.
+    const chip = $('input[name="textSize"][value="xsmall"]').closest('label').getBoundingClientRect();
+    assert.ok(chip.height >= 44, `chip height ${chip.height}`);
+    await go('/training/new');
+    const name = control('Command name');
+    assert.ok(parseFloat(win().getComputedStyle(name).fontSize) >= 16, 'typing field stays at least 16px');
+    await go('/settings');
     pickRadio('textSize', 'normal');
     await waitFor(() => doc().documentElement.dataset.textSize === 'normal', { message: 'text size reset' });
   });
@@ -1167,7 +1239,7 @@ describe('layout and accessibility', () => {
     `/task/${state.breakfastId}?d=${addDays(T, 1)}`, '/task/new', `/task/new?date=${T}`, '/training', '/training/sit', '/training/sit/edit',
     '/library/standard-tasks', '/library/standard-tasks/new', '/library/manual', `/library/manual/${state.sectionId}`,
     '/library/homework', `/library/homework?student=${state.ids.alpha}`,
-    '/progress', '/settings', '/people', `/dog/${app().dog.id}`,
+    '/progress', `/progress?student=${state.ids.alpha}`, '/settings', '/people', `/dog/${app().dog.id}`,
   ];
   const studentRoutes = () => [
     '/', `/calendar?view=day&date=${T}`, `/calendar?view=year&date=${T}`, `/task/${state.practiceId}?d=${state.practiceDate}`, '/task/new',
@@ -1385,6 +1457,985 @@ describe('danger zone', () => {
     }
     for (const id of ['heartworm-prevention', 'flea-tick-prevention']) {
       assert.equal($(`[data-care-item="${id}"]`).dataset.state, 'due-today', `${id} is due today on Home`);
+    }
+  });
+});
+
+describe('progress for each student', () => {
+  const SIT_NOTE = 'Work on a faster sit at the door.';
+  const ALPHA_PRACTICE = 'Alpha practice: sat on the second cue';
+  const ALPHA_HOMEWORK = 'Alpha homework: Rex pulls near the yard.';
+  const BRAVO_PRACTICE = 'Bravo practice: down from a stand';
+  const REVIEW = 'Try a shorter leash and stop when he pulls.';
+  const studentSelect = () => $('main select[name="student"]');
+  const focusRow = (id) => $(`[data-focus] [data-focus-command="${id}"]`);
+  const hashQuery = () => new URLSearchParams(win().location.hash.split('?')[1]);
+
+  /** Logs one practice on a command as whoever is signed in. */
+  async function logPractice(commandId, result, minutes, note) {
+    await go(`/training/${commandId}`);
+    byText('main button', 'Log practice').click();
+    const dlg = await openDialog();
+    pickRadio('result', result, dlg);
+    setValue(control('Minutes practiced', dlg), minutes);
+    setValue(control('Note', dlg), note);
+    await rendered(() => byText('button', 'Save practice', dlg).click(), `/training/${commandId}`);
+  }
+
+  test('a student sees the commands they are working on, their notes, and what they logged', async () => {
+    // "Delete all data" above started over, so add the students again.
+    await go('/people');
+    await addPerson(ALPHA);
+    await addPerson(BRAVO);
+    const users = await app().db.getAll('users');
+    state.ids.teacher = users.find((u) => u.username === TEACHER.username).id;
+    state.ids.alpha = users.find((u) => u.username === ALPHA.username).id;
+    state.ids.bravo = users.find((u) => u.username === BRAVO.username).id;
+
+    await go('/training/sit');
+    pickRadio('state', 'needs_improvement');
+    await waitFor(() => toastText().includes('Progress set to Needs improvement'), { message: 'progress saved' });
+    setValue(control('Training notes'), SIT_NOTE);
+    byText('main button', 'Save notes').click();
+    await waitFor(() => toastText().includes('Notes saved'), { message: 'notes saved' });
+
+    await signOut();
+    await signIn(ALPHA);
+    await logPractice('sit', 'okay', '15', ALPHA_PRACTICE);
+    await go('/library/homework');
+    setValue(control('Comments and concerns'), ALPHA_HOMEWORK);
+    await rendered(() => $('[data-action="save-homework"]').click(), '/library/homework');
+
+    await go('/progress');
+    assert.ok(!studentSelect(), 'students get no Student drop-down');
+    assert.ok(text($('main .eyebrow')).startsWith('Your training'));
+    assert.equal(text($('#focus-h')), "Commands you're working on");
+    assert.equal(text($('.badge', focusRow('sit'))), 'Needs improvement');
+    assert.ok(text(focusRow('sit')).includes('1 session, 15 min'), text(focusRow('sit')));
+    assert.ok(text(focusRow('sit')).includes('Last practiced today'));
+    assert.ok(text(focusRow('sit')).includes('Last result: Okay'));
+    const notes = $('[data-notes]');
+    assert.ok(text(notes).includes(SIT_NOTE), 'the training note for the command');
+    assert.ok(text(notes).includes(ALPHA_HOMEWORK), 'their homework comment');
+    assert.ok(text(main()).includes(ALPHA_PRACTICE), 'their practice note is in the history');
+  });
+
+  test("a student's history shows what they logged, and what they may see with Everyone", async () => {
+    await signOut();
+    await signIn(BRAVO);
+    await logPractice('down', 'good', '12', BRAVO_PRACTICE);
+    await go('/progress');
+    assert.ok(focusRow('down'), 'a command they practiced is listed');
+    assert.ok(text(main()).includes(BRAVO_PRACTICE));
+    assert.ok(!text(main()).includes(ALPHA_PRACTICE), "another student's practice is not in Just you");
+    assert.ok(!text($('[data-notes]')).includes(ALPHA_HOMEWORK), "another student's homework stays private");
+    const trainingCard = () => $('section[aria-labelledby="train-sum-h"]');
+    const mine = text($('.stat-row', trainingCard()));
+    assert.ok(text(trainingCard()).includes('Practice you logged.'));
+    await rendered(() => byText('nav[aria-label="Whose history"] a', 'Everyone').click(), '/progress');
+    assert.ok(text(main()).includes(ALPHA_PRACTICE), 'the shared practice log is still there with Everyone');
+    assert.equal(text($('.stat-row', trainingCard())), mine, 'the Training totals still count only their own practice');
+    assert.ok(text(trainingCard()).includes('Practice you logged.'), 'and still say so');
+    assert.ok($$('nav[aria-label="Time period"] a').every((a) => a.getAttribute('href').includes('who=all')), 'the period chips keep the choice');
+  });
+
+  test('a teacher picks a student and sees only that student', async () => {
+    await signOut();
+    await signIn(TEACHER);
+    const week = startOfWeek(T, 1);
+    await go(`/library/homework?week=${week}&student=${state.ids.alpha}`);
+    setValue(control('Your review for the student'), REVIEW);
+    await rendered(() => $('[data-action="save-review"]').click(), '/library/homework');
+
+    await go('/progress');
+    assert.deepEqual([...studentSelect().options].map((o) => text(o)), ['All students', ALPHA.name, BRAVO.name]);
+    assert.ok(!$('[data-focus]'), 'All students keeps the page for the whole dog');
+    const everyone = $('[data-in-progress] [data-focus-command="sit"]');
+    assert.ok(everyone && text(everyone).includes('Needs improvement'), 'with the commands in progress');
+    assert.ok(text(everyone).includes(`Practiced by ${ALPHA.name}`));
+    assert.ok(text(main()).includes(ALPHA_PRACTICE) && text(main()).includes(BRAVO_PRACTICE));
+
+    await rendered(() => setValue(studentSelect(), state.ids.alpha), '/progress');
+    assert.equal(hashQuery().get('student'), state.ids.alpha, 'the choice is in the address');
+    assert.equal(studentSelect().value, state.ids.alpha);
+    await waitFor(() => focusedControl() === studentSelect(), { message: 'focus to stay on the drop-down' });
+    assert.equal(text($('#focus-h')), `Commands ${ALPHA.name} is working on`);
+    assert.ok(text($('main .eyebrow')).startsWith(ALPHA.name));
+    const badge = $('.badge', focusRow('sit'));
+    assert.equal(text(badge), 'Needs improvement');
+    assert.ok(badge.classList.contains('badge-danger'));
+    assert.ok(!focusRow('down'), 'a command only another student practiced is not listed');
+    assert.ok(text(main()).includes(ALPHA_PRACTICE), 'the practice note shows');
+    assert.ok(!text(main()).includes(BRAVO_PRACTICE), "another student's practice does not");
+    const notes = $('[data-notes]');
+    assert.ok(text(notes).includes(SIT_NOTE) && text(notes).includes(ALPHA_HOMEWORK) && text(notes).includes(REVIEW), text(notes));
+    assert.equal($('[data-note-week] a', notes).getAttribute('href'), `#/library/homework?week=${week}&student=${encodeURIComponent(state.ids.alpha)}`);
+    assert.equal($('[data-note-command="sit"] a', notes).getAttribute('href'), '#/training/sit');
+    assert.equal(text($('#train-sum-h').closest('.card').querySelector('.stat-value')), '1', "the totals count this student's practice");
+    assert.ok($$('nav[aria-label="Time period"] a').every((a) => a.getAttribute('href').includes(`student=${state.ids.alpha}`)), 'the period chips keep the student');
+    assert.ok(!$('nav[aria-label="Whose history"]'), 'teachers choose with the drop-down instead');
+
+    await rendered(() => setValue(studentSelect(), state.ids.bravo), '/progress');
+    assert.ok(focusRow('down') && text(main()).includes(BRAVO_PRACTICE));
+    assert.ok(!text(main()).includes(ALPHA_PRACTICE));
+    assert.ok(!text($('[data-notes]')).includes(ALPHA_HOMEWORK));
+    await rendered(() => setValue(studentSelect(), ''), '/progress');
+    assert.equal(hashQuery().get('student'), null);
+    assert.ok($('[data-in-progress]'));
+  });
+
+  test("one student's progress fits a phone and reads well in light and dark themes", async () => {
+    await go(`/progress?student=${state.ids.alpha}`);
+    frame.style.width = '375px';
+    await sleep(80);
+    const root = doc().documentElement;
+    const theme = root.dataset.theme;
+    try {
+      const over = root.scrollWidth - root.clientWidth;
+      assert.ok(over <= 1, `no sideways scrolling (${over}px)`);
+      assert.deepEqual(audit(), []);
+      for (const t of ['light', 'dark']) {
+        root.dataset.theme = t;
+        for (const el of [$('.badge', focusRow('sit')), $('.focus-facts', focusRow('sit')), $('[data-notes] .note-body')]) {
+          const cs = win().getComputedStyle(el);
+          // The nearest background that is not see-through.
+          let bg = cs.backgroundColor;
+          for (let p = el.parentElement; p && /rgba\(0, 0, 0, 0\)|transparent/.test(bg); p = p.parentElement) bg = win().getComputedStyle(p).backgroundColor;
+          const ratio = contrast(cs.color, bg);
+          assert.ok(ratio >= 4.5, `${t} ${el.className}: contrast ${ratio.toFixed(2)}:1`);
+        }
+      }
+    } finally {
+      root.dataset.theme = theme;
+      frame.style.width = '1024px';
+      await sleep(80);
+    }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// The app-drawn pickers (src/ui/pickers.js), the military-time setting, and
+// the Needs improvement level. These run after "danger zone" and "progress
+// for each student", so the device has one teacher (signed in), Rex, and the
+// students Alpha and Bravo.
+
+/** The app's button in front of a hidden drop-down, date or time box. */
+function pickerButton(native) {
+  const btn = $(`[data-picker-for="${native.id}"]`);
+  if (!btn) throw new Error(`No picker button for #${native.id}`);
+  return btn;
+}
+/** The panel a picker button opens. */
+const panelOf = (btn) => doc().getElementById(btn.getAttribute('aria-controls'));
+const isOpen = (pop) => pop.matches(':popover-open');
+const pickerClosed = (pop) => waitFor(() => !isOpen(pop) && $(`[aria-controls="${pop.id}"]`).getAttribute('aria-expanded') === 'false', { message: 'the panel to close' });
+async function focusOn(el, what) {
+  try {
+    await waitFor(() => doc().activeElement === el, { message: `focus on ${what}` });
+  } catch (e) {
+    throw new Error(`${e.message}; it is on ${doc().activeElement?.outerHTML.slice(0, 100)}`);
+  }
+}
+
+/** Opens a picker with a tap on its button, and returns the panel. */
+async function openPicker(native) {
+  const btn = pickerButton(native);
+  const pop = panelOf(btn);
+  btn.click();
+  await waitFor(() => isOpen(pop) && btn.getAttribute('aria-expanded') === 'true', { message: `the panel for ${accessibleName(btn)} to open` });
+  // Let its short slide-in finish, so measured positions are final.
+  await Promise.all(pop.getAnimations().map((a) => a.finished.catch(() => {})));
+  return pop;
+}
+
+/**
+ * Presses a key on the focused element, as a keyboard does. Enter on a
+ * button also clicks it, as the browser does when nothing stops it.
+ */
+function press(key, opts = {}) {
+  const el = doc().activeElement;
+  const e = new (win().KeyboardEvent)('keydown', { key, bubbles: true, cancelable: true, ...opts });
+  el.dispatchEvent(e);
+  if (key === 'Enter' && !e.defaultPrevented && el.tagName === 'BUTTON') el.click();
+  return e;
+}
+
+/** The one button in `root` whose text is exactly `label` (so "2" never finds "12"). */
+function cell(root, label) {
+  const found = $$('button', root).filter((b) => text(b) === label);
+  if (found.length !== 1) throw new Error(`Expected one "${label}" button, found ${found.length}`);
+  return found[0];
+}
+
+/** Counts the input and change events a control fires. */
+function countEvents(el) {
+  const n = { input: 0, change: 0 };
+  el.addEventListener('input', () => { n.input += 1; });
+  el.addEventListener('change', () => { n.change += 1; });
+  return n;
+}
+
+/** Runs fn with the app at a screen width, then puts the width back. */
+async function atWidth(width, fn) {
+  frame.style.width = `${width}px`;
+  await sleep(80);
+  try { return await fn(); } finally {
+    frame.style.width = '1024px';
+    await sleep(80);
+  }
+}
+
+const longDate = (d) => formatDate(d, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
+
+describe('pickers', () => {
+  test('the task form Time box opens an app-drawn clock in the 12-hour format', async () => {
+    assert.equal(app().settings.hour12, true, '12-hour is the default');
+    await go(`/task/new?date=${T}`);
+    const time = control('Time');
+    assert.equal(time.type, 'time', 'the real time box is still in the form');
+    assert.ok(time.classList.contains('picker-native') && time.getAttribute('aria-hidden') === 'true' && time.tabIndex === -1,
+      'it is hidden and out of the Tab order');
+    const btn = pickerButton(time);
+    assert.ok(btn.closest('[data-picker="time"]').contains(time), 'the button stands in front of it');
+    assert.equal(btn.type, 'button', 'the button never submits the form');
+    assert.equal(btn.getAttribute('aria-haspopup'), 'dialog');
+    assert.ok(btn.disabled, 'off while "Any time of day" is ticked');
+    setChecked(control('Any time of day'), false);
+    assert.ok(!btn.disabled, 'on once it is unticked');
+    assert.equal(time.value, '08:00');
+    assert.equal(text(btn), '8:00 AM', "the button shows the time in the app's format");
+    assert.equal(btn.getAttribute('role'), 'combobox', 'a combobox: the label is its name and the time its value');
+    assert.equal(accessibleName(btn), 'Time', 'its name is the label');
+    assert.equal(doc().activeElement, btn, 'focus goes to the button, not the hidden box');
+
+    // With the keyboard: Enter opens, arrows move, Enter picks the hour, then the minute.
+    press('Enter');
+    const pop = panelOf(btn);
+    await waitFor(() => isOpen(pop), { message: 'Enter on the button opens the clock' });
+    assert.equal(doc().activeElement.dataset.v, '8', 'focus starts on the saved hour');
+    press('ArrowRight');
+    assert.equal(text(doc().activeElement), '9', 'ArrowRight moves to the next hour');
+    press('Enter');
+    assert.equal(time.value, '09:00');
+    assert.equal(text(doc().activeElement), ':00', 'after the hour, focus moves to the minutes');
+    press('ArrowRight');
+    press('Enter');
+    await pickerClosed(pop);
+    assert.equal(time.value, '09:05');
+    assert.equal(text(btn), '9:05 AM');
+    await focusOn(btn, 'the Time button after the keyboard');
+
+    // With taps.
+    const events = countEvents(time);
+    await openPicker(time);
+    assert.equal(btn.getAttribute('aria-expanded'), 'true');
+    assert.equal(btn.getAttribute('aria-controls'), pop.id);
+    assert.equal(pop.getAttribute('role'), 'dialog');
+    assert.equal(pop.getAttribute('aria-label'), 'Choose a time');
+    assert.ok(pop.contains(doc().activeElement), 'focus moves into the panel');
+    const hours = $('[role="group"][aria-label="Hour"]', pop);
+    const minutes = $('[role="group"][aria-label="Minute"]', pop);
+    const period = $('[role="group"][aria-label="AM or PM"]', pop);
+    assert.deepEqual($$('button', hours).map(text), ['12', '1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11'], 'hours 1 to 12');
+    assert.ok(!$('.picker-period-row', pop).hidden && period.getClientRects().length > 0, 'AM and PM show');
+    assert.deepEqual($$('button', period).map(text), ['AM', 'PM']);
+    assert.deepEqual($$('button', minutes).map(text), Array.from({ length: 12 }, (_, i) => `:${String(i * 5).padStart(2, '0')}`), 'minutes in fives');
+    assert.equal(cell(hours, '9').getAttribute('aria-pressed'), 'true', 'the saved hour is marked');
+    assert.equal(cell(minutes, ':05').getAttribute('aria-pressed'), 'true', 'and the minute');
+    assert.equal(cell(period, 'AM').getAttribute('aria-pressed'), 'true');
+    assert.equal(text($('.picker-time-preview', pop)), '9:05 AM');
+
+    cell(hours, '2').click();
+    assert.equal(time.value, '02:05', 'the hour is written to the real box, keeping the minutes');
+    assert.ok(isOpen(pop), 'still open after the hour');
+    cell(period, 'PM').click();
+    assert.equal(time.value, '14:05');
+    assert.ok(isOpen(pop), 'still open after PM');
+    assert.equal(cell(period, 'PM').getAttribute('aria-pressed'), 'true');
+    assert.equal(cell(hours, '2').getAttribute('aria-pressed'), 'true', 'the hour stays marked');
+    assert.equal(text($('.picker-time-preview', pop)), '2:05 PM');
+    cell(minutes, ':30').click();
+    await pickerClosed(pop);
+    assert.equal(time.value, '14:30');
+    assert.equal(text(btn), '2:30 PM');
+    assert.equal(btn.getAttribute('aria-expanded'), 'false');
+    assert.deepEqual(events, { input: 3, change: 3 }, 'each choice fires input and change once, as typing would');
+    await focusOn(btn, 'the Time button');
+
+    // A missing time is reported on the button, and focus goes to it.
+    setValue(control('Title'), 'Afternoon walk');
+    pickRadio('category', 'walk');
+    setValue(time, '');
+    assert.equal(text(btn), 'Choose a time', 'an empty time says so');
+    $('main form').requestSubmit();
+    await waitFor(() => btn.getAttribute('aria-invalid') === 'true', { message: 'the time button marked invalid' });
+    assert.ok(text($('[data-error-for="time"]')).includes('Any time of day'));
+    await focusOn(btn, 'the Time button with the problem');
+    assert.equal(await findTask('Afternoon walk'), undefined, 'nothing saved');
+    setValue(time, '14:30');
+    await rendered(() => $('main form').requestSubmit(), '/calendar');
+    assert.equal((await findTask('Afternoon walk')).time, '14:30', 'the picked time is saved');
+    await go(`/calendar?view=day&date=${T}`);
+    assert.ok(text(byText('.task-row', 'Afternoon walk')).includes('2:30 PM'));
+  });
+
+  test('military time: the 24-hour setting changes the clock panel and every time shown', async () => {
+    const task = await findTask('Afternoon walk');
+    await go('/settings');
+    const choice = pickRadio('hour12', '24');
+    assert.ok(text(choice.closest('label')).startsWith('Military time, 24-hour'), 'the setting says military time');
+    await waitFor(() => app().settings.hour12 === false, { message: 'the setting to save' });
+    await waitFor(() => toastText().includes('Times now show as military time'), { message: 'confirmation' });
+    try {
+      await go(`/calendar?view=day&date=${T}`);
+      const row = text(byText('.task-row', 'Afternoon walk'));
+      assert.ok(row.includes('14:30') && !/\b(AM|PM)\b/.test(row), `the task row: ${row}`);
+      await go(`/calendar?view=month&date=${T}`);
+      $(`a.day-cell[data-date="${T}"]`).click();
+      const menu = await openDialog();
+      const item = text(byText('.date-menu-tasks li', 'Afternoon walk', menu));
+      assert.ok(item.includes('14:30') && !/\b(AM|PM)\b/.test(item), `the calendar's date menu: ${item}`);
+      menu.dispatchEvent(new (win().Event)('cancel', { cancelable: true }));
+      await dialogClosed();
+      await go(`/task/${task.id}?d=${T}`);
+      assert.ok(text(main()).includes('14:30') && !text(main()).includes('2:30 PM'), 'the task details');
+      // When it was done, on the details page and in Progress.
+      await rendered(() => byText('main button', 'Mark done').click());
+      const doneAt = text(main()).match(/Done at (\d\d:\d\d)(\s*[AP]M)?/);
+      assert.ok(doneAt && !doneAt[2], `the details say when it was done in 24-hour time (${doneAt && doneAt[0]})`);
+      await go('/progress?range=7');
+      assert.ok(text(byText('.history-item', 'Afternoon walk')).includes(`at ${doneAt[1]}`), 'and so does Progress');
+      await go(`/calendar?view=day&date=${T}`);
+      await rendered(() => $('.check', byText('.task-row', 'Afternoon walk')).click());
+      assert.equal($('.check', byText('.task-row', 'Afternoon walk')).getAttribute('aria-pressed'), 'false', 'marked not done again');
+
+      await go(`/task/${task.id}/edit`);
+      const time = control('Time');
+      const btn = pickerButton(time);
+      assert.equal(text(btn), '14:30', 'the time button');
+      const pop = await openPicker(time);
+      const hours = $('[aria-label="Hour"]', pop);
+      assert.deepEqual($$('button', hours).map(text), Array.from({ length: 24 }, (_, i) => String(i).padStart(2, '0')), 'hours 00 to 23');
+      assert.ok($('.picker-period-row', pop).hidden, 'no AM or PM');
+      assert.equal($$('[aria-label="AM or PM"]', pop).filter((el) => el.getClientRects().length).length, 0, 'none on screen');
+      assert.equal(cell(hours, '14').getAttribute('aria-pressed'), 'true');
+      assert.equal(text($('.picker-time-preview', pop)), '14:30');
+      assert.deepEqual(audit(), [], 'the 24-hour clock passes the same checks');
+      cell(hours, '07').click();
+      assert.equal(time.value, '07:30');
+      cell($('[aria-label="Minute"]', pop), ':15').click();
+      await pickerClosed(pop);
+      assert.equal(time.value, '07:15');
+      assert.equal(text(btn), '07:15');
+      // A button already on screen follows the setting.
+      await app().repo.updateSettings({ hour12: true });
+      await app().reload();
+      assert.equal(text(btn), '7:15 AM', 'redrawn in 12-hour');
+      await app().repo.updateSettings({ hour12: false });
+      await app().reload();
+      assert.equal(text(btn), '07:15', 'and back');
+    } finally {
+      await go('/settings');
+      pickRadio('hour12', '12');
+      await waitFor(() => app().settings.hour12 === true, { message: '12-hour again' });
+    }
+    await go(`/calendar?view=day&date=${T}`);
+    assert.ok(text(byText('.task-row', 'Afternoon walk')).includes('2:30 PM'), 'back to 12-hour; the edit was not saved');
+  });
+
+  test('the Due date box opens a month grid that works with the keyboard', async () => {
+    await go(`/task/new?date=${T}`);
+    const date = control('Due date');
+    assert.equal(date.type, 'date');
+    const btn = pickerButton(date);
+    assert.equal(text(btn), longDate(T));
+    const events = countEvents(date);
+    const pop = await openPicker(date);
+    assert.equal(pop.getAttribute('role'), 'dialog');
+    assert.equal(pop.getAttribute('aria-label'), 'Choose a date');
+    const days = () => $$('.picker-day', pop);
+    assert.equal(days().length, 42, 'six weeks');
+    assert.equal(doc().activeElement.dataset.day, T, 'focus starts on the chosen day');
+    assert.equal($('.picker-day.is-selected', pop).dataset.day, T);
+    assert.equal($('.picker-day.is-selected', pop).getAttribute('aria-pressed'), 'true');
+    assert.ok($('.picker-day.is-today', pop).getAttribute('aria-label').endsWith(', today'), 'today is named');
+    assert.equal(days().filter((b) => b.tabIndex === 0).length, 1, 'one Tab stop in the grid');
+    assert.ok(byText('button', 'Clear', pop).hidden, 'a required date has no Clear');
+
+    const next = addDays(T, 1);
+    press('ArrowRight');
+    assert.equal(doc().activeElement.dataset.day, next, 'ArrowRight moves one day (into next month if needed)');
+    assert.ok(text($('.picker-cal-title', pop)) === formatDate(next, { month: 'long', year: 'numeric' }), "the title names that day's month");
+    assert.equal(days().filter((b) => b.tabIndex === 0).length, 1, 'still one Tab stop');
+    assert.equal(date.value, T, 'moving does not choose');
+    press('ArrowLeft');
+    assert.equal(doc().activeElement.dataset.day, T, 'ArrowLeft moves back');
+    press('ArrowDown');
+    assert.equal(doc().activeElement.dataset.day, addDays(T, 7), 'ArrowDown moves a week');
+    press('ArrowUp');
+    press('ArrowRight');
+    press('Enter');
+    await pickerClosed(pop);
+    assert.equal(date.value, next, 'Enter picks the day');
+    assert.deepEqual(events, { input: 1, change: 1 });
+    assert.equal(text(btn), longDate(next));
+    await focusOn(btn, 'the Due date button');
+
+    press('ArrowDown');
+    await waitFor(() => isOpen(pop), { message: 'ArrowDown on the button opens the panel' });
+    assert.equal(doc().activeElement.dataset.day, next, 'it opens on the chosen date');
+    press('PageDown');
+    assert.equal(doc().activeElement.dataset.day, addMonths(next, 1), 'PageDown: the same day next month');
+    press('Escape');
+    await pickerClosed(pop);
+    assert.equal(date.value, next, 'Escape changes nothing');
+    assert.equal(events.change, 1);
+    await focusOn(btn, 'the Due date button after Escape');
+  });
+
+  test('a date with a latest day blocks later days, and the grid follows the week setting', async () => {
+    await go('/training/sit');
+    byText('main button', 'Log practice').click();
+    const dlg = await openDialog();
+    const date = control('Date', dlg);
+    assert.equal(date.max, T, 'practice cannot be in the future');
+    let pop = await openPicker(date);
+    assert.equal(doc().activeElement.dataset.day, T);
+    const tomorrow = $(`.picker-day[data-day="${addDays(T, 1)}"]`, pop);
+    if (tomorrow) assert.ok(tomorrow.disabled, 'tomorrow cannot be picked');
+    assert.ok($('[aria-label="Next month"]', pop).disabled, 'no next month');
+    assert.ok(!$('[aria-label="Previous month"]', pop).disabled, 'earlier months are fine');
+    press('ArrowRight');
+    assert.equal(doc().activeElement.dataset.day, T, 'ArrowRight stops at today');
+    press('ArrowLeft');
+    press('Enter');
+    await pickerClosed(pop);
+    assert.equal(date.value, addDays(T, -1));
+    assert.ok(dlg.open, 'the dialog stays open');
+    byText('button', 'Cancel', dlg).click();
+    await dialogClosed();
+
+    // Weeks start on Monday: so does the month grid.
+    await app().repo.updateSettings({ firstDayOfWeek: 1 });
+    await app().reload();
+    try {
+      await go(`/task/new?date=${T}`);
+      pop = await openPicker(control('Due date'));
+      assert.equal($('.picker-cal-wd', pop).getAttribute('title'), 'Monday');
+      const first = $('.picker-day', pop).dataset.day;
+      assert.equal(new Date(`${first}T12:00:00`).getDay(), 1, 'the first day shown is a Monday');
+      press('Escape');
+      await pickerClosed(pop);
+    } finally {
+      await app().repo.updateSettings({ firstDayOfWeek: 0 });
+      await app().reload();
+    }
+  });
+
+  test('the How often drop-down opens a list that works with the keyboard and by touch', async () => {
+    await go(`/task/new?date=${T}`);
+    const freq = control('How often');
+    assert.equal(freq.tagName, 'SELECT');
+    assert.ok(freq.classList.contains('picker-native'));
+    const btn = pickerButton(freq);
+    assert.equal(btn.getAttribute('role'), 'combobox');
+    assert.equal(btn.getAttribute('aria-haspopup'), 'listbox');
+    assert.equal(text(btn), 'Does not repeat');
+    assert.ok($('.repeat-details').hidden, 'no repeat details yet');
+    const events = countEvents(freq);
+
+    btn.focus();
+    press('ArrowDown');
+    const pop = panelOf(btn);
+    await waitFor(() => isOpen(pop), { message: 'ArrowDown opens the list' });
+    assert.equal(pop.getAttribute('role'), 'listbox');
+    assert.equal(doc().activeElement, pop, 'focus moves to the list');
+    const options = $$('[role="option"]', pop);
+    assert.deepEqual(options.map(text), ['Does not repeat', 'Daily', 'Weekly', 'Monthly']);
+    assert.deepEqual(options.map((o) => o.getAttribute('aria-selected')), ['true', 'false', 'false', 'false']);
+    assert.equal(pop.getAttribute('aria-activedescendant'), options[0].id, 'it starts on the chosen option');
+    press('ArrowDown');
+    assert.equal(pop.getAttribute('aria-activedescendant'), options[1].id, 'ArrowDown moves to Daily');
+    assert.equal(freq.value, '', 'moving does not choose');
+    press('Enter');
+    await pickerClosed(pop);
+    assert.equal(freq.value, 'daily', 'Enter chooses Daily');
+    assert.deepEqual(events, { input: 1, change: 1 });
+    assert.equal(text(btn), 'Daily');
+    assert.ok(!$('.repeat-details').hidden, "the form's change handler ran: the repeat details show");
+    assert.ok(text(main()).includes('Every day'), 'and the summary updates');
+    assert.equal(text($('[data-field="date"] .field-label')), 'Starts on');
+    await focusOn(btn, 'the How often button');
+
+    press('Enter');
+    await waitFor(() => isOpen(pop), { message: 'Enter opens the list' });
+    press('m');
+    assert.equal(pop.getAttribute('aria-activedescendant'), $$('[role="option"]', pop)[3].id, 'typing "m" jumps to Monthly');
+    press('Escape');
+    await pickerClosed(pop);
+    assert.equal(freq.value, 'daily', 'Escape keeps the old choice');
+
+    const pop2 = await openPicker(freq);
+    byText('[role="option"]', 'Weekly', pop2).click();
+    await pickerClosed(pop2);
+    assert.equal(freq.value, 'weekly', 'a tap chooses');
+    assert.ok(!$('[data-field="weekdays"]').hidden, 'the weekday choices show');
+
+    // Code that sets the real drop-down moves the button too.
+    setValue(freq, 'monthly');
+    assert.equal(text(btn), 'Monthly');
+    assert.ok(!$('[data-field="dayOfMonth"]').hidden);
+
+    // An optional date shows its own empty text and can be cleared.
+    const end = control('Ends on');
+    const endBtn = pickerButton(end);
+    assert.equal(text(endBtn), 'No end date');
+    assert.ok(endBtn.querySelector('.picker-value').classList.contains('is-placeholder'));
+    let endPop = await openPicker(end);
+    byText('button', 'Today', endPop).click();
+    await pickerClosed(endPop);
+    assert.equal(end.value, T, 'Today picks today');
+    assert.equal(text(endBtn), longDate(T));
+    endPop = await openPicker(end);
+    const clear = byText('button', 'Clear', endPop);
+    assert.ok(!clear.hidden, 'an optional date can be cleared');
+    clear.click();
+    await pickerClosed(endPop);
+    assert.equal(end.value, '');
+    assert.equal(text(endBtn), 'No end date');
+  });
+
+  test('on a phone, panels stay on screen and above the bottom navigation', async () => {
+    await atWidth(375, async () => {
+      await go(`/task/new?date=${T}`);
+      setChecked(control('Any time of day'), false);
+      const nav = doc().getElementById('nav');
+      const vw = doc().documentElement.clientWidth;
+      const vh = win().innerHeight;
+      for (const label of ['Due date', 'Time', 'How often']) {
+        const native = control(label);
+        const btn = pickerButton(native);
+        // Put the button just above the bottom bar, where a panel that opens
+        // downward would end up under the bar or off the screen.
+        win().scrollBy(0, btn.getBoundingClientRect().bottom - (nav.getBoundingClientRect().top - 8));
+        await sleep(40);
+        const b = btn.getBoundingClientRect();
+        const navTop = nav.getBoundingClientRect().top;
+        assert.ok(navTop > vh / 2, 'the navigation is along the bottom');
+        assert.ok(b.bottom <= navTop && b.bottom > navTop - 60, `${label}: the button is near the bottom (${Math.round(b.bottom)}, bar at ${Math.round(navTop)})`);
+        const y = win().scrollY;
+        const pop = await openPicker(native);
+        await sleep(40);
+        const p = pop.getBoundingClientRect();
+        const box = `${Math.round(p.left)},${Math.round(p.top)} to ${Math.round(p.right)},${Math.round(p.bottom)} in ${vw}x${vh}, bar at ${Math.round(navTop)}`;
+        assert.ok(p.bottom <= navTop + 0.5, `${label}: the panel ends above the bottom bar (${box})`);
+        assert.ok(p.top >= 0 && p.left >= 0 && p.right <= vw && p.bottom <= vh, `${label}: the panel is inside the screen (${box})`);
+        assert.ok(p.bottom <= b.top + 0.5, `${label}: it opens above its button (${box})`);
+        assert.ok(p.height >= 120, `${label}: and is big enough to use (${box})`);
+        assert.equal(win().scrollY, y, `${label}: opening does not scroll the page`);
+        const at = doc().elementFromPoint(p.left + p.width / 2, p.top + Math.min(p.height / 2, 40));
+        assert.ok(at && pop.contains(at), `${label}: nothing covers the panel`);
+        press('Escape');
+        await pickerClosed(pop);
+      }
+      // Near the top, the panel opens below its button, and still stops above the bar.
+      win().scrollTo(0, 0);
+      await go(`/task/new?date=${T}`);
+      const date = control('Due date');
+      const btn = pickerButton(date);
+      win().scrollBy(0, btn.getBoundingClientRect().top - 160);
+      await sleep(40);
+      const pop = await openPicker(date);
+      await sleep(40);
+      const p = pop.getBoundingClientRect();
+      const navTop = nav.getBoundingClientRect().top;
+      assert.ok(p.top >= btn.getBoundingClientRect().bottom - 0.5, 'opens below the button');
+      assert.ok(p.bottom <= navTop + 0.5 && p.right <= vw && p.left >= 0, `stays above the bar (${Math.round(p.bottom)}, bar at ${Math.round(navTop)})`);
+      // Scrolling the page keeps the panel with its button.
+      const gap = p.top - btn.getBoundingClientRect().bottom;
+      win().scrollBy(0, 40);
+      const before = pop.getBoundingClientRect().top;
+      await waitFor(() => pop.getBoundingClientRect().top < before - 30 && Math.abs(pop.getBoundingClientRect().top - btn.getBoundingClientRect().bottom - gap) < 1.5,
+        { message: 'the panel to follow its button' });
+      press('Escape');
+      await pickerClosed(pop);
+
+      // Turning a box off closes its open panel.
+      const time = control('Time');
+      setChecked(control('Any time of day'), false);
+      const timePop = await openPicker(time);
+      setChecked(control('Any time of day'), true);
+      await pickerClosed(timePop);
+      assert.ok(pickerButton(time).disabled, 'and the button is off');
+    });
+  });
+
+  test('a picker in a dialog opens above it, and Escape closes only the panel', async () => {
+    const task = await findTask('Afternoon walk');
+    await go(`/task/${task.id}?d=${T}`);
+    byText('main button', 'Reschedule').click();
+    const dlg = await openDialog();
+    await focusOn(pickerButton(control('New date', dlg)), "the dialog's first field, the date button");
+    const time = control('New time', dlg);
+    const btn = pickerButton(time);
+    assert.equal(text(btn), '2:30 PM');
+    let pop = await openPicker(time);
+    const p = pop.getBoundingClientRect();
+    const at = doc().elementFromPoint(p.left + p.width / 2, p.top + 20);
+    assert.ok(at && pop.contains(at), 'the panel is drawn above the dialog');
+    press('Escape');
+    await pickerClosed(pop);
+    assert.ok(dlg.open, 'the dialog stays open');
+    await focusOn(btn, 'the New time button');
+    pop = await openPicker(time);
+    cell($('[aria-label="Hour"]', pop), '3').click();
+    cell($('[aria-label="Minute"]', pop), ':45').click();
+    await pickerClosed(pop);
+    assert.equal(time.value, '15:45', '3 PM stays PM');
+    assert.ok(dlg.open, 'choosing a time does not close the dialog');
+    await rendered(() => byText('button', 'Save new date', dlg).click());
+    await dialogClosed();
+    assert.ok(text(main()).includes('3:45 PM'), 'the new time shows');
+    assert.equal((await app().db.get('careTasks', task.id)).time, '15:45');
+  });
+
+  test('the task form passes the accessibility checks with each picker open and closed', async () => {
+    for (const width of [375, 1024]) {
+      await atWidth(width, async () => {
+        await go(`/task/new?date=${T}`);
+        setChecked(control('Any time of day'), false);
+        assert.deepEqual(audit(), [], `${width}px, all closed`);
+        for (const label of ['Due date', 'Time', 'How often', 'Assigned to', 'Counts as']) {
+          const native = control(label);
+          const pop = await openPicker(native);
+          assert.deepEqual(audit(), [], `${width}px, ${label} open`);
+          const named = pop.getAttribute('aria-label') || text(doc().getElementById(pop.getAttribute('aria-labelledby') || ''));
+          assert.ok(named, `${width}px, ${label}: the panel has a name`);
+          press('Escape');
+          await pickerClosed(pop);
+          await focusOn(pickerButton(native), `the ${label} button`);
+          assert.deepEqual(audit(), [], `${width}px, ${label} closed again`);
+        }
+      });
+    }
+    // The 24-hour clock has more hour buttons per row; they stay large on a phone too.
+    await app().repo.updateSettings({ hour12: false });
+    await app().reload();
+    try {
+      await atWidth(375, async () => {
+        await go(`/task/new?date=${T}`);
+        setChecked(control('Any time of day'), false);
+        const pop = await openPicker(control('Time'));
+        assert.equal($$('[aria-label="Hour"] button', pop).length, 24);
+        assert.deepEqual(audit(), [], '375px, 24-hour Time open');
+        const p = pop.getBoundingClientRect();
+        assert.ok(p.left >= 0 && p.right <= doc().documentElement.clientWidth, 'the wider panel fits the phone');
+        press('Escape');
+        await pickerClosed(pop);
+      });
+    } finally {
+      await app().repo.updateSettings({ hour12: true });
+      await app().reload();
+    }
+  });
+  test('the date panel jumps to another month or year in a few taps', async () => {
+    await go('/dog/new');
+    const date = control('Birth date');
+    let pop = await openPicker(date);
+    const title = $('.picker-cal-title', pop);
+    assert.equal(text(title), formatDate(T.slice(0, 8) + '01', { month: 'long', year: 'numeric' }));
+    // The title steps out to the months of the year, then to twelve years.
+    title.click();
+    const zoom = $('.picker-zoom-grid', pop);
+    await waitFor(() => !zoom.hidden, { message: 'the months view' });
+    assert.ok($('.picker-cal-grid', pop).hidden, 'the day grid is put away');
+    assert.equal(text(title), T.slice(0, 4));
+    assert.equal($$('button', zoom).length, 12, 'twelve months');
+    assert.ok($('[aria-label="Previous year"]', pop), 'the arrows now move a year');
+    assert.equal(doc().activeElement.dataset.month, `${T.slice(0, 7)}-01`, 'focus is on the month that was showing');
+    title.click();
+    await waitFor(() => $('[data-year]', zoom), { message: 'the years view' });
+    assert.equal($$('button', zoom).length, 12, 'twelve years');
+    assert.ok(title.disabled, 'no further step out');
+    const year = Number(T.slice(0, 4)) - 8;
+    if (!$(`[data-year="${year}"]`, zoom)) $('[aria-label="Earlier years"]', pop).click();
+    $(`[data-year="${year}"]`, zoom).click();
+    await waitFor(() => text(title) === String(year), { message: 'that year' });
+    assert.equal(doc().activeElement.closest('.picker-zoom-grid'), zoom, 'focus stays in the panel');
+    // Arrow keys move between months.
+    $(`[data-month="${year}-01-01"]`, zoom).focus();
+    press('ArrowDown');
+    assert.equal(doc().activeElement.dataset.month, `${year}-04-01`, 'ArrowDown moves down a row of three');
+    $(`[data-month="${year}-03-01"]`, zoom).click();
+    await waitFor(() => !$('.picker-cal-grid', pop).hidden, { message: 'back to the days' });
+    assert.equal(text(title), formatDate(`${year}-03-01`, { month: 'long', year: 'numeric' }));
+    assert.ok($('[aria-label="Previous month"]', pop), 'the arrows move a month again');
+    cell($('.picker-cal-grid', pop), '15').click();
+    await pickerClosed(pop);
+    assert.equal(date.value, `${year}-03-15`, 'a few taps reach a date eight years back');
+    // Opening again starts on the days of the chosen month.
+    pop = await openPicker(date);
+    assert.ok(!$('.picker-cal-grid', pop).hidden);
+    assert.equal(doc().activeElement.dataset.day, `${year}-03-15`);
+    press('Escape');
+    await pickerClosed(pop);
+  });
+
+  test('months and years past the latest allowed day cannot be chosen', async () => {
+    await go('/training/sit');
+    byText('main button', 'Log practice').click();
+    const dlg = await openDialog();
+    const pop = await openPicker(control('Date', dlg));
+    $('.picker-cal-title', pop).click();
+    const zoom = $('.picker-zoom-grid', pop);
+    await waitFor(() => !zoom.hidden, { message: 'the months view' });
+    assert.ok($('[aria-label="Next year"]', pop).disabled, 'no next year');
+    const nextMonth = addMonths(`${T.slice(0, 7)}-01`, 1);
+    const later = $(`[data-month="${nextMonth}"]`, zoom);
+    if (later) assert.ok(later.disabled, 'later months are off');
+    assert.ok(!$(`[data-month="${T.slice(0, 7)}-01"]`, zoom).disabled, 'this month is fine');
+    press('Escape');
+    await pickerClosed(pop);
+    assert.ok(dlg.open, 'Escape closed only the panel');
+    byText('button', 'Cancel', dlg).click();
+    await dialogClosed();
+  });
+
+  test('pressing the button of an open panel closes it, and a tap outside a panel in a dialog keeps the dialog', async () => {
+    await go(`/task/new?date=${T}`);
+    const date = control('Due date');
+    const btn = pickerButton(date);
+    const pop = await openPicker(date);
+    btn.dispatchEvent(new (win().PointerEvent)('pointerdown', { bubbles: true }));
+    btn.click();
+    await pickerClosed(pop);
+    assert.ok(!isOpen(pop), 'the second press closed it instead of opening it again');
+
+    const task = await findTask('Afternoon walk');
+    await go(`/task/${task.id}?d=${T}`);
+    byText('main button', 'Reschedule').click();
+    const dlg = await openDialog();
+    const dpop = await openPicker(control('New date', dlg));
+    dlg.dispatchEvent(new (win().PointerEvent)('pointerdown', { bubbles: true }));
+    dlg.dispatchEvent(new (win().MouseEvent)('click', { bubbles: true }));
+    await sleep(50);
+    assert.ok(dlg.open, 'the dialog stays open, so nothing typed is lost');
+    if (isOpen(dpop)) { $('.picker-day[tabindex="0"]', dpop).focus(); press('Escape'); await pickerClosed(dpop); }
+    byText('button', 'Cancel', dlg).click();
+    await dialogClosed();
+  });
+
+  test('a long list keeps its place while scrolling, and moving focus out closes a panel', async () => {
+    await go('/library/standard-tasks/new');
+    const select = $$('main select').find((s) => s.options.length > 20);
+    assert.ok(select, 'a long drop-down is on the form');
+    const pop = await openPicker(select);
+    assert.ok(pop.scrollHeight > pop.clientHeight, 'the list scrolls');
+    pop.scrollTop = 120;
+    pop.dispatchEvent(new (win().Event)('scroll'));
+    await sleep(50);
+    assert.ok(pop.scrollTop >= 100, `the list stays where it was scrolled (${pop.scrollTop})`);
+    press('End');
+    const active = $('.picker-option.is-active', pop).getBoundingClientRect();
+    const box = pop.getBoundingClientRect();
+    assert.ok(active.bottom <= box.bottom + 1 && active.top >= box.top - 1, 'End shows the last option');
+    press('Escape');
+    await pickerClosed(pop);
+
+    await go(`/task/new?date=${T}`);
+    const dpop = await openPicker(control('Due date'));
+    const cancel = byText('main a', 'Cancel');
+    cancel.focus();
+    await pickerClosed(dpop);
+    assert.equal(doc().activeElement, cancel, 'focus stays where it went');
+  });
+
+  test('a drop-down inside a label reads its label once, and times saved with seconds still show', async () => {
+    await go(`/calendar?view=month&date=${T}`);
+    const filter = $('.cal-filter select');
+    if (filter) {
+      const btn = pickerButton(filter);
+      assert.equal(btn.getAttribute('aria-label'), 'Show tasks for', 'the name is the label alone, not the options');
+      const pop = await openPicker(filter);
+      assert.equal(pop.getAttribute('aria-label'), 'Show tasks for');
+      // A click on the list's padding stays in the list.
+      pop.dispatchEvent(new (win().MouseEvent)('click', { bubbles: true, cancelable: true }));
+      await sleep(30);
+      assert.ok(isOpen(pop), 'the list stays open');
+      press('Escape');
+      await pickerClosed(pop);
+    }
+    await go(`/task/new?date=${T}`);
+    setChecked(control('Any time of day'), false);
+    const time = $('input[name="time"]');
+    setValue(time, '14:30:00');
+    assert.equal(text(pickerButton(time)), '2:30 PM');
+    const pop = await openPicker(time);
+    assert.equal(text($('.picker-time-preview', pop)), '2:30 PM');
+    assert.ok($('[aria-label="Hour"] .is-selected', pop), 'the hour is selected');
+    press('Escape');
+    await pickerClosed(pop);
+    // The Time error message is linked to the button.
+    const ids = (pickerButton(time).getAttribute('aria-describedby') || '').split(/\s+/);
+    assert.ok(ids.some((id) => doc().getElementById(id)?.dataset.errorFor === 'time'), 'the error is read with the button');
+  });
+  test('arrow keys move one row of the clock as drawn, and focus leaving a panel closes it', async () => {
+    await go(`/task/new?date=${T}`);
+    setChecked(control('Any time of day'), false);
+    const time = $('input[name="time"]');
+    let pop = await openPicker(time);
+    let hours = $('[aria-label="Hour"]', pop);
+    cell(hours, '4').focus();
+    press('ArrowDown');
+    assert.equal(text(doc().activeElement), '8', 'ArrowDown moves down a row of four');
+    press('ArrowDown');
+    assert.equal(text(doc().activeElement), '8', 'on the bottom row it stays put');
+    press('ArrowUp');
+    press('ArrowUp');
+    assert.equal(text(doc().activeElement), '12');
+    press('ArrowUp');
+    assert.equal(text(doc().activeElement), '12', 'and on the top row');
+    // Shift+Tab from the panel lands on its own button: that closes it, as Tab out does.
+    const btn = pickerButton(time);
+    btn.focus();
+    await pickerClosed(pop);
+    assert.equal(doc().activeElement, btn, 'focus stays on the button');
+    const date = control('Due date');
+    const dpop = await openPicker(date);
+    pickerButton(date).focus();
+    await pickerClosed(dpop);
+
+    await app().repo.updateSettings({ hour12: false });
+    await app().reload();
+    try {
+      await go(`/task/new?date=${T}`);
+      setChecked(control('Any time of day'), false);
+      pop = await openPicker($('input[name="time"]'));
+      hours = $('[aria-label="Hour"]', pop);
+      cell(hours, '08').focus();
+      press('ArrowDown');
+      assert.equal(text(doc().activeElement), '14', 'the 24-hour clock has six columns, and ArrowDown follows them');
+      press('ArrowUp');
+      press('ArrowUp');
+      assert.equal(text(doc().activeElement), '02');
+      press('Escape');
+      await pickerClosed(pop);
+    } finally {
+      await app().repo.updateSettings({ hour12: true });
+      await app().reload();
+    }
+  });
+
+  test('on a small phone the month arrows stay inside the calendar, and a calendar opens beside its button', async () => {
+    await app().repo.updateSettings({ textSize: 'xlarge' });
+    await app().reload();
+    try {
+      await atWidth(320, async () => {
+        await go(`/task/new?date=${T}`);
+        const date = control('Due date');
+        setValue(date, `${T.slice(0, 4)}-09-15`);
+        const pop = await openPicker(date);
+        const box = pop.getBoundingClientRect();
+        for (const label of ['Previous month', 'Next month']) {
+          const r = $(`[aria-label="${label}"]`, pop).getBoundingClientRect();
+          assert.ok(r.left >= box.left - 1 && r.right <= box.right + 1,
+            `${label} is inside the panel (${Math.round(r.left)}-${Math.round(r.right)} in ${Math.round(box.left)}-${Math.round(box.right)})`);
+        }
+        assert.ok(pop.scrollWidth <= pop.clientWidth + 1, 'the panel does not scroll sideways');
+        assert.ok(text($('.picker-cal-title', pop)).includes(`September ${T.slice(0, 4)}`), 'the month and year show in full');
+        press('Escape');
+        await pickerClosed(pop);
+      });
+    } finally {
+      await app().repo.updateSettings({ textSize: 'normal' });
+      await app().reload();
+    }
+    await atWidth(375, async () => {
+      await go(`/task/new?date=${T}`);
+      const date = control('Due date');
+      const btn = pickerButton(date);
+      // The middle of a phone screen: neither side has room for the whole month.
+      win().scrollBy(0, btn.getBoundingClientRect().top - 330);
+      await sleep(50);
+      const pop = await openPicker(date);
+      const p = pop.getBoundingClientRect();
+      const b = btn.getBoundingClientRect();
+      assert.ok(p.top >= b.bottom - 1 || p.bottom <= b.top + 1,
+        `the panel (${Math.round(p.top)}-${Math.round(p.bottom)}) does not cover its button (${Math.round(b.top)}-${Math.round(b.bottom)})`);
+      assert.ok(b.top >= 0 && b.bottom <= win().innerHeight, 'the button is still on screen');
+      press('Escape');
+      await pickerClosed(pop);
+      win().scrollTo(0, 0);
+    });
+  });
+});
+
+describe('needs improvement', () => {
+  test('a command marked Needs improvement shows on its card, in the Library filter, on Home and in Progress, and persists', async () => {
+    // Earlier groups can leave other commands at Needs improvement. Move them
+    // aside for this check and put them back at the end.
+    const dogId = app().dog.id;
+    const leftovers = [...(await app().repo.progressMap(dogId)).values()].filter((p) => p.state === 'needs_improvement');
+    for (const p of leftovers) await app().repo.updateProgress(dogId, p.commandId, { state: 'practicing' });
+    try {
+      await go('/training/watch-me');
+      const levels = $$('input[name="state"]');
+      assert.deepEqual(levels.map((r) => r.value), ['not_started', 'learning', 'practicing', 'mastered', 'needs_improvement']);
+      assert.equal(text(levels[4].closest('label')), 'Needs improvement');
+      const before = $('input[name="state"]:checked').value;
+      pickRadio('state', 'needs_improvement');
+      await waitFor(() => toastText().includes('Progress set to Needs improvement'), { message: 'progress saved' });
+      assert.equal((await app().repo.getProgress(app().dog.id, 'watch-me')).state, 'needs_improvement');
+      try {
+        await go('/training');
+        const badge = $('.command-card[data-command="watch-me"] [data-progress]');
+        assert.equal(badge.dataset.progress, 'needs_improvement');
+        assert.equal(text(badge), 'Needs improvement');
+        assert.ok(badge.classList.contains('badge-danger'), 'in the danger color');
+        const chips = $$('[aria-label="Show"] .filter-chip');
+        assert.deepEqual(chips.map(text), ['All', 'Favorites', 'Not started', 'Learning', 'Practicing', 'Mastered', 'Needs improvement']);
+        byText('[aria-label="Show"] .filter-chip', 'Needs improvement').click();
+        await waitFor(() => $$('.command-card').length === 1, { message: 'the Needs improvement filter' });
+        assert.equal($('.command-card').dataset.command, 'watch-me');
+        assert.ok(win().location.hash.includes('show=needs_improvement'), 'the filter is in the address');
+        assert.equal(byText('[aria-label="Show"] .filter-chip', 'Needs improvement').getAttribute('aria-pressed'), 'true');
+        await go('/training?show=needs_improvement');
+        assert.deepEqual($$('.command-card').map((c) => c.dataset.command), ['watch-me'], 'a link to the filter opens it');
+        assert.equal(text($('main [role="status"]')), 'Showing 1 command');
+
+        await go('/');
+        const list = $('[data-needs-work]');
+        assert.ok(list, 'Home lists what needs improvement');
+        assert.equal($('[data-needs-work] a[href="#/training/watch-me"]').textContent, 'Watch me (focus)');
+        assert.ok(text(list).includes('Not practiced yet'));
+        const stat = $('[data-progress-count="needs_improvement"]');
+        assert.equal(text($('.stat-value', stat)), '1');
+        assert.ok(stat.classList.contains('stat-attention'), 'the count stands out');
+        assert.deepEqual(audit(), [], 'Home passes the same checks');
+        await rendered(() => stat.click(), '/training');
+        assert.deepEqual($$('.command-card').map((c) => c.dataset.command), ['watch-me'], "Home's count opens the Library filtered to it");
+
+        await go('/progress');
+        assert.equal(text($('[data-progress-count="needs_improvement"] .stat-value')), '1', 'Progress counts it');
+        const total = $$('[data-progress-count] .stat-value').reduce((n, el) => n + Number(el.textContent), 0);
+        assert.equal(total, (await app().repo.listCommands()).length, 'each command is counted once');
+
+        await loadApp('/training/watch-me');
+        assert.ok($('input[name="state"][value="needs_improvement"]').checked, 'still chosen after a reload');
+        await go('/');
+        assert.ok($('[data-needs-work] a[href="#/training/watch-me"]'), 'and still on Home');
+      } finally {
+        await go('/training/watch-me');
+        pickRadio('state', before);
+        await waitFor(async () => (await app().repo.getProgress(app().dog.id, 'watch-me')).state === before, { message: 'the earlier level back' });
+      }
+      await go('/');
+      assert.ok(!$('[data-needs-work]'), 'Home has no Needs improvement list when nothing needs it');
+      const stat = $('[data-progress-count="needs_improvement"]');
+      assert.equal(text($('.stat-value', stat)), '0');
+      assert.ok(!stat.classList.contains('stat-attention'));
+    } finally {
+      for (const p of leftovers) await app().repo.updateProgress(dogId, p.commandId, { state: 'needs_improvement' });
     }
   });
 });

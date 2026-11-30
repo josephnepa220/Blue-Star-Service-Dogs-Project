@@ -4,12 +4,14 @@ A tablet-friendly app for Blue Star Service Dogs handlers and their teachers:
 
 - **Calendar:** day, week, month, and year views for feeding, walks, grooming, medication, training, and appointments. Tap a date to see what is planned or add a task for that day. Tasks can repeat, can be assigned to one student or everyone, and are ticked off from the calendar.
 - **Library:** four sections.
-  - **Commands:** one page per command with a video, steps, what success looks like, troubleshooting, notes, a practice log (with repetitions and minutes), a progress level, and a teacher's sign-off.
+  - **Commands:** one page per command with a video, steps, what success looks like, troubleshooting, notes, a practice log (with repetitions and minutes), a progress level (Not started, Learning, Practicing, Mastered or Needs improvement), and a teacher's sign-off.
   - **Standard Tasks:** Blue Star's Standard Task List. Any task can be added to the calendar as practice.
   - **Handler Manual:** the program manual with a contents list and search. A teacher loads it from the manual file.
   - **Weekly Homework:** the weekly practice sheet (times and minutes per day, checklist, comments) that students fill in and teachers review.
 - **Monthly prevention:** Home shows when heartworm and flea/tick prevention were last given and when they are due, from the handler manual's rule that both are given monthly.
 - **Feedback:** teachers and students leave notes on a task for a specific student. Feedback is separate from marking a task done.
+- **Progress & History:** a teacher picks a student to see the commands they're working on, their notes and homework comments, and everything they logged. Students see their own.
+- **Time format:** Settings > Display > Time format switches every time in the app between 12-hour and military (24-hour) time. Drop-downs, dates and times open the app's own pickers, sized for touch and kept above the bottom bar.
 - **Student Login and Teacher Login:** the first screen welcomes you to Blue Star Service Dogs and asks Teacher or Student, then opens that login. teachers add students, assign tasks, manage the Library, and handle backups. Students see their own tasks, homework, and feedback.
 
 Everything is stored on the device you use. There is no server and no tracking. Accounts are local to the device: see [the security note](#accounts-and-security).
@@ -46,7 +48,7 @@ Each device keeps its own data. A teacher can use **Settings → Export my data*
 The 32 sample commands have **no videos** and are labeled **Sample**. Their text is general positive-reinforcement guidance, not professional advice. To add your trainer's material, open a command, press **Edit**, and choose one of these:
 
 - **Link:** a YouTube or Vimeo link, or a direct `https://` link to an `.mp4` or `.webm` file.
-- **File from this device:** a video file up to 200 MB. It is stored on the device and plays offline.
+- **File from this device:** a video clip up to 1 minute 30 seconds long (and 500 MB). It is stored on the device and plays offline. Longer clips are refused with a message to trim them.
 
 Tick "This content is checked by me or my trainer" to remove the Sample label.
 

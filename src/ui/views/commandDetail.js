@@ -55,7 +55,9 @@ export async function commandDetailView(ctx) {
     onChange: async (v) => {
       try {
         await repo.updateProgress(dog.id, cmd.id, { state: v });
-        toast(`Progress set to ${progressLabel(v)}`);
+        toast(v === 'needs_improvement'
+          ? 'Progress set to Needs improvement. Add a training note saying what to work on.'
+          : `Progress set to ${progressLabel(v)}`);
       } catch (err) { toastError(err); }
     },
   });
@@ -134,7 +136,7 @@ export async function commandDetailView(ctx) {
 
   const progressCard = h('section', { class: 'card', 'aria-labelledby': 'prog-h' },
     h('h2', { id: 'prog-h' }, 'Your progress'),
-    h('p', { class: 'muted small' }, 'Only you decide when a skill moves forward. Logging practice never changes this.'),
+    h('p', { class: 'muted small' }, 'Only you decide when a skill moves forward. Logging practice never changes this. Choose Needs improvement when a skill slips or needs more work.'),
     stateGroup,
     h('p', null, h('strong', null, 'Last practiced: '), lastSession ? relativeDay(lastSession.practicedOn, t) : 'Not practiced yet'),
     h('button', { type: 'button', class: 'btn btn-primary btn-block', onClick: logPractice }, icon('plus'), 'Log practice'),

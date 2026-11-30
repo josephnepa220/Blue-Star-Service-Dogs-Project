@@ -120,16 +120,17 @@ VideoSource =
 The app only stores links the user typed. It never generates one.
 
 ### `videoAssets` (key `id`)
-`{ id, blob, fileName, mimeType, sizeBytes, createdAt }`. Max 200 MB. Replacing or deleting a command's video deletes the old asset.
+`{ id, blob, fileName, mimeType, sizeBytes, createdAt }`. New uploads: up to 1:30 long and 500 MB (1.4.0; earlier videos are untouched). The command's `video` keeps `durationSeconds` when the browser could read it. Replacing or deleting a command's video deletes the old asset.
 
 ### `commandProgress` (key `id` = `dogId|commandId`, index `dogId`)
 | Field | Type | Rules |
 |---|---|---|
 | dogId, commandId | string | |
-| state | `not_started` `learning` `practicing` `mastered` | default `not_started` |
+| state | `not_started` `learning` `practicing` `mastered` `needs_improvement` | default `not_started`. `needs_improvement` (added in 1.4.0) marks a skill that slipped or needs more work. Older records need no change. |
 | isFavorite | boolean | |
 | notes | string | ≤ 4000 chars |
-| updatedAt | ISO | |
+| notesUpdatedAt | ISO, optional | set when the note text changes (added in 1.4.0). Progress shows it as "Updated <date>" next to the note. Notes saved before 1.4.0 have none and show no date. |
+| updatedAt | ISO | moves on any change: level, star, notes or sign-off |
 
 Last practiced is computed from sessions.
 
@@ -150,7 +151,7 @@ Last practiced is computed from sessions.
 {
   id: 'app',
   activeDogId: string | null,
-  textSize: 'normal' | 'large' | 'xlarge',
+  textSize: 'xsmall' | 'small' | 'normal' | 'large' | 'xlarge',
   theme: 'system' | 'light' | 'dark',
   firstDayOfWeek: 0 | 1,
   hour12: boolean,

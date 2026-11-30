@@ -42,7 +42,7 @@ flowchart TD
     G --> H[Date, minutes, result, note]
     H --> I[Saved. Practice log and last practiced update]
     I --> J{Change progress?}
-    J -- Yes --> K[Choose Learning, Practicing, or Mastered]
+    J -- Yes --> K[Choose Learning, Practicing, Mastered, or Needs improvement]
     J -- No --> L[Done]
     K --> L
 ```

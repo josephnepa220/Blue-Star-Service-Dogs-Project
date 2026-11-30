@@ -3,7 +3,7 @@
 // category chips. The other Library sections have their own screens.
 import { h, clear, debounce } from '../../lib/dom.js';
 import { relativeDay, today } from '../../lib/dates.js';
-import { PROGRESS_STATES, progressLabel } from '../../lib/validate.js';
+import { PROGRESS_STATES, progressLabel, progressBadgeClass } from '../../lib/validate.js';
 import { icon } from '../icons.js';
 import { toast, toastError } from '../toast.js';
 import { pageHeader, sampleBanner } from '../common.js';
@@ -15,10 +15,6 @@ const SHOW = [
   ...PROGRESS_STATES,
 ];
 
-/** @param {string} state */
-function stateBadgeClass(state) {
-  return state === 'mastered' ? 'badge badge-success' : state === 'practicing' ? 'badge badge-info' : state === 'learning' ? 'badge badge-warn' : 'badge';
-}
 
 /** @param {any} ctx */
 export async function trainingView(ctx) {
@@ -84,7 +80,7 @@ export async function trainingView(ctx) {
       h('p', null, c.summary),
       h('p', { class: 'small' }, last ? `Last practiced: ${relativeDay(last, today())}` : 'Not practiced yet'),
       h('div', { class: 'badges' },
-        h('span', { class: stateBadgeClass(p.state) }, progressLabel(p.state)),
+        h('span', { class: progressBadgeClass(p.state), 'data-progress': p.state }, progressLabel(p.state)),
         c.isSample ? h('span', { class: 'badge badge-warn' }, 'Sample') : null,
         !c.video || c.video.type === 'none' ? h('span', { class: 'badge' }, 'No video yet') : h('span', { class: 'badge badge-accent' }, 'Video'),
       ),

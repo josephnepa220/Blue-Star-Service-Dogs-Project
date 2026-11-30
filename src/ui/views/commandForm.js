@@ -1,7 +1,7 @@
 // @ts-check
 // Add or edit a training command, including its video.
 import { h, uid } from '../../lib/dom.js';
-import { parseVideoInput, videoToInput, formatBytes, WARN_VIDEO_BYTES, MAX_VIDEO_BYTES, describeVideo } from '../../lib/video.js';
+import { parseVideoInput, videoToInput, formatBytes, formatDuration, WARN_VIDEO_BYTES, MAX_VIDEO_BYTES, MAX_VIDEO_SECONDS, describeVideo, readVideoDuration, videoLengthProblem } from '../../lib/video.js';
 import { icon } from '../icons.js';
 import { confirmDialog } from '../dialog.js';
 import { field, chipGroup, textInput, textArea, showErrors } from '../forms.js';
@@ -67,20 +67,45 @@ export async function commandFormView(ctx) {
       : res.error;
   });
   const fileInput = h('input', { type: 'file', class: 'input', accept: 'video/*' });
-  const fileStatus = h('p', { class: 'field-hint', 'aria-live': 'polite' }, existing.type === 'file' ? `Current: ${describeVideo(existing)}` : '');
+  const fileStatus = h('p', { class: 'field-hint', 'aria-live': 'polite', 'data-video-status': '' }, existing.type === 'file' ? `Current: ${describeVideo(existing)}` : '');
+  /** Length of the chosen file in seconds (null when the browser can't tell). @type {Promise<number|null>|null} */
+  let durationRead = null;
   fileInput.addEventListener('change', () => {
     const f = fileInput.files && fileInput.files[0];
-    if (!f) return;
-    if (f.size > MAX_VIDEO_BYTES) fileStatus.textContent = `${f.name} is ${formatBytes(f.size)}. The limit is 200 MB.`;
-    else if (f.size > WARN_VIDEO_BYTES) fileStatus.textContent = `${f.name} (${formatBytes(f.size)}). Large videos use a lot of storage on this device.`;
-    else fileStatus.textContent = `Selected: ${f.name} (${formatBytes(f.size)})`;
+    durationRead = null;
+    fileStatus.classList.remove('field-error');
+    // No file chosen now (the file dialog was cancelled): describe what will be kept.
+    if (!f) { fileStatus.textContent = existing.type === 'file' ? `Current: ${describeVideo(existing)}` : ''; return; }
+    if (f.size > MAX_VIDEO_BYTES) {
+      fileStatus.textContent = `${f.name} is ${formatBytes(f.size)}. The limit is 500 MB.`;
+      fileStatus.classList.add('field-error');
+      return;
+    }
+    fileStatus.textContent = `Checking the length of ${f.name}…`;
+    const read = readVideoDuration(f);
+    durationRead = read;
+    read.then((secs) => {
+      if (durationRead !== read) return; // a newer file was chosen
+      const tooLong = videoLengthProblem(secs);
+      const len = secs ? `, ${formatDuration(secs)}` : '';
+      if (tooLong) {
+        fileStatus.textContent = tooLong;
+        fileStatus.classList.add('field-error');
+      } else if (f.size > WARN_VIDEO_BYTES) {
+        fileStatus.textContent = `${f.name} (${formatBytes(f.size)}${len}). Large videos use a lot of storage on this device.`;
+      } else {
+        fileStatus.textContent = secs === null
+          ? `Selected: ${f.name} (${formatBytes(f.size)}). This browser couldn't check its length, so make sure it is ${formatDuration(MAX_VIDEO_SECONDS)} or shorter.`
+          : `Selected: ${f.name} (${formatBytes(f.size)}${len})`;
+      }
+    });
   });
   const linkPane = h('div', { class: 'video-pane' },
     field({ name: 'videoLink', label: 'Video link', control: linkInput, hint: 'Paste a YouTube or Vimeo link, or a direct link to an .mp4 or .webm file.' }),
     linkStatus,
   );
   const filePane = h('div', { class: 'video-pane' },
-    field({ name: 'videoFile', label: 'Video file', control: fileInput, hint: 'Stored only on this device and plays offline. Up to 200 MB.' }),
+    field({ name: 'videoFile', label: 'Video file', control: fileInput, hint: `Stored only on this device and plays offline. Up to ${formatDuration(MAX_VIDEO_SECONDS)} long (500 MB).` }),
     fileStatus,
   );
   const syncVideo = () => { linkPane.hidden = videoMode !== 'link'; filePane.hidden = videoMode !== 'file'; };
@@ -104,20 +129,25 @@ export async function commandFormView(ctx) {
     novalidate: true,
     onSubmit: async (/** @type {Event} */ e) => {
       e.preventDefault();
+      // Disable before any wait (reading a video's length can take a moment),
+      // so a second tap can't save the command twice.
+      const submit = /** @type {HTMLButtonElement} */ (form.querySelector('button[type=submit]'));
+      if (submit.disabled) return;
+      submit.disabled = true;
+      submit.textContent = 'Saving…';
       /** @type {any} */
       let video = { type: 'none' };
       if (videoMode === 'link') video = { type: 'link', raw: linkInput.value };
       if (videoMode === 'file') {
         const f = fileInput.files && fileInput.files[0];
-        video = f ? { type: 'file', pendingFile: f } : existing.type === 'file' ? existing : { type: 'file' };
+        video = f
+          ? { type: 'file', pendingFile: f, durationSeconds: durationRead ? await durationRead : null }
+          : existing.type === 'file' ? existing : { type: 'file' };
       }
       const troubleshooting = [...troubleRows.querySelectorAll('.troubleshoot-row')].map((row) => ({
         problem: /** @type {HTMLInputElement} */ (row.querySelector('[data-role="problem"]')).value,
         fix: /** @type {HTMLInputElement} */ (row.querySelector('[data-role="fix"]')).value,
       }));
-      const submit = /** @type {HTMLButtonElement} */ (form.querySelector('button[type=submit]'));
-      submit.disabled = true;
-      submit.textContent = 'Saving…';
       try {
         const saved = await repo.saveCommand({
           id: cmd?.id,

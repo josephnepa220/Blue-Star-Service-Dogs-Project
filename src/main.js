@@ -8,6 +8,7 @@ import { createGuardedRepo } from './data/guard.js';
 import { addRoute, startRouter } from './ui/router.js';
 import { renderShell, updateShell } from './ui/shell.js';
 import { applyDisplaySettings } from './ui/display.js';
+import { installPickers, refreshPickers } from './ui/pickers.js';
 import { h, clear } from './lib/dom.js';
 import { welcomeView } from './ui/views/welcome.js';
 import { dashboardView } from './ui/views/dashboard.js';
@@ -26,7 +27,7 @@ import { progressView } from './ui/views/progress.js';
 import { settingsView } from './ui/views/settings.js';
 import { dogFormView } from './ui/views/dogForm.js';
 
-export const APP_VERSION = '1.3.1';
+export const APP_VERSION = '1.4.0';
 
 const params = new URLSearchParams(location.search);
 // ?db=<name> uses a separate database. Automated tests rely on this.
@@ -162,6 +163,7 @@ async function boot() {
         app.people = new Map();
       }
       applyDisplaySettings(app.settings);
+      refreshPickers();
       updateShell(app);
     },
     /**
@@ -203,6 +205,11 @@ async function boot() {
     /** @type {any} */ (window).__sdcApp = app;
     /** @type {any} */ (app).db = db;
   }
+
+  // App-drawn drop-downs and date and time pickers, in the app's clock format.
+  installPickers({
+    getPrefs: () => ({ hour12: app.settings?.hour12 !== false, firstDayOfWeek: Number(app.settings?.firstDayOfWeek) || 0 }),
+  });
 
   await app.restoreBuiltInContent();
   await app.reload();

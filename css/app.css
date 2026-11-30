@@ -49,6 +49,8 @@
   font-size: 112.5%; /* 18px base */
 }
 
+:root[data-text-size='xsmall'] { font-size: 87.5%; } /* 14px */
+:root[data-text-size='small'] { font-size: 100%; } /* 16px */
 :root[data-text-size='large'] { font-size: 129.375%; }
 :root[data-text-size='xlarge'] { font-size: 146.25%; }
 
@@ -350,10 +352,126 @@ main:focus { outline: none; }
 .input[aria-invalid='true'] { border-color: var(--danger); }
 .input:disabled { background: var(--surface-2); border-color: var(--border); color: var(--muted); cursor: not-allowed; }
 .textarea { min-height: 96px; resize: vertical; }
+/* At Extra small, typing fields stay at 16px so phones don't zoom in on focus. */
+:root[data-text-size='xsmall'] :is(input, textarea, select).input,
+:root[data-text-size='xsmall'] :is(input, textarea, select).textarea { font-size: 16px; }
 .input-compact { width: auto; min-height: 44px; padding: 6px 10px; }
 select.input { padding-right: 36px; }
 input[type='date'].input, input[type='time'].input { max-width: 260px; }
 input[type='number'].input { max-width: 160px; }
+
+/* ---------- Pickers (drop-downs, dates, times) ----------
+   src/ui/pickers.js puts a button in front of each <select>, date and time
+   box and opens an app-drawn panel. The real control stays, hidden. */
+.picker { position: relative; display: block; width: 100%; }
+.picker-compact { display: inline-block; width: auto; max-width: 100%; min-width: 0; }
+.picker-compact > .picker-trigger { max-width: 100%; }
+.picker[data-picker='date'], .picker[data-picker='time'] { max-width: min(100%, 16em); }
+.picker-native {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; left: 0; top: 0;
+  overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; opacity: 0; pointer-events: none;
+}
+.picker-trigger {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  text-align: left; cursor: pointer; line-height: 1.3;
+}
+.picker-trigger .icon { width: 1.15em; height: 1.15em; color: var(--muted); transition: transform 0.15s; }
+.picker.is-open .picker-trigger { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.picker.is-open[data-picker='select'] .picker-trigger .icon { transform: rotate(180deg); }
+.picker-value { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.picker-value.is-placeholder { color: var(--muted); }
+.picker-trigger:disabled .picker-value { color: var(--muted); }
+.picker-trigger.input-compact { width: auto; max-width: 100%; }
+
+.picker-pop {
+  position: fixed; inset: auto; margin: 0; padding: 6px;
+  min-width: 220px; max-width: min(420px, calc(100vw - 16px));
+  overflow: auto; overscroll-behavior: contain;
+  background: var(--surface); color: var(--text);
+  border: 1px solid var(--border); border-radius: 14px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.28), 0 2px 6px rgba(0, 0, 0, 0.14);
+}
+.picker-pop:focus { outline: none; }
+.picker-pop:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+@media (prefers-reduced-motion: no-preference) {
+  .picker-pop:popover-open { animation: picker-in 0.12s ease-out; }
+  @keyframes picker-in { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+}
+
+.picker-option {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  min-height: 44px; padding: 8px 12px; border-radius: 10px; cursor: pointer;
+}
+.picker-option .icon { width: 1.1em; height: 1.1em; color: var(--accent); }
+.picker-option.is-active { background: var(--surface-2); }
+.picker-option[aria-selected='true'] { font-weight: 700; color: var(--accent); background: var(--accent-soft); }
+.picker-option[aria-selected='true'].is-active { background: var(--accent-soft); box-shadow: inset 0 0 0 2px var(--accent); }
+.picker-option[aria-disabled='true'] { color: var(--muted); cursor: not-allowed; }
+.picker-pop:focus-visible .picker-option.is-active { box-shadow: inset 0 0 0 2px var(--focus); }
+
+/* Wide enough for seven 44px day buttons (WCAG target size) on a 375px phone. */
+.picker-pop-date { width: 352px; padding: 10px; }
+.picker-cal-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+.picker-cal-title {
+  display: inline-flex; align-items: center; gap: 4px; min-height: 44px; padding: 0 10px; margin: 0;
+  font: inherit; font-weight: 750; font-size: 1.02rem; color: var(--text); background: none;
+  border: 2px solid transparent; border-radius: 10px; cursor: pointer; overflow-wrap: normal;
+  /* On a narrow phone at a large text size the month and year wrap onto two
+     lines, so the Previous and Next arrows always stay inside the panel. */
+  flex: 0 1 auto; min-width: 0; white-space: normal; text-align: center; justify-content: center;
+}
+.picker-cal-title .icon, .picker-cal-head .picker-nav-btn { flex: none; }
+.picker-cal-title .icon { width: 18px; height: 18px; color: var(--accent); }
+@media (hover: hover) { .picker-cal-title:hover:not(:disabled) { background: var(--surface-2); } }
+.picker-cal-title:disabled { cursor: default; color: var(--text); }
+.picker-cal-title:focus-visible { outline: 3px solid var(--focus); outline-offset: 1px; }
+.picker-cal-grid[hidden], .picker-zoom-grid[hidden] { display: none; }
+.picker-zoom-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; padding: 4px 0; }
+.picker-zoom-cell { min-height: 52px; }
+.picker-zoom-cell.is-today:not(.is-selected) { border-color: var(--accent); color: var(--accent); }
+.picker-cell:disabled { opacity: 0.45; cursor: not-allowed; text-decoration: line-through; }
+.picker-nav-btn, .picker-day, .picker-cell, .picker-seg {
+  font: inherit; color: inherit; background: none; border: 2px solid transparent; cursor: pointer;
+}
+/* The body's overflow-wrap: anywhere would split "10" into two lines at large text sizes. */
+.picker-day, .picker-cell, .picker-seg { padding: 0; overflow-wrap: normal; white-space: nowrap; }
+.picker-nav-btn { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; border-radius: 12px; color: var(--accent); }
+.picker-nav-btn:hover { background: var(--surface-2); }
+.picker-nav-btn:disabled { color: var(--muted); opacity: 0.45; cursor: not-allowed; }
+.picker-cal-grid { display: grid; gap: 2px; }
+.picker-cal-row { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2px; }
+.picker-cal-wd { text-align: center; font-size: 0.78rem; font-weight: 700; color: var(--muted); padding: 4px 0; }
+.picker-day {
+  width: 100%; min-height: 44px; border-radius: 999px; font-weight: 600; font-variant-numeric: tabular-nums;
+}
+.picker-day:hover { background: var(--surface-2); }
+.picker-day.is-outside { color: var(--muted); font-weight: 500; }
+.picker-day.is-today { border-color: var(--accent); color: var(--accent); }
+.picker-day.is-selected { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+.picker-day.is-selected:hover { background: var(--accent-hover); }
+.picker-day:disabled { color: var(--border-strong); opacity: 0.5; cursor: not-allowed; background: none; text-decoration: line-through; }
+.picker-foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border); }
+.picker-foot [hidden] { display: none; }
+
+.picker-pop-time { width: 300px; padding: 12px; }
+/* Military time: six 44px hour buttons per row. */
+.picker-pop-time:has(.picker-time-grid.is-24) { width: 340px; }
+.picker-time-preview { margin: 0 0 6px; font-size: 1.35rem; font-weight: 750; text-align: center; font-variant-numeric: tabular-nums; }
+.picker-time-head { margin: 8px 2px 4px; font-size: 0.8rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
+.picker-time-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.picker-time-grid.is-24 { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.picker-cell {
+  min-height: 44px; border-radius: 10px; background: var(--surface-2); font-weight: 650; font-variant-numeric: tabular-nums;
+}
+.picker-cell:hover { border-color: var(--border-strong); }
+.picker-cell.is-selected { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+.picker-period-row { display: flex; justify-content: center; margin-top: 10px; }
+.picker-period-row[hidden] { display: none; }
+.picker-period { display: inline-grid; grid-template-columns: 1fr 1fr; padding: 3px; gap: 3px; border-radius: 12px; background: var(--surface-2); }
+.picker-seg { min-width: 72px; min-height: 44px; border-radius: 10px; font-weight: 700; }
+.picker-seg.is-selected { background: var(--surface); color: var(--accent); border-color: var(--accent); }
+.picker-cell:focus-visible, .picker-seg:focus-visible, .picker-day:focus-visible, .picker-nav-btn:focus-visible { outline: 3px solid var(--focus); outline-offset: 1px; }
+@media print { .picker-pop { display: none !important; } .picker-trigger .icon { display: none; } }
 input[type='file'].input { padding: 8px; }
 
 .inline-fields { display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: flex-start; }
@@ -467,7 +585,16 @@ input[type='file'].input { padding: 8px; }
 .stat-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 120px), 1fr)); gap: 10px; }
 .stat { background: var(--surface-2); border-radius: 12px; padding: 12px; }
 .stat-value { font-size: 1.5rem; font-weight: 750; display: block; }
-.stat-label { color: var(--muted); font-size: 0.9rem; font-weight: 600; }
+.stat-label { color: var(--muted); font-size: 0.9rem; font-weight: 600; overflow-wrap: break-word; -webkit-hyphens: auto; hyphens: auto; }
+.stat-link { display: block; color: inherit; text-decoration: none; border: 2px solid transparent; }
+.stat-link:hover { border-color: var(--border-strong); }
+.stat-link:active { background: var(--track); }
+.stat-attention { background: var(--danger-soft); border-color: var(--danger); }
+.stat-attention .stat-value, .stat-attention .stat-label { color: var(--danger-text); }
+.needs-work { margin: 4px 0 14px; padding: 12px 14px; border-left: 5px solid var(--danger); border-radius: 10px; background: var(--danger-soft); color: var(--danger-text); }
+.needs-work .section-title { display: flex; align-items: center; gap: 8px; margin-top: 0; color: var(--danger-text); }
+.needs-work .muted { color: var(--danger-text); opacity: 0.9; }
+.needs-work a { color: var(--danger-text); font-weight: 700; }
 .simple-list { list-style: none; padding: 0; margin: 0; }
 .simple-list li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; padding: 10px 0; border-bottom: 1px solid var(--border); }
 .simple-list li:last-child { border-bottom: 0; }
@@ -587,6 +714,11 @@ a.mini-day:hover { background: var(--surface-2); }
 .state-picker { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .state-picker .chip span { width: 100%; justify-content: center; border-radius: 12px; }
 .state-picker .chip { display: flex; }
+/* An odd last level (Needs improvement) spans the row. */
+.state-picker .chip:last-child:nth-child(odd) { grid-column: 1 / -1; }
+.state-picker .chip input[value='needs_improvement'] + span { border-color: var(--danger); color: var(--danger-text); }
+.state-picker .chip input[value='needs_improvement']:checked + span { background: var(--danger); border-color: var(--danger); color: var(--on-danger); }
+.state-picker .chip:hover input[value='needs_improvement']:checked + span { background: var(--danger-hover); border-color: var(--danger-hover); }
 
 .video { margin-bottom: 16px; }
 .video-frame { position: relative; aspect-ratio: 16 / 9; background: #000; border-radius: var(--radius); overflow: hidden; }
@@ -614,6 +746,12 @@ a.mini-day:hover { background: var(--surface-2); }
 .history-item { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; padding: 10px 12px; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; margin-bottom: 6px; }
 .history-item .note { flex-basis: 100%; color: var(--muted); font-size: 0.95rem; }
 .rate-row { display: grid; grid-template-columns: minmax(110px, 1fr) 2fr auto; gap: 10px; align-items: center; margin-bottom: 10px; }
+/* One student's training: the drop-down, "working on" rows, and notes. */
+.student-filter { max-width: 360px; }
+.focus-name { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0 10px; min-width: 0; overflow-wrap: anywhere; }
+.focus-facts { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px 12px; min-width: 0; }
+.note-row { align-items: center; }
+.note-body { flex-basis: 100%; margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 
 /* ---------- Settings ---------- */
 
@@ -759,7 +897,7 @@ body.no-nav .topbar { display: none; }
 
 .cal-filter { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; margin: 0 0 12px; flex-wrap: wrap; max-width: 100%; }
 /* A long student name must not push the calendar wider than a phone screen. */
-.cal-filter select { min-width: 0; max-width: 100%; text-overflow: ellipsis; }
+.cal-filter select, .cal-filter .picker { min-width: 0; max-width: 100%; text-overflow: ellipsis; }
 .date-menu-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 16px; }
 .date-menu-actions .btn { flex: 1 1 180px; }
 .date-menu-tasks { max-height: 40vh; overflow-y: auto; }
@@ -835,7 +973,7 @@ body.no-nav .topbar { display: none; }
 .hw-slash { color: var(--muted); }
 .hw-row-total { font-weight: 700; min-width: 4.5em; }
 .hw-add { margin-top: 12px; }
-.hw-add select { flex: 1 1 14em; min-width: 0; max-width: 100%; }
+.hw-add select, .hw-add .picker { flex: 1 1 14em; min-width: 0; max-width: 100%; }
 .hw-total { font-size: 1.1rem; margin: 12px 0 0; }
 .print-only { display: none; }
 

@@ -2,6 +2,7 @@
 // Small shared pieces used by several screens.
 import { h } from '../lib/dom.js';
 import { icon } from './icons.js';
+import { PROGRESS_SUMMARY_ORDER, progressLabel } from '../lib/validate.js';
 
 /** @param {string} href @param {string} label */
 export function backLink(href, label) {
@@ -67,4 +68,22 @@ export function sampleBanner(message) {
     icon('alert'),
     h('p', null, message || "Sample content. Replace it with your trainer's video and instructions, then mark it as verified."),
   );
+}
+
+/**
+ * Commands counted by progress level, strongest first. Each count opens the
+ * Library filtered to that level. "Needs improvement" stands out when used.
+ * @param {Record<string, number>} counts from countProgress()
+ */
+export function progressStats(counts) {
+  return h('div', { class: 'stat-row progress-stats' },
+    PROGRESS_SUMMARY_ORDER.map((id) => {
+      const n = counts[id] || 0;
+      return h('a', {
+        class: ['stat', 'stat-link', id === 'needs_improvement' && n > 0 ? 'stat-attention' : null],
+        href: `#/training?show=${id}`,
+        'data-progress-count': id,
+        'aria-label': `${n} ${n === 1 ? 'command' : 'commands'} ${progressLabel(id).toLowerCase()}. Show them in the Library.`,
+      }, h('span', { class: 'stat-value' }, String(n)), h('span', { class: 'stat-label' }, progressLabel(id)));
+    }));
 }
