@@ -16,6 +16,7 @@ import { roleLabel } from '../../lib/validate.js';
 import { showRecoveryCode } from './login.js';
 import { changePasswordDialog } from './profile.js';
 import { emailReady } from '../../lib/email.js';
+import { applyDisplaySettings, nearestTextSize, TEXT_SCALE_PRESETS } from '../display.js';
 
 /** Saves a Blob as a file download. @param {Blob} blob @param {string} name */
 export function downloadBlob(blob, name) {
@@ -95,16 +96,46 @@ export async function settingsView(ctx) {
   );
 
   // --- Display
+  // Text size: the named sizes, plus a 0 to 100 slider for anything in between.
+  const presets = /** @type {Record<string, number>} */ (TEXT_SCALE_PRESETS);
+  const scaleNow = typeof settings.textScale === 'number' ? settings.textScale : (presets[settings.textSize] ?? 50);
+  const scaleValue = h('output', { for: 'text-scale', 'data-text-scale-value': '' }, String(scaleNow));
+  const sizeChips = chipGroup({
+    name: 'textSize', legend: 'Text size', value: settings.textSize,
+    options: [
+      { value: 'xsmall', label: 'Extra small' }, { value: 'small', label: 'Small' }, { value: 'normal', label: 'Normal' },
+      { value: 'large', label: 'Large' }, { value: 'xlarge', label: 'Extra large' },
+    ],
+    onChange: (v) => {
+      scaleInput.value = String(presets[v]);
+      scaleValue.textContent = scaleInput.value;
+      save({ textSize: v, textScale: null }, 'Text size updated');
+    },
+  });
+  const scaleInput = h('input', {
+    type: 'range', id: 'text-scale', name: 'textScale', min: '0', max: '100', step: '1', value: String(scaleNow),
+    style: { width: '100%', maxWidth: '320px' },
+    // Live preview while dragging; saved when let go.
+    onInput: () => {
+      scaleValue.textContent = scaleInput.value;
+      applyDisplaySettings({ ...app.settings, textScale: Number(scaleInput.value) });
+    },
+    onChange: () => {
+      const v = Number(scaleInput.value);
+      const size = nearestTextSize(v);
+      for (const r of sizeChips.querySelectorAll('input')) r.checked = r.value === size;
+      save({ textScale: v, textSize: size }, 'Text size updated');
+    },
+  });
+  const scaleField = h('div', { class: 'field', 'data-field': 'textScale' },
+    h('label', { class: 'field-label', for: 'text-scale' }, 'Fine-tune text size (0 to 100): ', scaleValue),
+    scaleInput,
+    h('p', { class: 'field-hint' }, '50 is Normal. Lower is smaller, higher is bigger.'),
+  );
   const displayCard = h('section', { class: 'card settings-section', 'aria-labelledby': 'display-h' },
     h('h2', { id: 'display-h' }, 'Display'),
-    chipGroup({
-      name: 'textSize', legend: 'Text size', value: settings.textSize,
-      options: [
-        { value: 'xsmall', label: 'Extra small' }, { value: 'small', label: 'Small' }, { value: 'normal', label: 'Normal' },
-        { value: 'large', label: 'Large' }, { value: 'xlarge', label: 'Extra large' },
-      ],
-      onChange: (v) => save({ textSize: v }, 'Text size updated'),
-    }),
+    sizeChips,
+    scaleField,
     chipGroup({
       name: 'theme', legend: 'Colors', value: settings.theme,
       options: [{ value: 'system', label: 'Match this device' }, { value: 'light', label: 'Light' }, { value: 'dark', label: 'Dark' }],
@@ -274,7 +305,7 @@ export async function settingsView(ctx) {
         : null,
       h('button', { type: 'button', class: 'btn btn-secondary', onClick: () => app.signOut() }, icon('logout'), 'Sign out'),
     ),
-    teacher ? h('p', { class: 'muted small' }, h('a', { href: '#/people' }, 'Add students and teachers, or give someone a new PIN')) : h('p', { class: 'muted small' }, 'Other settings are managed by your teacher.'),
+    teacher ? h('p', { class: 'muted small' }, h('a', { href: '#/people' }, "Add students and teachers, or reset someone's password")) : h('p', { class: 'muted small' }, 'Other settings are managed by your teacher.'),
   );
 
   // --- Email for "Forgot your password?" (teachers)
@@ -298,7 +329,7 @@ export async function settingsView(ctx) {
       ctx.refresh();
     },
   },
-    h('p', { class: 'muted small' }, 'Lets people who forget their password get a code by email. Uses a free EmailJS account (emailjs.com); see the setup guide. Leave blank to have people ask a teacher for a new PIN instead.'),
+    h('p', { class: 'muted small' }, 'Lets people who forget their password get a code by email. Uses a free EmailJS account (emailjs.com); see the setup guide. Leave blank to have people ask a teacher to reset their password instead.'),
     h('p', { 'data-email-status': emailReady(settings) ? 'on' : 'off' }, h('strong', null, 'Status: '), emailReady(settings) ? 'Set up' : 'Not set up'),
     field({ name: 'emailServiceId', label: 'EmailJS Service ID', control: emailFields.emailServiceId, hint: 'Looks like service_abc123.' }),
     field({ name: 'emailTemplateId', label: 'EmailJS Template ID', control: emailFields.emailTemplateId, hint: 'Looks like template_abc123.' }),

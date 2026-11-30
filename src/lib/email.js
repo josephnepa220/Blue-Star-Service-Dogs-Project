@@ -17,7 +17,7 @@ export function emailReady(settings) {
  * @param {any} settings @param {{to:string, name:string, code:string, minutes:number}} msg
  */
 export async function sendResetCode(settings, { to, name, code, minutes }) {
-  if (!emailReady(settings)) throw new Error('Email is not set up on this device yet. Ask your teacher for a new PIN.');
+  if (!emailReady(settings)) throw new Error('Email is not set up on this device yet. Ask your teacher to reset your password.');
   let res;
   try {
     res = await fetch(EMAILJS_URL, {
@@ -34,6 +34,6 @@ export async function sendResetCode(settings, { to, name, code, minutes }) {
     throw new Error('The email could not be sent. Check that this device is connected to the internet, then try again.');
   }
   if (!res.ok) {
-    throw new Error(`The email could not be sent (error ${res.status}). A teacher can check the email details in Settings, or give you a new PIN.`);
+    throw new Error(`The email could not be sent (error ${res.status}). A teacher can check the email details in Settings, or reset your password.`);
   }
 }

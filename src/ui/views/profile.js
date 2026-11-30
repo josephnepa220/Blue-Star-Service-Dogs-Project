@@ -1,11 +1,11 @@
 // @ts-check
 // A person's profile: photo, name, then the dogs they work with. Everyone can
 // open their own (#/profile) to change their photo, email, and password.
-// Teachers can open anyone's (#/profile/<id>) to choose their dogs, give a
-// new PIN, or edit their name and email.
+// Teachers can open anyone's (#/profile/<id>) to choose their dogs, reset
+// their password, or edit their name and email.
 import { h } from '../../lib/dom.js';
 import { icon } from '../icons.js';
-import { field, textInput, showErrors } from '../forms.js';
+import { field, textInput, showErrors, showPasswordToggle } from '../forms.js';
 import { openDialog } from '../dialog.js';
 import { toast, toastError } from '../toast.js';
 import { backLink, avatar, photoToDataUrl } from '../common.js';
@@ -114,7 +114,7 @@ export async function profileView(ctx) {
       : 'Signs in with their own password.'),
     h('div', { class: 'button-row' },
       self ? h('button', { type: 'button', class: 'btn btn-secondary', onClick: () => changePasswordDialog(app) }, icon('lock'), 'Change my password') : null,
-      teacher && !self ? h('button', { type: 'button', class: 'btn btn-secondary', onClick: async () => { if (await resetPinDialog(app, person)) ctx.refresh(); } }, icon('lock'), 'Give a new PIN') : null,
+      teacher && !self ? h('button', { type: 'button', class: 'btn btn-secondary', 'data-action': 'reset-password', onClick: async () => { if (await resetPinDialog(app, person)) ctx.refresh(); } }, icon('lock'), 'Reset password') : null,
       person.role === 'student' ? h('a', { class: 'btn btn-secondary', href: `#/progress/student/${encodeURIComponent(person.id)}` }, icon('progress'), 'See progress') : null,
     ),
   );
@@ -145,11 +145,10 @@ export async function changePasswordDialog(app) {
   const make = (/** @type {string} */ ac) => h('input', { type: 'password', class: 'input', autocomplete: ac, maxlength: 64 });
   const current = make('current-password');
   const next = make('new-password');
-  const again = make('new-password');
   const form = h('div', { class: 'form' },
     field({ name: 'currentPassword', label: 'Current password', control: current }),
     field({ name: 'password', label: 'New password', control: next, hint: `At least ${MIN_PASSWORD} characters.` }),
-    field({ name: 'passwordConfirm', label: 'Type the new password again', control: again }),
+    showPasswordToggle(current, next),
   );
   await openDialog({
     title: 'Change my password',
@@ -158,7 +157,7 @@ export async function changePasswordDialog(app) {
     onAction: async (value) => {
       if (!value) return true;
       try {
-        await app.repo.changeOwnPassword(current.value, next.value, again.value);
+        await app.repo.changeOwnPassword(current.value, next.value);
         toast('Password changed');
         return true;
       } catch (err) {

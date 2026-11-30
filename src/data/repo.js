@@ -18,6 +18,8 @@ export const DEFAULT_SETTINGS = Object.freeze({
   id: 'app',
   activeDogId: null,
   textSize: 'normal',
+  /** Text-size slider, 0 to 100 (50 is Normal). Null uses textSize. */
+  textScale: null,
   theme: 'system',
   firstDayOfWeek: 0,
   hour12: true,

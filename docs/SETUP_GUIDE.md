@@ -28,7 +28,7 @@ A new device already has two **demo accounts** so you can try the app straight a
 - **The first time**, a person signs in with the one-time PIN from their teacher. The app then asks them to choose their own password (at least 6 characters) and, if they like, an email address. After that they always use the password; the PIN stops working.
 - Five wrong tries lock that sign-in name for one minute.
 - The app signs people out after 30 minutes without use, or after 12 hours. Press **Sign out** at the top when you hand the tablet to someone else.
-- **Forgot your password?** If email is set up (section 9) and the person has an email address saved, the login screen's **Forgot your password? Get a code by email** sends a 6-digit code. Otherwise a teacher opens **Students**, presses **New PIN** next to the person, and gives them the new one-time PIN. A teacher can also use their recovery code.
+- **Forgot your password?** If email is set up (section 9) and the person has an email address saved, the login screen's **Forgot your password? Get a code by email** sends a 6-digit code. Otherwise a teacher opens **Students**, presses **Reset password** next to the person; the app fills in a one-time PIN and shows it to hand over. A teacher can also use their recovery code.
 
 ## 4. Everyday use
 
@@ -38,7 +38,7 @@ A new device already has two **demo accounts** so you can try the app straight a
 - **Library** has four parts: **Commands** (videos, steps, progress, practice with repetitions and minutes, and a teacher's **Trainer sign-off** once the dog meets the success criteria), **Standard Tasks** (Blue Star's standard task list), **Handler Manual** (a teacher loads the manual file once on each device), and **Weekly Homework** (the weekly sheet, with a Print button).
 - **Training tasks**: when adding a task, choose **Training**, pick the command from the list, and set how many times and/or minutes each day. When the student marks the day done, the app asks how many times and how it went, and adds it to that command's practice log.
 - **Progress**: teachers see the list of students. Tap a student to see their commands grouped by level, then tap a command to see its progress and practice log. **What the levels mean** explains each level. A suggested level appears after a few practices; a teacher confirms it with one tap.
-- **Students** (teachers only) is where you add people, give a new PIN, and make accounts inactive. **Active / Inactive / All** switches which accounts are listed. Tap a name to open their profile: picture, dogs, and email.
+- **Students** (teachers only) is where you add people, reset passwords, and make accounts inactive. **Active / Inactive / All** switches which accounts are listed. Tap a name to open their profile: picture, dogs, and email.
 - **Settings** has larger text, dark colors, the 12-hour or 24-hour clock (every time in the app follows it), extra dogs, your profile picture and password, password reset emails, backups, and more.
 
 ## 5. Open it on a tablet at home

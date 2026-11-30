@@ -1,7 +1,7 @@
 // @ts-check
 // Teachers manage accounts here: add students and teachers with a one-time
-// PIN, give someone a new PIN, choose the dogs each person works with, or turn
-// an account off. Accounts are never deleted, so their task history and
+// PIN, reset someone's password, choose the dogs each person works with, or
+// turn an account off. Accounts are never deleted, so their task history and
 // feedback keep a name. Active/Inactive switches which accounts are listed.
 import { h } from '../../lib/dom.js';
 import { icon } from '../icons.js';
@@ -9,12 +9,44 @@ import { field, textInput, chipGroup, showErrors } from '../forms.js';
 import { openDialog, confirmDialog } from '../dialog.js';
 import { toast, toastError } from '../toast.js';
 import { pageHeader, emptyState, avatar } from '../common.js';
-import { MIN_PIN, MAX_PIN, roleLabel } from '../../lib/validate.js';
+import { MIN_PIN, MAX_PIN, roleLabel, pinProblem } from '../../lib/validate.js';
 
-const pinBox = () => h('input', { type: 'password', class: 'input', autocomplete: 'new-password', inputmode: 'numeric', maxlength: MAX_PIN });
+/** A random 6-digit one-time PIN that passes the PIN rules for any role. */
+export function randomPin() {
+  const n = new Uint32Array(1);
+  for (;;) {
+    crypto.getRandomValues(n);
+    const pin = String(n[0] % 1000000).padStart(6, '0');
+    if (!pinProblem(pin, 'teacher')) return pin;
+  }
+}
+
+/**
+ * The one-time PIN box, already filled with a random PIN the teacher can read
+ * out. It is shown, not hidden, so there is no "type it again" box.
+ */
+function pinBox() {
+  const input = h('input', { type: 'text', class: 'input', autocomplete: 'off', inputmode: 'numeric', maxlength: MAX_PIN, spellcheck: 'false', value: randomPin() });
+  const again = h('button', { type: 'button', class: 'btn btn-ghost btn-small', 'data-action': 'new-pin', onClick: () => { input.value = randomPin(); input.focus(); } }, 'Make a different PIN');
+  return { input, again };
+}
 
 /** "Numbers only, at least 4 digits." for a role. @param {string} role */
-export const pinHint = (role) => `Numbers only, ${role === 'teacher' ? MIN_PIN.teacher : MIN_PIN.student} to ${MAX_PIN} digits. It works once: the person signs in with it and then chooses their own password. Give it to them privately.`;
+export const pinHint = (role) => `Already filled in for you, or type your own: numbers only, ${role === 'teacher' ? MIN_PIN.teacher : MIN_PIN.student} to ${MAX_PIN} digits. It works once: the person signs in with it and then chooses their own password.`;
+
+/** After saving: the sign-in name and PIN to give the person. @param {any} person @param {string} pin */
+async function pinHandout(person, pin) {
+  await openDialog({
+    title: `Give this to ${person.name}`,
+    className: 'pin-handout',
+    body: h('div', null,
+      h('p', null, 'Sign-in name: ', h('strong', { 'data-handout-username': '' }, person.username)),
+      h('p', null, 'One-time PIN:'),
+      h('p', { class: 'recovery-code', 'data-one-time-pin': pin }, pin),
+      h('p', { class: 'muted small' }, `${person.name} picks ${person.role === 'teacher' ? 'Teacher' : 'Student'} on the sign-in screen, signs in with this PIN once, then chooses their own password. The PIN stops working after that.`)),
+    actions: [{ label: 'Done', value: true, variant: 'primary', submit: true }],
+  });
+}
 
 /**
  * Checkboxes for the dogs a person works with.
@@ -48,7 +80,6 @@ async function addPersonDialog(app, presetRole = 'student') {
   const username = textInput({ maxlength: 40, autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false' });
   const email = textInput({ type: 'email', maxlength: 120, autocomplete: 'off', inputmode: 'email', spellcheck: 'false' });
   const pin = pinBox();
-  const pin2 = pinBox();
   const hint = h('span');
   const syncHint = () => { hint.textContent = pinHint(role); };
   syncHint();
@@ -59,14 +90,16 @@ async function addPersonDialog(app, presetRole = 'student') {
       options: [{ value: 'student', label: 'Student' }, { value: 'teacher', label: 'Teacher' }],
       onChange: (v) => { role = /** @type {any} */ (v); syncHint(); },
     }),
-    field({ name: 'name', label: 'Name', control: name }),
+    field({ name: 'name', label: 'Name', control: name, hint: 'Their real name, for example Jane Smith. The app shows this name.' }),
     dogs.el,
     field({ name: 'username', label: 'Sign-in name', control: username, hint: 'For example tjones. Spaces are ignored, so "Joe Blue" signs in as joeblue.' }),
-    field({ name: 'pin', label: 'One-time PIN', control: pin }),
+    field({ name: 'pin', label: 'One-time PIN', control: pin.input }),
     h('p', { class: 'field-hint' }, hint),
-    field({ name: 'pinConfirm', label: 'Type the PIN again', control: pin2 }),
+    pin.again,
     field({ name: 'email', label: 'Email address', control: email, optional: true, hint: 'For "Forgot your password?" codes. The person can add or change it later.' }),
   );
+  /** @type {{person:any, pin:string}} */
+  const added = { person: null, pin: '' };
   const res = await openDialog({
     title: 'Add a person',
     body: form,
@@ -74,10 +107,12 @@ async function addPersonDialog(app, presetRole = 'student') {
     onAction: async (value) => {
       if (!value) return true;
       try {
-        const p = await app.repo.createPerson({ role, name: name.value, username: username.value, pin: pin.value, pinConfirm: pin2.value, email: email.value });
+        const p = await app.repo.createPerson({ role, name: name.value, username: username.value, pin: pin.input.value, email: email.value });
         const dogIds = dogs.value();
         if (dogIds.length) await app.repo.updatePerson(p.id, { dogIds });
         toast(`${roleLabel(p.role)} account added for ${p.name}. Sign-in name: ${p.username}`);
+        added.person = p;
+        added.pin = pin.input.value.trim();
         return true;
       } catch (err) {
         if (err && err.errors) showErrors(form, err.errors);
@@ -86,27 +121,34 @@ async function addPersonDialog(app, presetRole = 'student') {
       }
     },
   });
+  if (added.person) await pinHandout(added.person, added.pin);
   return res === true;
 }
 
-/** @param {any} app @param {any} person */
+/**
+ * Resets someone's password: their password stops working and they get a
+ * one-time PIN (made by the app), which the teacher hands over.
+ * @param {any} app @param {any} person
+ */
 export async function resetPinDialog(app, person) {
   const pin = pinBox();
-  const pin2 = pinBox();
   const form = h('div', { class: 'form' },
-    h('p', null, `Give ${person.name} a new one-time PIN. Their current password stops working. They sign in with the PIN once, then choose a new password.`),
-    field({ name: 'pin', label: 'New one-time PIN', control: pin, hint: pinHint(person.role) }),
-    field({ name: 'pinConfirm', label: 'Type it again', control: pin2 }),
+    h('p', null, `${person.name}'s current password stops working. They sign in once with this one-time PIN, then choose a new password.`),
+    field({ name: 'pin', label: 'One-time PIN', control: pin.input, hint: pinHint(person.role) }),
+    pin.again,
   );
-  return (await openDialog({
-    title: `New PIN for ${person.name}`,
+  /** @type {string|null} */
+  let saved = null;
+  await openDialog({
+    title: `Reset ${person.name}'s password`,
     body: form,
-    actions: [{ label: 'Cancel', value: null }, { label: 'Set PIN', value: true, variant: 'primary', submit: true }],
+    actions: [{ label: 'Cancel', value: null }, { label: 'Reset password', value: true, variant: 'primary', submit: true }],
     onAction: async (value) => {
       if (!value) return true;
       try {
-        await app.repo.resetPin(person.id, pin.value, pin2.value);
-        toast(`New one-time PIN set for ${person.name}`);
+        await app.repo.resetPin(person.id, pin.input.value);
+        saved = pin.input.value.trim();
+        toast(`Password reset for ${person.name}`);
         return true;
       } catch (err) {
         if (err && err.errors) showErrors(form, err.errors);
@@ -114,7 +156,9 @@ export async function resetPinDialog(app, person) {
         return false;
       }
     },
-  })) === true;
+  });
+  if (saved) await pinHandout(person, saved);
+  return !!saved;
 }
 
 const SHOW = [
@@ -152,7 +196,7 @@ export async function peopleView(ctx) {
         ),
       ),
       h('span', { class: 'button-row' },
-        h('button', { type: 'button', class: 'btn btn-secondary btn-small', onClick: async () => { if (await resetPinDialog(app, p)) ctx.refresh(); } }, icon('lock'), 'New PIN'),
+        h('button', { type: 'button', class: 'btn btn-secondary btn-small', 'data-action': 'reset-password', onClick: async () => { if (await resetPinDialog(app, p)) ctx.refresh(); } }, icon('lock'), 'Reset password'),
         p.id !== app.user.id
           ? h('button', {
               type: 'button', class: 'btn btn-secondary btn-small', 'data-action': 'toggle-active',

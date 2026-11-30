@@ -62,13 +62,13 @@ Tick "This content is checked by me or my trainer" to remove the Sample label.
 | Teacher: Joe Blue | `joe blue` (or `joeblue`) | password `124356` |
 | Student: Jessia Blue | `jessia blue` (or `jessiablue`) | one-time PIN `8569` |
 
-Jessia's PIN works once: the first sign-in asks her to choose a password. Joe can give her a new PIN on the **Students** page. Both are marked **Demo**; once your own teacher account works, make them inactive.
+Jessia's PIN works once: the first sign-in asks her to choose a password. Joe can reset her password on the **Students** page. Both are marked **Demo**; once your own teacher account works, make them inactive.
 
 **How signing in works**
 
 1. A teacher adds each person on **Students → Add a person**: name, the dogs they work with, a sign-in name, a **one-time PIN** (numbers only; 4 to 8 digits for students, 6 to 8 for teachers), and optionally an email address. Spaces in sign-in names are ignored.
 2. The person signs in once with that PIN. The app then asks them to **choose their own password** (at least 6 characters, not the PIN and not their sign-in name) and, optionally, an email address. Nothing else opens until they do. From then on the PIN no longer works; they use the password.
-3. **Forgot your password?** on the login screen emails a 6-digit code (valid for 15 minutes, five tries) to the address on the account, then lets the person choose a new password. This needs a free EmailJS account; a teacher fills in three IDs in **Settings → Password reset emails** (see [the setup guide](docs/SETUP_GUIDE.md#9-password-reset-emails)). Without it, a teacher gives the person a new one-time PIN (**New PIN**), which also stops their old password.
+3. **Forgot your password?** on the login screen emails a 6-digit code (valid for 15 minutes, five tries) to the address on the account, then lets the person choose a new password. This needs a free EmailJS account; a teacher fills in three IDs in **Settings → Password reset emails** (see [the setup guide](docs/SETUP_GUIDE.md#9-password-reset-emails)). Without it, a teacher presses **Reset password** on the **Students** page, which gives the person a new one-time PIN and stops their old password.
 4. A teacher who forgets their password can also use their **recovery code** (shown once when the first teacher account is made on a device).
 5. Students choose **Student Login**; teachers choose **Teacher Login**. Picking the wrong one just shows "doesn't match", and choosing Teacher Login never gives a student teacher access.
 6. People are signed out after 30 minutes without use, and after 12 hours at most. Sign out when you finish on a shared tablet.

@@ -242,7 +242,6 @@ async function choosePassword(person, expectPath = '/') {
   assert.equal(h1(), 'Choose your password');
   const password = `${person.username}-trail-${person.pin}`;
   setValue(control('New password'), password);
-  setValue(control('Type it again'), password);
   await rendered(() => $('main form').requestSubmit(), expectPath);
   person.password = password;
 }
@@ -273,11 +272,17 @@ async function addPerson(person, { doubleTap = false, enter = false } = {}) {
   pickRadio('role', person.role, dlg);
   setValue(control('Name', dlg), person.name);
   setValue(control('Sign-in name', dlg), person.username);
+  assert.match(control('One-time PIN', dlg).value, /^\d{6}$/, 'a one-time PIN is already filled in');
   setValue(control('One-time PIN', dlg), person.pin);
-  setValue(control('Type the PIN again', dlg), person.pin);
   const add = byText('button', 'Add account', dlg);
-  const pressEnter = () => control('Type the PIN again', dlg).dispatchEvent(new (win().KeyboardEvent)('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
-  await rendered(() => { if (enter) pressEnter(); else add.click(); if (doubleTap) add.click(); }, '/people');
+  const pressEnter = () => control('One-time PIN', dlg).dispatchEvent(new (win().KeyboardEvent)('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+  if (enter) pressEnter(); else add.click();
+  if (doubleTap) add.click();
+  // The teacher is shown what to hand over: the sign-in name and the PIN.
+  const handout = await waitFor(() => $('dialog[open] [data-one-time-pin]'), { message: 'the PIN to hand over' });
+  assert.equal(handout.dataset.oneTimePin, person.pin);
+  assert.equal(text($('dialog[open] [data-handout-username]')), person.username);
+  await rendered(() => byText('dialog[open] button', 'Done').click(), '/people');
   await dialogClosed();
   assert.ok($(`[data-person="${person.username}"]`), `${person.name} is listed`);
 }
@@ -296,13 +301,11 @@ describe('first run and sign-in', () => {
     setValue(control('Your name'), TEACHER.name);
     setValue(control('Sign-in name'), TEACHER.username);
     setValue(control('Password'), '123456');
-    setValue(control('Type it again'), '123456');
     $('main form').requestSubmit();
     await waitFor(() => /too easy/.test(text($('[data-error-for="password"]'))), { message: 'easy password refused' });
     assert.equal(await app().auth.countUsers(), 0, 'nothing saved');
 
     setValue(control('Password'), TEACHER.pin);
-    setValue(control('Type it again'), TEACHER.pin);
     $('main form').requestSubmit();
     const dlg = await openDialog();
     const code = $('[data-recovery-code]', dlg).dataset.recoveryCode;
@@ -338,7 +341,9 @@ describe('first run and sign-in', () => {
     setValue(control("Your dog's name"), 'Rex');
     setChecked($('input[name="starter"]'), false);
     await rendered(() => $('main form').requestSubmit(), '/');
-    assert.equal(h1(), "Rex's day");
+    assert.equal(h1(), TEACHER.name, 'Home shows the person\'s real name, not their sign-in name');
+    assert.equal(text($('main [data-home-dog]')), 'Rex', 'and the dog\'s name under it');
+    assert.ok(!text($('main .hello')).includes(TEACHER.username), 'the sign-in name is not on Home');
     assert.ok(text(main()).includes('Nothing is scheduled for today.'));
     assert.deepEqual(navLabels(), ['Home', 'Calendar', 'Library', 'Progress', 'Students', 'Settings']);
     assert.ok(text($('#who')).includes('Teacher') && text($('#who')).includes(TEACHER.name), 'header shows who is signed in');
@@ -359,6 +364,7 @@ describe('first run and sign-in', () => {
     state.ids.bravo = users.find((u) => u.username === BRAVO.username).id;
     await signOut();
     assert.equal(h1(), 'Welcome to Blue Star Service Dogs', 'the first screen welcomes, then asks Teacher or Student');
+    assert.ok($('main h1').textContent.includes('Blue Star'), '"Blue Star" never splits across lines');
     assert.deepEqual($$('main [data-login]').map((a) => a.dataset.login), ['teacher', 'student']);
     assert.ok(!$('main form'), 'no sign-in form until a button is chosen');
     await rendered(() => $('main [data-login="teacher"]').click(), '/login');
@@ -648,7 +654,7 @@ describe('feedback and student access', () => {
     assert.ok(text(main()).includes(`Assigned to`) && text(main()).includes(ALPHA.name));
     assert.ok(!$('main select[name="studentId"]'), 'an assigned task needs no student choice');
     setValue($('main textarea[name="body"]'), 'Nice tuck on the back. Shorten the reps.');
-    await rendered(() => byText('main button', 'Send feedback').click());
+    await rendered(() => byText('main button', 'Send comment').click());
     await waitFor(() => $$('.feedback-item').length === 1, { message: 'feedback listed' });
     assert.ok(byText('main button', 'Mark done'), 'feedback does not complete the task');
 
@@ -656,7 +662,7 @@ describe('feedback and student access', () => {
     await go(`/task/${state.breakfastId}?d=${addDays(T, 1)}`);
     setValue($('main select[name="studentId"]'), state.ids.bravo);
     setValue($('main textarea[name="body"]'), 'Bravo: try feeding after the walk.');
-    await rendered(() => byText('main button', 'Send feedback').click());
+    await rendered(() => byText('main button', 'Send comment').click());
     await waitFor(() => $$('.feedback-item').length === 1, { message: 'feedback for Bravo' });
     assert.ok(text($('.feedback-item')).includes(`for ${BRAVO.name}`));
   });
@@ -664,7 +670,9 @@ describe('feedback and student access', () => {
   test('a student sees only their tasks and feedback, and cannot change teacher tasks', async () => {
     await signOut();
     await signIn(ALPHA);
-    assert.ok(text(main()).includes('Feedback from your teacher'), 'student dashboard shows teacher feedback');
+    assert.equal(text($('#fb-home-h')), 'Comments', 'student Home has the same Comments card as teachers');
+    assert.ok($('main [data-home-comments] [data-action="reply"]'), 'each comment has a Reply link');
+    assert.ok($('main [data-action="add-task"]'), 'students can add a task from Home');
     assert.ok(text(main()).includes('Nice tuck on the back'));
 
     await go(`/calendar?view=day&date=${T}`);
@@ -681,7 +689,7 @@ describe('feedback and student access', () => {
     assert.ok(!$$('main button').some((b) => ['Edit', 'Delete', 'Reschedule'].includes(text(b))), 'no edit controls on a teacher task');
     assert.ok(text(main()).includes('only a teacher can change'));
     setValue($('main textarea[name="body"]'), 'Should I use a mat?');
-    await rendered(() => byText('main button', 'Send feedback').click());
+    await rendered(() => byText('main button', 'Send comment').click());
     await waitFor(() => $$('.feedback-item').length === 2, { message: 'student feedback' });
     // A Training task asks how many times and how it went (the homework count).
     byText('main button', 'Mark done').click();
@@ -1124,7 +1132,8 @@ describe('backup and settings', () => {
     await waitFor(() => $('dialog[open]') && text($('dialog[open]')).includes('Replace everything?'), { message: 'confirm dialog' });
     await rendered(() => byText('dialog[open] .dialog-actions button', 'Replace everything').click(), '/login');
     await signIn(TEACHER);
-    assert.equal(h1(), "Rex's day");
+    assert.equal(h1(), TEACHER.name);
+    assert.equal(text($('main [data-home-dog]')), 'Rex');
     const p = await app().repo.getProgress(app().dog.id, 'sit');
     assert.equal(p.state, 'learning');
     assert.equal((await app().repo.listSessions(app().dog.id)).length, 2);
@@ -1195,6 +1204,23 @@ describe('backup and settings', () => {
     await go('/settings');
     pickRadio('textSize', 'normal');
     await waitFor(() => doc().documentElement.dataset.textSize === 'normal', { message: 'text size reset' });
+
+    // The 0 to 100 slider: 0 is 12px, 50 is Normal, 100 is 26px, and it is saved.
+    const slider = control('Fine-tune text size');
+    assert.equal(slider.value, '50', 'Normal sits at 50');
+    setValue(slider, '0');
+    await waitFor(() => px() === 12, { message: `slider 0 gives 12px, got ${px()}` });
+    assert.equal(doc().documentElement.dataset.textSize, 'xsmall', 'small slider sizes keep typing fields at 16px');
+    setValue(slider, '100');
+    await waitFor(() => px() === 26, { message: `slider 100 gives 26px, got ${px()}` });
+    await waitFor(async () => (await app().repo.getSettings()).textScale === 100, { message: 'slider saved' });
+    await loadApp('/settings');
+    assert.equal(px(), 26, 'slider size persists');
+    assert.equal(control('Fine-tune text size').value, '100');
+    assert.ok($('input[name="textSize"][value="xlarge"]').checked, 'the closest named size is ticked');
+    pickRadio('textSize', 'normal');
+    await waitFor(() => px() === 18, { message: 'a named size replaces the slider size' });
+    assert.equal(control('Fine-tune text size').value, '50');
   });
 
   test('missing records show a recoverable screen instead of breaking', async () => {
@@ -1494,7 +1520,6 @@ describe('danger zone', () => {
     setValue(control('Your name'), TEACHER.name);
     setValue(control('Sign-in name'), TEACHER.username);
     setValue(control('Password'), TEACHER.pin);
-    setValue(control('Type it again'), TEACHER.pin);
     $('main form').requestSubmit();
     const dlg = await openDialog();
     setChecked($('input[name="saved"]', dlg), true);
@@ -2613,15 +2638,19 @@ describe("Blue Star's notes", () => {
     assert.equal(h1(), 'Choose your password', 'other pages wait until the password is set');
     assert.deepEqual(audit(), []);
     setValue(control('New password'), JESSIA.pin);
-    setValue(control('Type it again'), JESSIA.pin);
     $('main form').requestSubmit();
     await waitFor(() => text($('[data-error-for="password"]')), { message: 'too short / same as PIN' });
     setValue(control('New password'), 'lake-shore-7');
-    setValue(control('Type it again'), 'lake-shore-7');
-    setValue(control('Email address'), 'jessia@example.com');
+    assert.ok(!$$('main label').some((l) => text(l).startsWith('Email address')), 'no email box while reset emails are not set up');
+    setChecked($('main [data-action="show-password"]'), true);
+    assert.equal(control('New password').type, 'text', 'Show password shows what was typed');
     await rendered(() => $('main form').requestSubmit(), '/calendar');
     JESSIA.password = 'lake-shore-7';
     assert.ok(text($('#who')).includes('Jessia Blue'), 'then the page she tried to open, signed in');
+    // Her email for "Forgot your password?" goes on My profile.
+    await go('/profile');
+    setValue(control('Email address'), 'jessia@example.com');
+    await rendered(() => byText('main button', 'Save details').click());
     assert.equal((await app().db.get('users', ids.jessia)).email, 'jessia@example.com');
     await signOut();
     const msg = await failedSignIn('student', JESSIA.username, JESSIA.pin);
@@ -2642,7 +2671,9 @@ describe("Blue Star's notes", () => {
 
   test('Forgot your password: a code by email, then a new password', async () => {
     await openLogin('student');
-    await rendered(() => $('[data-action="forgot"]').click(), '/forgot');
+    assert.ok(text($('[data-forgot-help]')).includes('Ask your teacher to reset it'), 'the login says what to do');
+    assert.ok(!$('[data-action="forgot"]'), 'no email link while email is not set up');
+    await go('/forgot?as=student');
     assert.ok($('[data-state="no-email"]'), 'without email details, it says to ask a teacher');
     // A teacher fills in the EmailJS details in Settings.
     await signIn(JOE);
@@ -2664,7 +2695,8 @@ describe("Blue Star's notes", () => {
       return realFetch(url, opts);
     };
     try {
-      await go('/forgot?as=student');
+      await openLogin('student');
+      await rendered(() => $('[data-action="forgot"]').click(), '/forgot');
       setValue(control('Sign-in name'), 'jessia blue');
       byText('main button', 'Email me a code').click();
       await waitFor(() => !$('[data-step="code"]').hidden, { message: 'code step' });
@@ -2677,7 +2709,6 @@ describe("Blue Star's notes", () => {
       assert.ok(!text(main()).includes(code), 'the code is never shown on screen');
       setValue(control('Code from the email'), code);
       setValue(control('New password'), 'pine-ridge-4');
-      setValue(control('Type it again'), 'pine-ridge-4');
       await rendered(() => $('[data-step="code"]').requestSubmit(), '/login');
     } finally {
       win().fetch = realFetch;

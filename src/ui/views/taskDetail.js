@@ -251,7 +251,7 @@ export async function taskDetailView(ctx) {
   const aboutSelect = teacher && !task.assigneeId && students.length
     ? selectInput([{ value: '', label: 'Everyone on this task' }, ...students.map((/** @type {any} */ s) => ({ value: s.id, label: s.name }))])
     : null;
-  const sendButton = h('button', { type: 'submit', class: 'btn btn-primary' }, icon('message'), 'Send feedback');
+  const sendButton = h('button', { type: 'submit', class: 'btn btn-primary' }, icon('message'), 'Send comment');
   let sending = false;
   const feedbackForm = h('form', {
     class: 'form feedback-form',
@@ -265,7 +265,7 @@ export async function taskDetailView(ctx) {
       try {
         await repo.addFeedback({ taskId: task.id, occurrenceDate: occ.originalDate, studentId: aboutSelect ? aboutSelect.value || null : null, body: feedbackInput.value });
         feedbackInput.value = '';
-        toast('Feedback sent');
+        toast('Comment sent');
         ctx.refresh({ focusSelector: '#fb-h' });
       } catch (err) {
         // Unlock only after a failure; on success the card is redrawn.
@@ -277,18 +277,18 @@ export async function taskDetailView(ctx) {
       }
     },
   },
-    aboutSelect ? field({ name: 'studentId', label: 'Feedback for', control: aboutSelect, hint: 'Pick one student to keep it private between you and them.' }) : null,
+    aboutSelect ? field({ name: 'studentId', label: 'Comment for', control: aboutSelect, hint: 'Pick one student to keep it private between you and them.' }) : null,
     field({
       name: 'body',
-      label: teacher ? `Feedback for ${formatDate(occ.originalDate, { weekday: 'long', month: 'short', day: 'numeric' })}` : 'Your feedback or question for your teacher',
+      label: teacher ? `Comment for ${formatDate(occ.originalDate, { weekday: 'long', month: 'short', day: 'numeric' })}` : 'Your comment or question for your teacher',
       control: feedbackInput,
-      hint: teacher ? 'Students see feedback meant for them on this task.' : 'Only teachers and you can see what you write here.',
+      hint: teacher ? 'Students see comments meant for them on this task.' : 'Only teachers and you can see what you write here.',
     }),
     h('p', { class: 'field-error form-error-summary', role: 'alert' }),
     h('div', { class: 'button-row' }, sendButton),
   );
   const feedbackSection = h('section', { class: 'card', 'aria-labelledby': 'fb-h' },
-    h('h2', { id: 'fb-h', tabindex: '-1' }, `Feedback${feedback.length ? ` (${feedback.length})` : ''}`),
+    h('h2', { id: 'fb-h', tabindex: '-1' }, `Comments${feedback.length ? ` (${feedback.length})` : ''}`),
     feedback.length
       ? h('ul', { class: 'feedback-list' }, feedback.map((/** @type {any} */ f) =>
           h('li', { class: ['feedback-item', `from-${f.authorRole}`], 'data-feedback': f.id },
@@ -302,7 +302,7 @@ export async function taskDetailView(ctx) {
             ),
             h('p', { class: 'pre feedback-body' }, f.body),
           )))
-      : h('p', { class: 'muted' }, teacher ? 'No feedback yet. Leave a note for the student about how this went.' : 'No feedback yet.'),
+      : h('p', { class: 'muted' }, teacher ? 'No comments yet. Leave a note for the student about how this went.' : 'No comments yet. Write one below; your teacher sees it.'),
     archived ? null : feedbackForm,
   );
 

@@ -166,7 +166,7 @@ async function boot() {
        */
       async startEmailReset(username) {
         const settings = await rawRepo.getSettings();
-        if (!emailReady(settings)) throw new Error('Email is not set up on this device yet. Ask your teacher for a new PIN.');
+        if (!emailReady(settings)) throw new Error('Email is not set up on this device yet. Ask your teacher to reset your password.');
         const target = await accounts.startEmailReset(username);
         if (!target) return null;
         await sendResetCode(settings, { ...target, minutes: RESET_CODE_MINUTES });

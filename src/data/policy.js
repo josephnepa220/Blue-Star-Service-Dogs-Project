@@ -30,7 +30,7 @@ export const PERMISSIONS = {
 };
 
 /** Settings any signed-in person may change on a shared device. */
-export const DISPLAY_SETTING_KEYS = ['textSize', 'theme', 'hour12', 'firstDayOfWeek', 'activeDogId'];
+export const DISPLAY_SETTING_KEYS = ['textSize', 'textScale', 'theme', 'hour12', 'firstDayOfWeek', 'activeDogId'];
 
 /** @param {any} user @param {string} action */
 export function can(user, action) {

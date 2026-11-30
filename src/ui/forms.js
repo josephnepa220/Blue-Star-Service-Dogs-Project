@@ -81,3 +81,13 @@ export const textArea = (attrs = {}) => h('textarea', { class: 'input textarea',
  */
 export const selectInput = (options, attrs = {}) =>
   h('select', { class: 'input', ...attrs }, options.map((o) => h('option', { value: o.value }, o.label)));
+
+/**
+ * A "Show password" tick box, so a person can check what they typed instead of
+ * typing it twice. @param {...HTMLInputElement} inputs
+ */
+export function showPasswordToggle(...inputs) {
+  const box = h('input', { type: 'checkbox', 'data-action': 'show-password' });
+  box.addEventListener('change', () => { for (const i of inputs) i.type = box.checked ? 'text' : 'password'; });
+  return h('label', { class: 'checkbox' }, box, h('span', null, 'Show password'));
+}

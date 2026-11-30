@@ -31,7 +31,7 @@ export async function taskFormView(ctx) {
     task = await repo.getTask(params.id);
     if (!task || task.archivedAt) return missing('Task not found', 'This task no longer exists.', '#/calendar', 'Go to Calendar');
     if (!(await repo.taskAbilities(task)).manage) {
-      return missing('Only a teacher can change this task', 'This task was set up by a teacher. You can still tick it off and leave feedback on it.', `#/task/${encodeURIComponent(task.id)}`, 'Back to task');
+      return missing('Only a teacher can change this task', 'This task was set up by a teacher. You can still tick it off and leave a comment on it.', `#/task/${encodeURIComponent(task.id)}`, 'Back to task');
     }
     if (isValidDate(query.d)) occ = await repo.getOccurrence(task.id, query.d);
     if (!task.recurrence) scope = 'all';
