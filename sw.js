@@ -1,7 +1,7 @@
 // Service worker: lets the app open without internet after the first visit.
 // Network first (so updates appear right away), cached copy when offline.
 // Bump CACHE when the file list changes.
-const CACHE = 'sdc-v9-1';
+const CACHE = 'sdc-v9-2';
 
 const SHELL = [
   './',
@@ -13,6 +13,8 @@ const SHELL = [
   'assets/icon-192.png',
   'assets/icon-512.png',
   'assets/icon-maskable-512.png',
+  'assets/fonts/geist-latin.woff2',
+  'assets/fonts/geist-latin-ext.woff2',
   'src/main.js',
   'src/content/seed.json',
   'src/content/blue-star.json',
