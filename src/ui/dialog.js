@@ -2,6 +2,7 @@
 // Modal dialogs built on the native <dialog> element (focus trapping and
 // Escape-to-close come from the browser).
 import { h, uid } from '../lib/dom.js';
+import { pickersSupported } from './pickers.js';
 
 /**
  * @typedef {{label:string, value:any, variant?:'primary'|'danger'|'secondary', submit?:boolean}} DialogAction
@@ -81,7 +82,11 @@ export function openDialog({ title, body, actions, onAction, className, dismissi
     });
     dialog.appendChild(form);
     dialog.addEventListener('cancel', (e) => { e.preventDefault(); if (dismissible) finish(null); });
-    dialog.addEventListener('click', (e) => { if (dismissible && e.target === dialog) finish(null); });
+    // A tap on the backdrop that only closes an open picker panel must not close the dialog too.
+    let pickerOpenAtPress = false;
+    // Browsers without popovers keep plain controls and don't know :popover-open.
+    if (pickersSupported) dialog.addEventListener('pointerdown', () => { pickerOpenAtPress = !!dialog.querySelector('.picker-pop:popover-open'); }, true);
+    dialog.addEventListener('click', (e) => { if (dismissible && e.target === dialog && !pickerOpenAtPress) finish(null); });
     // Some browsers close a dialog on a repeated Escape even when the cancel
     // event is stopped. Treat that as Cancel, or reopen a dialog that must
     // be answered.

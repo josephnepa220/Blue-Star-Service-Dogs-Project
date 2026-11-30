@@ -255,6 +255,55 @@ describe('repository: training', () => {
     await assert.rejects(() => repo.logSession(dog.id, 'sit', { practicedOn: addDays(TODAY, 1), result: 'good' }), /future/);
   }));
 
+  test('Needs improvement is saved like any level, and unknown levels are still refused', () => withRepo(async (repo, db) => {
+    await ensureSeed(repo);
+    const dog = await repo.saveDog({ name: 'Rex' });
+    await repo.updateProgress(dog.id, 'sit', { state: 'mastered', notes: 'Solid', isFavorite: true });
+    const saved = await repo.updateProgress(dog.id, 'sit', { state: 'needs_improvement' });
+    assert.equal(saved.state, 'needs_improvement');
+    assert.equal(saved.notes, 'Solid', 'notes are kept');
+    assert.equal(saved.isFavorite, true, 'the favorite is kept');
+    assert.equal((await repo.getProgress(dog.id, 'sit')).state, 'needs_improvement');
+    assert.equal((await repo.progressMap(dog.id)).get('sit').state, 'needs_improvement');
+    // Stored under the same field and record as every other level.
+    const raw = (await db.getAll('commandProgress')).filter((p) => p.commandId === 'sit');
+    assert.equal(raw.length, 1, 'one record per command');
+    assert.equal(raw[0].state, 'needs_improvement');
+    for (const bad of ['expert', 'Needs improvement', 'needs-improvement', '', null, 3]) {
+      await assert.rejects(() => repo.updateProgress(dog.id, 'sit', { state: bad }), /progress level/, String(bad));
+    }
+    assert.equal((await repo.getProgress(dog.id, 'sit')).state, 'needs_improvement', 'a refused level changes nothing');
+    // Logging practice never moves it, as with the other levels.
+    await repo.logSession(dog.id, 'sit', { practicedOn: TODAY, result: 'good' });
+    assert.equal((await repo.getProgress(dog.id, 'sit')).state, 'needs_improvement');
+    await repo.updateProgress(dog.id, 'sit', { state: 'practicing' });
+    assert.equal((await repo.getProgress(dog.id, 'sit')).state, 'practicing', 'and it can move back');
+  }));
+
+  test('the date next to a training note moves only when the note text changes', () => withRepo(async (repo) => {
+    await ensureSeed(repo);
+    const dog = await repo.saveDog({ name: 'Rex' });
+    try {
+      setNow(`${addDays(TODAY, -20)}T09:00:00`);
+      const first = await repo.updateProgress(dog.id, 'heel', { state: 'learning', notes: 'Forges ahead on turns.' });
+      assert.ok(first.notesUpdatedAt, 'writing a note dates it');
+      const noteDate = first.notesUpdatedAt;
+      setNow(`${addDays(TODAY, -2)}T09:00:00`);
+      // A star, a level change and saving the same text again leave the note's date alone.
+      await repo.updateProgress(dog.id, 'heel', { isFavorite: true });
+      await repo.updateProgress(dog.id, 'heel', { state: 'needs_improvement' });
+      const same = await repo.updateProgress(dog.id, 'heel', { notes: ' Forges ahead on turns. ' });
+      assert.equal(same.notesUpdatedAt, noteDate);
+      assert.ok(same.updatedAt > noteDate, 'the record itself still shows a change');
+      assert.equal((await repo.progressMap(dog.id)).get('heel').notesUpdatedAt, noteDate, 'Progress shows the note\'s own date');
+      // Editing the text dates it again.
+      const edited = await repo.updateProgress(dog.id, 'heel', { notes: 'Better on left turns.' });
+      assert.equal(edited.notesUpdatedAt, edited.updatedAt);
+    } finally {
+      setNow(null);
+    }
+  }));
+
   test('stored video files are saved, replaced, and deleted with the command', () => withRepo(async (repo, db) => {
     await ensureSeed(repo);
     const dog = await repo.saveDog({ name: 'Rex' });
@@ -325,6 +374,42 @@ describe('backup', () => {
       const sit = await repo.getCommand('sit');
       const asset = await repo.getVideoAsset(sit.video.assetId);
       assert.deepEqual([...new Uint8Array(await asset.blob.arrayBuffer())], [9, 8, 7, 6]);
+    });
+  });
+
+  test('a Needs improvement level survives export and import, by replace and by merge', async () => {
+    let exported;
+    let dogId;
+    await withRepo(async (repo, db) => {
+      await ensureSeed(repo);
+      const dog = await repo.saveDog({ name: 'Rex' });
+      dogId = dog.id;
+      await repo.updateProgress(dog.id, 'sit', { state: 'needs_improvement', notes: 'Breaks the sit when a cart goes by' });
+      await repo.updateProgress(dog.id, 'down', { state: 'mastered' });
+      exported = JSON.parse(JSON.stringify(await buildExport(db)));
+      assert.ok(validateBackup(exported).ok, 'the backup with the new level is valid');
+      const rec = exported.stores.commandProgress.find((p) => p.commandId === 'sit');
+      assert.equal(rec.state, 'needs_improvement', 'written to the file under the usual field');
+    });
+    await withRepo(async (repo, db) => {
+      const preview = await previewImport(db, exported, 'replace');
+      assert.equal(preview.commandProgress.added, 2);
+      await importBackup(db, exported, 'replace');
+      const p = await repo.getProgress(dogId, 'sit');
+      assert.equal(p.state, 'needs_improvement');
+      assert.equal(p.notes, 'Breaks the sit when a cart goes by');
+      assert.equal((await repo.getProgress(dogId, 'down')).state, 'mastered');
+    });
+    await withRepo(async (repo, db) => {
+      // A device with an older copy of the same record takes the backup's level.
+      await ensureSeed(repo);
+      await importBackup(db, exported, 'replace');
+      setNow(`${TODAY}T09:00:00`);
+      await repo.updateProgress(dogId, 'sit', { state: 'learning' });
+      await importBackup(db, exported, 'merge');
+      assert.equal((await repo.getProgress(dogId, 'sit')).state, 'needs_improvement', 'the newer copy wins');
+      const again = JSON.parse(JSON.stringify(await buildExport(db)));
+      assert.equal(again.stores.commandProgress.find((x) => x.commandId === 'sit').state, 'needs_improvement', 'and a second export still has it');
     });
   });
 
@@ -534,6 +619,14 @@ describe('training program', () => {
     assert.equal(none.reps, null);
     const history = await repo.getHistory(dog.id, TODAY, TODAY);
     assert.ok(history.some((x) => x.reps === 8 && x.loggedBy === 'u1'));
+  }));
+
+  test('history says who marked each care day, so Progress can show one student', () => withRepo(async (repo) => {
+    const { dog, task } = await dogWithTask(repo, { startDate: addDays(TODAY, -1) });
+    await repo.setStatus(task.id, addDays(TODAY, -1), 'completed', '', { completedBy: 'u1' });
+    await repo.setStatus(task.id, TODAY, 'skipped');
+    const care = (await repo.getHistory(dog.id, addDays(TODAY, -1), TODAY)).filter((x) => x.kind === 'care');
+    assert.deepEqual(care.map((x) => [x.date, x.completedBy]), [[TODAY, null], [addDays(TODAY, -1), 'u1']], 'a mark with no account says null');
   }));
 
   test('a sign-off records the teacher and never changes progress', () => withRepo(async (repo) => {

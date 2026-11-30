@@ -345,7 +345,10 @@ export function createAccounts(db) {
       let stored = u;
       if (viaPassword && pw && pw.legacy) {
         // An account from before one-time PINs: its PIN becomes its password.
-        stored = { ...without(u, PIN_KEYS), passwordHash: pw.hash, passwordSalt: pw.salt, passwordIterations: pw.iterations, updatedAt: nowIso() };
+        // The old PIN fields stay (they hold the same secret), so the account
+        // still signs in if the device goes back to the version before
+        // one-time PINs. A new password or a new PIN replaces both.
+        stored = { ...u, passwordHash: pw.hash, passwordSalt: pw.salt, passwordIterations: pw.iterations, updatedAt: nowIso() };
         await db.put('users', stored);
       }
       const ts = nowIso();

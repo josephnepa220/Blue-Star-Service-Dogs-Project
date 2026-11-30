@@ -2,10 +2,14 @@
 import { describe, test, assert } from './runner.js';
 import {
   addDays, diffDays, weekday, addMonths, startOfWeek, monthGrid, dateRange, isValidDate, isValidTime,
-  toLocalIso, isoToLocalDate, localDateOf, formatTime, daysInMonth, compare, relativeDay,
+  toLocalIso, isoToLocalDate, localDateOf, formatTime, formatIsoTime, daysInMonth, compare, relativeDay,
 } from '../src/lib/dates.js';
 import { isOccurrence, occurrenceDates, buildOccurrences, describeRecurrence } from '../src/lib/recurrence.js';
-import { validateTask, validateSession, validateCommand, validateDog, lines, CARE_ITEM_IDS, MANUAL_PREVENTION_RULE } from '../src/lib/validate.js';
+import {
+  validateTask, validateSession, validateCommand, validateDog, lines, CARE_ITEM_IDS, MANUAL_PREVENTION_RULE,
+  PROGRESS_STATES, PROGRESS_SUMMARY_ORDER, progressLabel, progressBadgeClass, countProgress,
+} from '../src/lib/validate.js';
+import { progressStats } from '../src/ui/common.js';
 import { preventionTask, starterRoutine } from '../src/data/seed.js';
 import { parseVideoInput, mediaErrorMessage, formatBytes, embedUrl } from '../src/lib/video.js';
 import { setNow } from '../src/lib/clock.js';
@@ -86,6 +90,21 @@ describe('dates', () => {
     assert.equal(formatTime('12:30', true), '12:30 PM');
     assert.equal(formatTime('13:05', false), '13:05');
     assert.equal(formatTime(null), '');
+  });
+  test('military time (24-hour) formatting keeps two-digit hours and no AM or PM', () => {
+    assert.equal(formatTime('14:30', false), '14:30');
+    assert.equal(formatTime('00:00', false), '00:00', 'midnight');
+    assert.equal(formatTime('00:05', false), '00:05');
+    assert.equal(formatTime('09:05', false), '09:05', 'morning hours keep their leading zero');
+    assert.equal(formatTime('12:00', false), '12:00', 'noon');
+    assert.equal(formatTime('23:59', false), '23:59');
+    assert.equal(formatTime('', false), '');
+    assert.equal(formatTime(undefined, false), '');
+    assert.equal(formatTime('14:30'), '2:30 PM', '12-hour is the default');
+    const iso = toLocalIso(new Date(2026, 10, 2, 7, 4, 12));
+    assert.equal(formatIsoTime(iso, false), '07:04');
+    assert.equal(formatIsoTime(toLocalIso(new Date(2026, 10, 2, 19, 45, 0)), false), '19:45');
+    assert.equal(formatIsoTime(toLocalIso(new Date(2026, 10, 2, 19, 45, 0)), true), '7:45 PM');
   });
   test('relative day labels', () => {
     assert.equal(relativeDay('2026-11-02', '2026-11-02'), 'Today');
@@ -224,6 +243,64 @@ describe('validation', () => {
     assert.ok(r.errors.troubleshooting);
     const v = validateCommand({ name: 'Sit', categoryId: 'c', summary: 'S', steps: '', successCriteria: '', video: { type: 'link', raw: 'ftp://x' } });
     assert.ok(v.errors.steps && v.errors.successCriteria && v.errors.video);
+  });
+});
+
+describe('progress levels', () => {
+  const cmds = ['sit', 'down', 'stay', 'heel', 'come', 'brace', 'cover'].map((id) => ({ id }));
+  test('Needs improvement is a level of its own, between Practicing and Mastered', () => {
+    assert.deepEqual(PROGRESS_STATES.map((p) => p.id), ['not_started', 'learning', 'practicing', 'needs_improvement', 'mastered'],
+      'the order on the command page; stored ids are unchanged');
+    assert.equal(progressLabel('needs_improvement'), 'Needs improvement');
+    assert.equal(progressLabel('mastered'), 'Mastered');
+    assert.equal(progressLabel('expert'), 'Not started', 'an unknown level reads as Not started');
+    assert.equal(progressLabel(undefined), 'Not started');
+  });
+  test('summaries list every level once: strongest first, then what needs attention', () => {
+    assert.deepEqual([...PROGRESS_SUMMARY_ORDER].sort(), PROGRESS_STATES.map((p) => p.id).sort());
+    assert.equal(new Set(PROGRESS_SUMMARY_ORDER).size, PROGRESS_SUMMARY_ORDER.length);
+    assert.deepEqual(PROGRESS_SUMMARY_ORDER, ['mastered', 'practicing', 'learning', 'needs_improvement', 'not_started']);
+  });
+  test('badge colors: Needs improvement uses the danger color', () => {
+    assert.equal(progressBadgeClass('needs_improvement'), 'badge badge-danger');
+    assert.equal(progressBadgeClass('mastered'), 'badge badge-success');
+    assert.equal(progressBadgeClass('practicing'), 'badge badge-info');
+    assert.equal(progressBadgeClass('learning'), 'badge badge-warn');
+    assert.equal(progressBadgeClass('not_started'), 'badge', 'Not started stays plain');
+    assert.equal(progressBadgeClass('expert'), 'badge', 'an unknown level stays plain');
+    assert.equal(progressBadgeClass(undefined), 'badge');
+  });
+  test('countProgress counts Needs improvement, and unknown or missing levels as Not started', () => {
+    const progress = new Map([
+      ['sit', { state: 'needs_improvement' }],
+      ['down', { state: 'needs_improvement' }],
+      ['stay', { state: 'mastered' }],
+      ['heel', { state: 'expert' }], // a level this version does not know
+      ['come', {}], // a record with no level, e.g. only a favorite
+      ['other-dog-only', { state: 'learning' }], // not in the command list
+    ]);
+    const counts = countProgress(cmds, progress);
+    assert.deepEqual(counts, { not_started: 4, learning: 0, practicing: 0, needs_improvement: 2, mastered: 1 });
+    assert.equal(Object.values(counts).reduce((a, b) => a + b, 0), cmds.length, 'every command is counted once');
+    assert.ok(!('expert' in counts), 'no count for an unknown level');
+    assert.deepEqual(countProgress([], progress), { not_started: 0, learning: 0, practicing: 0, needs_improvement: 0, mastered: 0 });
+    assert.equal(countProgress(cmds, new Map()).not_started, cmds.length, 'no records: all Not started');
+  });
+  test('the progress counts link to the Library, and Needs improvement stands out only when used', () => {
+    const el = progressStats({ mastered: 2, practicing: 0, learning: 1, needs_improvement: 1, not_started: 3 });
+    const links = [...el.querySelectorAll('a[data-progress-count]')];
+    assert.deepEqual(links.map((a) => a.dataset.progressCount), PROGRESS_SUMMARY_ORDER);
+    assert.deepEqual(links.map((a) => a.querySelector('.stat-value').textContent), ['2', '0', '1', '1', '3']);
+    assert.deepEqual(links.map((a) => a.querySelector('.stat-label').textContent), ['Mastered', 'Practicing', 'Learning', 'Needs improvement', 'Not started']);
+    const ni = el.querySelector('[data-progress-count="needs_improvement"]');
+    assert.equal(ni.getAttribute('href'), '#/training?show=needs_improvement');
+    assert.ok(ni.classList.contains('stat-attention'));
+    assert.equal(ni.getAttribute('aria-label'), '1 command needs improvement. Show them in the Library.');
+    assert.equal(el.querySelector('[data-progress-count="mastered"]').getAttribute('aria-label'), '2 commands mastered. Show them in the Library.');
+    assert.equal(el.querySelectorAll('.stat-attention').length, 1, 'only Needs improvement is highlighted');
+    const none = progressStats({ mastered: 1 });
+    assert.ok(!none.querySelector('.stat-attention'), 'no highlight at zero');
+    assert.equal(none.querySelector('[data-progress-count="needs_improvement"] .stat-value').textContent, '0', 'a missing count shows 0');
   });
 });
 

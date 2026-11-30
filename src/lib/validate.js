@@ -49,16 +49,43 @@ export function careItemCovers(careItem, itemId) {
   return careItem === itemId || careItem === CARE_ITEM_BOTH.id;
 }
 
+/**
+ * A command's progress level for a dog. The first four are the path a skill
+ * moves along. "Needs improvement" marks a skill that has slipped or needs
+ * more work, whatever level it had reached. Records saved before it existed
+ * keep their level, so nothing needs converting. `tone` picks the badge color.
+ */
 export const PROGRESS_STATES = [
-  { id: 'not_started', label: 'Not started' },
-  { id: 'learning', label: 'Learning' },
-  { id: 'practicing', label: 'Practicing' },
-  { id: 'needs_improvement', label: 'Needs improvement' },
-  { id: 'mastered', label: 'Mastered' },
+  { id: 'not_started', label: 'Not started', tone: '' },
+  { id: 'learning', label: 'Learning', tone: 'warn' },
+  { id: 'practicing', label: 'Practicing', tone: 'info' },
+  { id: 'needs_improvement', label: 'Needs improvement', tone: 'danger' },
+  { id: 'mastered', label: 'Mastered', tone: 'success' },
 ];
+/** Order for summaries and counts: strongest first, then what needs attention. */
+export const PROGRESS_SUMMARY_ORDER = ['mastered', 'practicing', 'learning', 'needs_improvement', 'not_started'];
 /** @param {string} id */
 export function progressLabel(id) {
   return PROGRESS_STATES.find((p) => p.id === id)?.label ?? 'Not started';
+}
+/** Badge classes for a progress level. @param {string} id */
+export function progressBadgeClass(id) {
+  const tone = PROGRESS_STATES.find((p) => p.id === id)?.tone;
+  return tone ? `badge badge-${tone}` : 'badge';
+}
+/**
+ * Counts commands at each level. Unknown or missing levels count as Not started.
+ * @param {any[]} commands @param {Map<string, any>} progress by command id
+ * @returns {Record<string, number>}
+ */
+export function countProgress(commands, progress) {
+  /** @type {Record<string, number>} */
+  const counts = Object.fromEntries(PROGRESS_STATES.map((p) => [p.id, 0]));
+  for (const c of commands) {
+    const s = progress.get(c.id)?.state;
+    counts[s && s in counts ? s : 'not_started'] += 1;
+  }
+  return counts;
 }
 
 export const RESULTS = [

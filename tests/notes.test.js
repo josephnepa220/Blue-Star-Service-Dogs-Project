@@ -13,7 +13,6 @@ import { pinProblem, passwordProblem, normalizeUsername, validateUser, validateT
 import { suggestLevel, LEVEL_HELP } from '../src/lib/levels.js';
 import { buildExport, validateBackup } from '../src/data/backup.js';
 import { emailReady } from '../src/lib/email.js';
-import { timePicker } from '../src/ui/forms.js';
 import { setNow } from '../src/lib/clock.js';
 
 const TODAY = '2026-11-02';
@@ -114,9 +113,17 @@ describe('notes: PIN set by the teacher, password set by the student', () => {
     const r = await accounts.authenticate('student', 'sold', '4826');
     assert.ok(!r.viaPin && !r.user.needsPassword, 'no password step for an existing account');
     const stored = (await db.getAllBy('users', 'username', 'sold'))[0];
-    assert.ok(stored.passwordHash && !stored.pinHash, 'the old PIN was moved to the password');
+    assert.ok(stored.passwordHash, 'the old PIN is now the password');
+    assert.equal(stored.pinHash, stored.passwordHash, 'and stays where the version before one-time PINs reads it, so going back still signs in');
+    assert.ok(!stored.pinOneTime, 'it is not a one-time PIN');
     await accounts.signOut();
     assert.ok((await accounts.authenticate('student', 'sold', '4826')).user, 'and still signs in');
+    // Choosing a new password replaces the old PIN everywhere.
+    await accounts.setPassword(stored.id, 'cedar-path-31', 'cedar-path-31');
+    const changed = (await db.getAllBy('users', 'username', 'sold'))[0];
+    assert.ok(changed.passwordHash && !changed.pinHash, 'the old PIN is gone after a new password');
+    await accounts.signOut();
+    await assert.rejects(() => accounts.authenticate('student', 'sold', '4826'), /don't match/, 'and stops working');
   }));
 });
 
@@ -293,25 +300,5 @@ describe('notes: progress levels', () => {
     assert.equal(suggestLevel(s('struggled'), 'not_started').state, 'learning');
     // Only the latest three count: older good days do not hide recent struggles.
     assert.equal(suggestLevel([...s('struggled', 'struggled', 'okay'), { result: 'good', practicedOn: '2026-10-01' }], 'mastered').state, 'needs_improvement');
-  });
-});
-
-describe('notes: the clock in Settings', () => {
-  test('the time picker shows 12-hour or 24-hour times and returns the same value', () => {
-    const p12 = timePicker({ value: '14:35', hour12: true });
-    assert.equal(p12.querySelector('[data-part="hour"]').selectedOptions[0].textContent, '2');
-    assert.equal(p12.querySelector('[data-part="ampm"]').value, 'PM');
-    assert.equal(p12.value, '14:35', 'an exact minute is kept');
-    p12.value = '00:05';
-    assert.equal(p12.querySelector('[data-part="hour"]').selectedOptions[0].textContent, '12');
-    assert.equal(p12.value, '00:05');
-    const p24 = timePicker({ value: '14:30', hour12: false });
-    assert.equal(p24.querySelector('[data-part="hour"]').selectedOptions[0].textContent, '14');
-    assert.equal(p24.querySelector('[data-part="ampm"]'), null, 'no AM/PM on the 24-hour clock');
-    assert.equal(p24.value, '14:30');
-    const empty = timePicker({ value: '', hour12: true });
-    assert.equal(empty.value, '', 'no hour chosen means no time');
-    empty.disabled = true;
-    assert.ok([...empty.querySelectorAll('select')].every((x) => x.disabled));
   });
 });

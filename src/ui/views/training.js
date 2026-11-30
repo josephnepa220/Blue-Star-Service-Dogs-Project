@@ -3,8 +3,7 @@
 // category chips. The other Library sections have their own screens.
 import { h, clear, debounce } from '../../lib/dom.js';
 import { relativeDay, today } from '../../lib/dates.js';
-import { PROGRESS_STATES, progressLabel } from '../../lib/validate.js';
-import { levelBadgeClass } from '../../lib/levels.js';
+import { PROGRESS_STATES, progressLabel, progressBadgeClass } from '../../lib/validate.js';
 import { formatBytes } from '../../lib/video.js';
 import { icon } from '../icons.js';
 import { toast, toastError } from '../toast.js';
@@ -16,8 +15,6 @@ const SHOW = [
   { id: 'favorites', label: 'Favorites' },
   ...PROGRESS_STATES,
 ];
-
-const stateBadgeClass = levelBadgeClass;
 
 /** Short badge text for where a command's video comes from. @param {any} v */
 function videoBadge(v) {
@@ -91,7 +88,7 @@ export async function trainingView(ctx) {
       h('p', null, c.summary),
       h('p', { class: 'small' }, last ? `Last practiced: ${relativeDay(last, today())}` : 'Not practiced yet'),
       h('div', { class: 'badges' },
-        h('span', { class: stateBadgeClass(p.state) }, progressLabel(p.state)),
+        h('span', { class: progressBadgeClass(p.state), 'data-progress': p.state }, progressLabel(p.state)),
         c.isSample ? h('span', { class: 'badge badge-warn' }, 'Sample') : null,
         h('span', { class: !c.video || c.video.type === 'none' ? 'badge' : 'badge badge-accent', 'data-video-badge': c.video?.type || 'none' }, videoBadge(c.video)),
       ),

@@ -11,7 +11,7 @@ import {
   validateTask, validateTaskCount, validateDog, validateCommand, validateSession, validateFeedback, validateStandardTask,
   validateManualSection, validateHomework, PROGRESS_STATES, CATEGORY_IDS, CARE_ITEMS, CARE_ITEM_BOTH,
 } from '../lib/validate.js';
-import { MAX_VIDEO_BYTES } from '../lib/video.js';
+import { MAX_VIDEO_BYTES, videoLengthProblem } from '../lib/video.js';
 import { STORE_NAMES } from './db.js';
 
 export const DEFAULT_SETTINGS = Object.freeze({
@@ -552,7 +552,12 @@ export function createRepo(db) {
       const file = input.video && input.video.type === 'file' ? input.video.pendingFile : null;
       if (file) {
         if (!(file.type || '').startsWith('video/')) errors.video = 'Choose a video file (for example .mp4 or .webm).';
-        else if (file.size > MAX_VIDEO_BYTES) errors.video = 'This video is larger than 200 MB. Choose a shorter or smaller video.';
+        else if (file.size > MAX_VIDEO_BYTES) errors.video = 'This video is larger than 500 MB. Choose a shorter or smaller video.';
+        else {
+          // The screen reads the length before saving. Videos can be up to 1:30.
+          const tooLong = videoLengthProblem(input.video.durationSeconds);
+          if (tooLong) errors.video = tooLong;
+        }
       }
       if (!ok || Object.keys(errors).length) throw new ValidationError(errors);
       if (categoryId === '__pending__') categoryId = (await repo.createCategory(input.newCategoryName)).id;
@@ -576,6 +581,8 @@ export function createRepo(db) {
       if (file) {
         asset = { id: uuid(), blob: file, fileName: file.name || 'video', mimeType: file.type, sizeBytes: file.size, createdAt: ts };
         command.video = { type: 'file', assetId: asset.id, fileName: asset.fileName, mimeType: asset.mimeType, sizeBytes: asset.sizeBytes };
+        const secs = Number(input.video.durationSeconds);
+        if (Number.isFinite(secs) && secs > 0) command.video.durationSeconds = Math.round(secs * 10) / 10;
       } else if (value.video.type === 'file') {
         const v = existing && existing.video && existing.video.type === 'file' ? existing.video : null;
         if (!v) throw new ValidationError({ video: 'Choose a video file.' });
@@ -636,7 +643,12 @@ export function createRepo(db) {
       }
       const current = await repo.getProgress(dogId, commandId);
       const next = { ...current, ...patch, updatedAt: nowIso() };
-      if (patch.notes !== undefined) next.notes = String(patch.notes).trim();
+      if (patch.notes !== undefined) {
+        next.notes = String(patch.notes).trim();
+        // When the note text itself last changed, kept apart from updatedAt,
+        // which also moves on a star, a level change or a sign-off.
+        if (next.notes !== (current.notes || '')) next.notesUpdatedAt = next.updatedAt;
+      }
       await db.put('commandProgress', next);
       return next;
     },
@@ -711,7 +723,9 @@ export function createRepo(db) {
           .map((c) => ({
             kind: 'care', id: c.id, date: c.scheduledDateSnapshot || c.occurrenceDate, sortTime: c.completedAt,
             status: c.status, title: c.titleSnapshot, category: c.categorySnapshot, completedAt: c.completedAt,
-            note: c.note, taskId: c.taskId, originalDate: c.occurrenceDate, completedBy: c.completedBy || null,
+            note: c.note, taskId: c.taskId, originalDate: c.occurrenceDate,
+            // Who marked the day. Marks saved before accounts existed have none.
+            completedBy: c.completedBy || null,
             reps: c.reps ?? null, minutes: c.minutes ?? null,
           })),
         ...sessions

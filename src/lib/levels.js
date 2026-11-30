@@ -2,6 +2,7 @@
 // What each progress level and practice result means, in plain words, and a
 // suggested level from recent practice. The suggestion never changes a level
 // by itself: a teacher (or the student) confirms it.
+import { progressBadgeClass } from './validate.js';
 
 /** Plain-English meaning of each progress level, in the order dogs move through them. */
 export const LEVEL_HELP = {
@@ -48,11 +49,5 @@ export function suggestLevel(sessions, current) {
   return { state, basis };
 }
 
-/** Badge style for a level. @param {string} state */
-export function levelBadgeClass(state) {
-  return state === 'mastered' ? 'badge badge-success'
-    : state === 'practicing' ? 'badge badge-info'
-      : state === 'learning' ? 'badge badge-warn'
-        : state === 'needs_improvement' ? 'badge badge-danger'
-          : 'badge';
-}
+/** Badge style for a level (the level's tone in PROGRESS_STATES). */
+export const levelBadgeClass = progressBadgeClass;

@@ -1,7 +1,7 @@
 # Screen Inventory and Wireframes
 
 **Layout rules**
-- Base text 18 px. Large text ×1.15, Extra large ×1.3. All sizes in `rem`.
+- Base text 18 px. Extra small 14 px, Small 16 px, Large text ×1.15, Extra large ×1.3. All sizes in `rem`; tap targets stay at least 44 px and typing fields stay 16 px at every size.
 - Touch targets at least 44×44 px with 8 px spacing.
 - Under 900 px wide: bottom navigation bar with icon and text label. 900 px and up: left rail.
 - Content max width 1100 px, 16 px side gutters, no horizontal scrolling.
@@ -14,7 +14,7 @@
 ## S1 Welcome (first run)
 ```
 +--------------------------------------------+
-|  ★ Service Dog Companion                    |
+|  ★ Blue Star                                |
 |  Let's start with the dog                  |
 |  Dog's name [________________]             |
 |  [x] Add a starter routine (feeding, walks)|
@@ -46,7 +46,11 @@
 |  Sit · Good · Today                        |
 |--------------------------------------------|
 | COMMANDS  3 Mastered · 4 Practicing ·      |
-|           2 Learning · 11 Not started      |
+|           2 Learning · 1 Needs improvement |
+|           · 10 Not started (each opens the |
+|           Library filtered to that level)  |
+| NEEDS IMPROVEMENT (only when used)         |
+|  Back · Last practiced yesterday           |
 |--------------------------------------------|
 | Backup reminder (if no export in 30 days)  |
 +--------------------------------------------+
@@ -96,7 +100,7 @@ The Care tab is gone from the menu. Its content lives in the calendar's Day view
 The Library has four tabs at the top: Commands · Standard Tasks · Handler Manual · Weekly Homework. Students can read everything; only teachers see Add, Edit, and reorder controls.
 
 - Search box with clear button.
-- Show filter chips: All · Favorites · Not started · Learning · Practicing · Mastered.
+- Show filter chips: All · Favorites · Not started · Learning · Practicing · Mastered · Needs improvement.
 - Category chips: All categories, each category.
 - Cards: name, summary, progress label, favorite star, "Sample" tag, "No video yet" tag.
 - "Add command" button.
@@ -115,6 +119,7 @@ The Library has four tabs at the top: Commands · Standard Tasks · Handler Manu
 | LIKE · TROUBLESHOOTING · SAFETY            |
 | PROGRESS (Not started)(Learning)           |
 |          (Practicing)(Mastered)            |
+|          (     Needs improvement      )    |
 | Last practiced: Today   [ Log practice ]   |
 | Trainer sign-off: Ms. Lee, Nov 2, 2026     |
 |   [Remove sign-off]  (teachers only)       |
@@ -133,9 +138,14 @@ Name · Category (or new category) · Short description · Steps (one per line) 
 ## S10 Progress & History
 Range chips: 7 days · 30 days · 90 days · All. Type chips: Everything · Care · Training. Summary: care completion rate per category, sessions logged, minutes, repetitions, commands by state. Chronological list grouped by date.
 
+Teachers get a Student drop-down (All students, then each active student; kept in the address as `student`). With All students the page covers the whole dog and adds "Commands in progress": each command at Needs improvement, Learning, or Practicing, with everyone's sessions and minutes in the period, the last practice and its result, and who practiced it. With one student chosen, and always for a signed-in student ("Your training"):
+- **Commands … working on:** commands in progress plus any command that student practiced in the period. Each row: name (opens the command), level badge, their sessions and minutes in the period, when they last practiced it, and their last result. Needs improvement first, then Learning, Practicing, Mastered, Not started, then by name.
+- **Notes:** the dog's training notes for those commands, and that student's homework comments and teacher reviews for weeks in the period, each linking to the command or the homework week.
+- **Training totals and History** count only what that student logged: their practice and the care days they marked. A student can switch the history to Everyone to see everything they may see.
+
 ## S11 Settings
 - **Dogs:** list, add, edit, archive, restore.
-- **Display:** text size, theme, first day of week, 12 or 24-hour clock.
+- **Display:** text size (Extra small, Small, Normal, Large, Extra large), theme, first day of week, time format (12-hour, or military 24-hour).
 - **Training content:** show sample content, import content pack, restore sample commands (also brings back samples deleted earlier, which otherwise stay deleted when the sample pack is updated).
 - **Backup:** last export date, storage used, Export my data, Import a backup.
 - **Danger zone:** Delete all data (type DELETE).

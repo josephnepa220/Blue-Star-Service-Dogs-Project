@@ -11,7 +11,7 @@ import { describeRecurrence } from '../../lib/recurrence.js';
 import { categoryLabel, roleLabel, careItemLabel } from '../../lib/validate.js';
 import { icon } from '../icons.js';
 import { openDialog, chooseDialog, confirmDialog } from '../dialog.js';
-import { field, textArea, showErrors, selectInput, timePicker } from '../forms.js';
+import { field, textArea, showErrors, selectInput } from '../forms.js';
 import { asksForCount, markDoneWithCount, countSummary, meetsGoal } from '../countDialog.js';
 import { toast, toastError } from '../toast.js';
 import { backLink, missing } from '../common.js';
@@ -83,7 +83,7 @@ export async function taskDetailView(ctx) {
 
   async function reschedule() {
     const dateInput = h('input', { type: 'date', class: 'input', value: occ.date, required: true });
-    const timeInput = timePicker({ value: occ.time || '', hour12: settings.hour12, disabled: !occ.time });
+    const timeInput = h('input', { type: 'time', class: 'input', value: occ.time || '', disabled: !occ.time });
     const anyTime = h('input', {
       type: 'checkbox', checked: !occ.time,
       onChange: () => { timeInput.disabled = anyTime.checked; if (!anyTime.checked && !timeInput.value) timeInput.value = '09:00'; },
@@ -91,10 +91,7 @@ export async function taskDetailView(ctx) {
     const body = h('div', null,
       task.recurrence ? h('p', null, 'Only this day moves. The rest of the series stays the same.') : null,
       field({ name: 'date', label: 'New date', control: dateInput }),
-      h('div', { class: 'field', 'data-field': 'time' },
-        h('label', { class: 'field-label', for: timeInput.hourSelect.id }, 'New time'),
-        timeInput,
-        h('p', { class: 'field-error', 'data-error-for': 'time' })),
+      field({ name: 'time', label: 'New time', control: timeInput }),
       h('label', { class: 'checkbox' }, anyTime, h('span', null, 'Any time of day')),
     );
     /** @type {any} */

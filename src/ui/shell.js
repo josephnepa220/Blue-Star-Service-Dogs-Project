@@ -76,7 +76,10 @@ export function updateShell(app) {
               await app.repo.updateSettings({ activeDogId: id });
               await app.reload();
               const { render } = await import('./router.js');
-              render({ focus: false });
+              await render({ focus: false });
+              // The switcher was drawn again; keep focus on it rather than the page top.
+              const again = /** @type {HTMLElement|null} */ (document.querySelector('#dog-switcher .picker-trigger, #dog-switcher select'));
+              again?.focus({ preventScroll: true });
             },
           }, app.dogs.map((/** @type {any} */ d) => h('option', { value: d.id }, d.name))),
         ),

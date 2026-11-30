@@ -23,7 +23,6 @@ const ICONS = {
   play: base('<path d="M6 4l14 8-14 8z"/>'),
   alert: base('<path d="M12 9v4M12 17h.01"/><path d="M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/>'),
   video: base('<rect x="2" y="5" width="15" height="14" rx="2"/><path d="M17 10l5-3v10l-5-3"/>'),
-  paw: '<svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor" class="icon"><ellipse cx="6" cy="9" rx="2.2" ry="2.8"/><ellipse cx="10" cy="5.5" rx="2.2" ry="2.8"/><ellipse cx="14" cy="5.5" rx="2.2" ry="2.8"/><ellipse cx="18" cy="9" rx="2.2" ry="2.8"/><path d="M12 11c-3.3 0-6 3.6-6 6.2 0 1.8 1.4 2.8 3 2.8 1.2 0 2-.6 3-.6s1.8.6 3 .6c1.6 0 3-1 3-2.8 0-2.6-2.7-6.2-6-6.2z"/></svg>',
   trash: base('<path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/>'),
   edit: base('<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>'),
   clock: base('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/>'),

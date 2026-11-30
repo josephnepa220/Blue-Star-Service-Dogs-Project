@@ -65,7 +65,9 @@ export async function commandDetailView(ctx) {
     onChange: async (v) => {
       try {
         await repo.updateProgress(dog.id, cmd.id, { state: v });
-        toast(`Progress set to ${progressLabel(v)}`);
+        toast(v === 'needs_improvement'
+          ? 'Progress set to Needs improvement. Add a training note saying what to work on.'
+          : `Progress set to ${progressLabel(v)}`);
         ctx.refresh({ focusSelector: `input[name="state"][value="${v}"]` });
       } catch (err) { toastError(err); }
     },
@@ -162,7 +164,7 @@ export async function commandDetailView(ctx) {
     : null;
   const progressCard = h('section', { class: 'card', 'aria-labelledby': 'prog-h' },
     h('h2', { id: 'prog-h' }, `Progress: ${dog.name}`),
-    h('p', { class: 'muted small' }, 'Logging practice never changes the level by itself. The suggestion below comes from recent practice; a teacher confirms it.'),
+    h('p', { class: 'muted small' }, 'Logging practice never changes the level by itself. The suggestion below comes from recent practice; a teacher confirms it. Choose Needs improvement when a skill slips or needs more work.'),
     stateGroup,
     h('p', { class: 'small', 'data-level-help': '' }, h('strong', null, `${progressLabel(progress.state)}: `), /** @type {Record<string,string>} */ (LEVEL_HELP)[progress.state] || ''),
     suggestion,

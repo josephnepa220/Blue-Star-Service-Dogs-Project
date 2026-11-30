@@ -6,11 +6,11 @@ import { h } from '../../lib/dom.js';
 import {
   today, addDays, nowTime, formatDateLong, relativeDay, formatTime, diffDays, isoToLocalDate, compare, startOfWeek, formatDate,
 } from '../../lib/dates.js';
-import { categoryLabel, PROGRESS_STATES, resultLabel, CARE_ITEMS, careItemCovers } from '../../lib/validate.js';
+import { categoryLabel, countProgress, resultLabel, CARE_ITEMS, careItemCovers } from '../../lib/validate.js';
 import { preventionStatus, doseDate, PREVENTION_LOOKAHEAD_DAYS, PREVENTION_MAX_LOOKBACK_DAYS } from '../../lib/prevention.js';
 import { icon } from '../icons.js';
 import { taskList } from '../taskRow.js';
-import { progressBar, objectUrl, emptyState } from '../common.js';
+import { progressBar, objectUrl, emptyState, progressStats } from '../common.js';
 
 function greeting() {
   const hr = new Date().getHours();
@@ -74,13 +74,18 @@ export async function dashboardView(ctx) {
     .slice(0, 5);
 
   const visibleCommands = commands.filter((/** @type {any} */ c) => settings.showSampleContent || !c.isSample);
-  /** @type {Record<string, number>} */
-  const counts = { not_started: 0, learning: 0, practicing: 0, mastered: 0 };
-  for (const c of visibleCommands) counts[progress.get(c.id)?.state || 'not_started'] += 1;
+  const counts = countProgress(visibleCommands, progress);
+  const needsWork = visibleCommands.filter((/** @type {any} */ c) => progress.get(c.id)?.state === 'needs_improvement');
+  /** @type {Map<string, string>} command id -> last day practiced */
+  const lastPracticed = new Map();
+  for (const s of sessions) {
+    const prev = lastPracticed.get(s.commandId);
+    if (!prev || s.practicedOn > prev) lastPracticed.set(s.commandId, s.practicedOn);
+  }
 
   const photo = dog.photo instanceof Blob
     ? h('img', { class: 'dog-photo', src: objectUrl(dog.photo, ctx.onCleanup), alt: `Photo of ${dog.name}` })
-    : h('span', { class: 'dog-avatar' }, icon('paw'));
+    : h('span', { class: 'dog-avatar' }, icon('starFilled'));
 
   // --- Today card
   let todayBody;
@@ -172,9 +177,24 @@ export async function dashboardView(ctx) {
       h('h2', { id: 'training-h' }, 'Training'),
       h('a', { class: 'btn btn-ghost btn-small', href: '#/training' }, 'Library'),
     ),
-    h('div', { class: 'stat-row', style: { marginBottom: '12px' } },
-      PROGRESS_STATES.slice().reverse().map((s) =>
-        h('div', { class: 'stat' }, h('span', { class: 'stat-value' }, String(counts[s.id])), h('span', { class: 'stat-label' }, s.label)))),
+    progressStats(counts),
+    needsWork.length
+      ? h('div', { class: 'needs-work', 'data-needs-work': '' },
+          h('h3', { class: 'section-title' }, icon('alert'), 'Needs improvement'),
+          h('p', { class: 'muted small' }, teacher
+            ? `Skills marked as needing more work for ${dog.name}. Students see this list too.`
+            : `Your trainer or you marked these for more work. Practice them first.`),
+          h('ul', { class: 'simple-list' }, needsWork.slice(0, 6).map((/** @type {any} */ c) => {
+              const last = lastPracticed.get(c.id);
+              return h('li', null,
+                h('a', { href: `#/training/${encodeURIComponent(c.id)}` }, c.name),
+                h('span', { class: 'muted' }, last ? `Last practiced ${relativeDay(last, t).toLowerCase()}` : 'Not practiced yet'),
+              );
+            })),
+          needsWork.length > 6
+            ? h('a', { class: 'btn btn-ghost btn-small', href: '#/training?show=needs_improvement' }, `See all ${needsWork.length}`)
+            : null)
+      : null,
     h('h3', { class: 'section-title' }, 'Recent practice'),
     recent.length
       ? h('ul', { class: 'simple-list' }, recent.map((/** @type {any} */ s) =>

@@ -1,13 +1,15 @@
 // @ts-check
 // Progress. Teachers start from the list of students: pick a student, see
 // their commands grouped by level, and open a command for its progress.
-// Students go straight to their own page. "Whole-dog overview" keeps the
-// completion rates, training totals, and dated history for one dog.
+// Students go straight to their own page. A student's page also has the
+// notes about them: training notes on the dog's commands, and their weekly
+// homework comments and reviews. "Whole-dog overview" keeps the completion
+// rates, training totals, and dated history for one dog.
 import { h, clear } from '../../lib/dom.js';
-import { today, addDays, formatDate, formatIsoTime, relativeDay, startOfWeek } from '../../lib/dates.js';
-import { CATEGORIES, PROGRESS_STATES, categoryLabel, resultLabel, progressLabel } from '../../lib/validate.js';
+import { today, addDays, compare, formatDate, formatIsoTime, relativeDay, startOfWeek, isoToLocalDate } from '../../lib/dates.js';
+import { CATEGORIES, categoryLabel, resultLabel, progressLabel, countProgress } from '../../lib/validate.js';
 import { suggestLevel, levelBadgeClass, LEVEL_HELP } from '../../lib/levels.js';
-import { pageHeader, progressBar, emptyState, avatar, backLink } from '../common.js';
+import { pageHeader, progressBar, emptyState, avatar, backLink, progressStats } from '../common.js';
 import { levelsHelp } from '../levels.js';
 import { icon } from '../icons.js';
 import { dogNames } from './people.js';
@@ -51,11 +53,7 @@ export async function dogOverviewView(ctx) {
   const sessions = history.filter((/** @type {any} */ x) => x.kind === 'training');
   const minutes = sessions.reduce((/** @type {number} */ n, /** @type {any} */ s) => n + (s.durationMinutes || 0), 0);
   const reps = sessions.reduce((/** @type {number} */ n, /** @type {any} */ s) => n + (s.reps || 0), 0);
-  /** @type {Record<string,number>} */
-  const stateCounts = { not_started: 0, learning: 0, practicing: 0, needs_improvement: 0, mastered: 0 };
-  for (const c of commands.filter((/** @type {any} */ c) => settings.showSampleContent || !c.isSample)) {
-    stateCounts[progress.get(c.id)?.state || 'not_started'] += 1;
-  }
+  const stateCounts = countProgress(commands.filter((/** @type {any} */ c) => settings.showSampleContent || !c.isSample), progress);
 
   /** @param {string} key @param {string} value */
   const link = (key, value) => {
@@ -88,9 +86,7 @@ export async function dogOverviewView(ctx) {
       h('div', { class: 'stat' }, h('span', { class: 'stat-value' }, String(reps)), h('span', { class: 'stat-label' }, 'Repetitions')),
     ),
     h('h3', { class: 'section-title' }, 'Commands by progress (all time)'),
-    h('div', { class: 'stat-row' },
-      PROGRESS_STATES.slice().reverse().map((s) =>
-        h('div', { class: 'stat' }, h('span', { class: 'stat-value' }, String(stateCounts[s.id])), h('span', { class: 'stat-label' }, s.label)))),
+    progressStats(stateCounts),
   );
 
   // History list with "show more"
@@ -233,9 +229,10 @@ export async function studentProgressView(ctx) {
       emptyState('There is no dog to show yet.'));
   }
 
-  const [commands, categories, progress, sessions, history] = await Promise.all([
+  const [commands, categories, progress, sessions, history, homework] = await Promise.all([
     app.repo.listCommands(), app.repo.listCategories(), app.repo.progressMap(dog.id), app.repo.listSessions(dog.id),
     app.repo.getHistory(dog.id, addDays(today(), -29), today()),
+    app.repo.listHomework(dog.id, { studentId: student.id }),
   ]);
   const shown = commands.filter((/** @type {any} */ c) => app.settings.showSampleContent || !c.isSample);
   const catName = new Map(categories.map((/** @type {any} */ c) => [c.id, c.name]));
@@ -289,13 +286,17 @@ export async function studentProgressView(ctx) {
   const recent = h('section', { class: 'card', 'aria-labelledby': 'recent-h' },
     h('h2', { id: 'recent-h' }, 'Last 30 days'),
     theirs.length
-      ? h('ul', { class: 'simple-list' }, theirs.slice(0, 40).map((/** @type {any} */ it) => h('li', null,
+      ? h('ul', { class: 'simple-list' }, theirs.slice(0, 40).map((/** @type {any} */ it) => h('li', { 'data-history': it.kind },
           h('span', null, h('strong', null, formatDate(it.date, { weekday: 'short', month: 'short', day: 'numeric' })), ' · ', it.title),
           h('span', { class: 'muted' }, it.kind === 'care'
             ? [it.status === 'completed' ? 'Done' : 'Skipped', it.reps ? `${it.reps} reps` : null, it.minutes ? `${it.minutes} min` : null].filter(Boolean).join(' · ')
-            : [resultLabel(it.result), it.reps ? `${it.reps} reps` : null, it.durationMinutes ? `${it.durationMinutes} min` : null].filter(Boolean).join(' · ')))))
+            : [resultLabel(it.result), it.reps ? `${it.reps} reps` : null, it.durationMinutes ? `${it.durationMinutes} min` : null].filter(Boolean).join(' · ')),
+          // What they wrote when they logged it.
+          it.note ? h('p', { class: 'note-body' }, it.note) : null)))
       : h('p', { class: 'muted' }, 'Nothing marked done or logged in the last 30 days.'),
   );
+
+  const notes = notesCard({ app, dog, student, teacher, commands: shown, progress, homework, here });
 
   return h('section', { class: 'page', dataset: { title: `Progress: ${student.name}` } },
     teacher ? backLink('#/progress', 'All students') : null,
@@ -307,7 +308,57 @@ export async function studentProgressView(ctx) {
     h('h2', null, `Commands: ${dog.name}`),
     h('p', { class: 'muted' }, 'Open a command to see its progress, practice log, and to change its level.'),
     groups.length ? h('div', { class: 'stack' }, groups) : emptyState('No commands in the Library yet.'),
+    notes,
     levelsHelp(),
     recent,
+  );
+}
+
+/**
+ * The notes about one student: training notes on the dog's commands (with
+ * when each note last changed), and their weekly homework comments and the
+ * teacher's reviews, newest week first.
+ * @param {{app: any, dog: any, student: any, teacher: boolean, commands: any[], progress: Map<string, any>, homework: any[], here: string}} o
+ */
+function notesCard({ app, dog, student, teacher, commands, progress, homework, here }) {
+  const t = today();
+  /** @param {string} d */
+  const shortDate = (d) => formatDate(d, { month: 'short', day: 'numeric', year: 'numeric' });
+  const noted = commands
+    .map((/** @type {any} */ c) => ({ command: c, p: progress.get(c.id) }))
+    .filter((x) => x.p && x.p.notes);
+  const weeks = homework
+    .filter((/** @type {any} */ hw) => (hw.comments || hw.review) && compare(hw.weekStart, t) <= 0)
+    .sort((/** @type {any} */ a, /** @type {any} */ b) => compare(b.weekStart, a.weekStart))
+    .slice(0, 8);
+  const own = student.id === app.user.id;
+  const weekHref = (/** @type {string} */ w) => `#/library/homework?week=${w}${teacher && !own ? `&student=${encodeURIComponent(student.id)}` : ''}`;
+  return h('section', { class: 'card', 'aria-labelledby': 'notes-h', 'data-notes': '' },
+    h('h2', { id: 'notes-h' }, 'Notes'),
+    noted.length || weeks.length
+      ? [
+          noted.length
+            ? [
+                h('h3', { class: 'section-title' }, `Training notes for ${dog.name}`),
+                h('ul', { class: 'simple-list' }, noted.map(({ command, p }) => h('li', { class: 'note-row', 'data-note-command': command.id },
+                  h('a', { href: `#/training/${encodeURIComponent(command.id)}?dog=${encodeURIComponent(dog.id)}&back=${encodeURIComponent(here)}` }, command.name),
+                  p.notesUpdatedAt ? h('span', { class: 'muted small' }, `Updated ${shortDate(isoToLocalDate(p.notesUpdatedAt))}`) : null,
+                  h('p', { class: 'note-body' }, p.notes),
+                ))),
+              ]
+            : null,
+          weeks.length
+            ? [
+                h('h3', { class: 'section-title' }, 'Weekly homework'),
+                h('ul', { class: 'simple-list' }, weeks.map((/** @type {any} */ hw) => h('li', { class: 'note-row', 'data-note-week': hw.weekStart },
+                  h('a', { href: weekHref(hw.weekStart) }, `Week of ${shortDate(hw.weekStart)}`),
+                  h('span', { class: 'muted small' }, hw.reviewedAt ? `Reviewed ${shortDate(isoToLocalDate(hw.reviewedAt))}` : 'Not reviewed yet'),
+                  hw.comments ? h('p', { class: 'note-body' }, h('strong', null, own ? 'You: ' : `${student.name}: `), hw.comments) : null,
+                  hw.review ? h('p', { class: 'note-body' }, h('strong', null, 'Teacher review: '), hw.review) : null,
+                ))),
+              ]
+            : null,
+        ]
+      : h('p', { class: 'muted' }, `No notes yet. Training notes on ${dog.name}'s commands, and ${own ? 'your' : `${student.name}'s`} homework comments and reviews, show up here.`),
   );
 }

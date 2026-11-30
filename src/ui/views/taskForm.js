@@ -5,7 +5,7 @@ import { h, uid } from '../../lib/dom.js';
 import { today, isValidDate, weekday, parts, formatDateLong, weekdayName } from '../../lib/dates.js';
 import { describeRecurrence } from '../../lib/recurrence.js';
 import { CATEGORIES, categoryLabel, validateTask, CARE_ITEMS, CARE_ITEM_BOTH, CARE_ITEM_IDS, careItemLabel } from '../../lib/validate.js';
-import { field, chipGroup, textInput, textArea, showErrors, selectInput, timePicker } from '../forms.js';
+import { field, chipGroup, textInput, textArea, showErrors, selectInput } from '../forms.js';
 import { toast, toastError } from '../toast.js';
 import { backLink, missing } from '../common.js';
 import { preventionTask } from '../../data/seed.js';
@@ -113,7 +113,7 @@ export async function taskFormView(ctx) {
     if (trainingFields && !single) trainingFields.hidden = category !== 'training';
   }
   const dateInput = h('input', { type: 'date', class: 'input', value: init.startDate, required: true });
-  const timeInput = timePicker({ value: init.time || '', hour12: app.settings.hour12, disabled: !init.time });
+  const timeInput = h('input', { type: 'time', class: 'input', value: init.time || '', disabled: !init.time });
   const anyTime = h('input', {
     type: 'checkbox', checked: !init.time,
     onChange: () => {
@@ -138,7 +138,7 @@ export async function taskFormView(ctx) {
       h('span', null, weekdayName(d, 'short')),
     ));
   const domInput = h('input', { type: 'number', class: 'input', min: 1, max: 31, step: 1, inputmode: 'numeric', value: String(r?.dayOfMonth || (isValidDate(init.startDate) ? parts(init.startDate).d : 1)) });
-  const endInput = h('input', { type: 'date', class: 'input', value: r?.endDate || '' });
+  const endInput = h('input', { type: 'date', class: 'input', value: r?.endDate || '', 'data-empty-label': 'No end date' });
   const summary = h('p', { class: 'badge badge-accent', 'aria-live': 'polite', style: { display: 'inline-block', fontSize: '0.95rem' } });
 
   const weekdayField = h('fieldset', { class: 'field', 'data-field': 'weekdays' },
@@ -320,10 +320,10 @@ export async function taskFormView(ctx) {
       h('div', { class: 'inline-fields' },
         field({ name: 'date', label: 'Due date', control: dateInput }),
         h('div', { class: 'field', 'data-field': 'time' },
-          h('label', { class: 'field-label', for: timeInput.hourSelect.id }, 'Time'),
+          h('label', { class: 'field-label', for: (timeInput.id = uid('time')) }, 'Time'),
           timeInput,
           h('label', { class: 'checkbox' }, anyTime, h('span', null, 'Any time of day')),
-          h('p', { class: 'field-error', 'data-error-for': 'time' }),
+          h('p', { class: 'field-error', 'data-error-for': 'time', id: `${timeInput.id}-err` }),
         ),
       ),
     ),
@@ -339,6 +339,8 @@ export async function taskFormView(ctx) {
       h('a', { class: 'btn btn-secondary', href: isNew ? `#${back}` : `#${detailPath(task.id, occ ? occ.originalDate : task.startDate)}` }, 'Cancel'),
     ),
   );
+  timeInput.setAttribute('name', 'time');
+  timeInput.setAttribute('aria-describedby', `${timeInput.id}-err`);
   dateInput.setAttribute('name', 'date');
   syncTraining();
   // The date field's label follows whether the task repeats.

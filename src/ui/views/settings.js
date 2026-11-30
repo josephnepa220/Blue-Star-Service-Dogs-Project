@@ -99,7 +99,10 @@ export async function settingsView(ctx) {
     h('h2', { id: 'display-h' }, 'Display'),
     chipGroup({
       name: 'textSize', legend: 'Text size', value: settings.textSize,
-      options: [{ value: 'normal', label: 'Normal' }, { value: 'large', label: 'Large' }, { value: 'xlarge', label: 'Extra large' }],
+      options: [
+        { value: 'xsmall', label: 'Extra small' }, { value: 'small', label: 'Small' }, { value: 'normal', label: 'Normal' },
+        { value: 'large', label: 'Large' }, { value: 'xlarge', label: 'Extra large' },
+      ],
       onChange: (v) => save({ textSize: v }, 'Text size updated'),
     }),
     chipGroup({
@@ -113,9 +116,9 @@ export async function settingsView(ctx) {
       onChange: (v) => save({ firstDayOfWeek: Number(v) }, 'Week start updated'),
     }),
     chipGroup({
-      name: 'hour12', legend: 'Clock', value: settings.hour12 ? '12' : '24',
-      options: [{ value: '12', label: '12-hour (2:30 PM)' }, { value: '24', label: '24-hour (14:30)' }],
-      onChange: (v) => save({ hour12: v === '12' }, 'Clock format updated'),
+      name: 'hour12', legend: 'Time format', value: settings.hour12 ? '12' : '24',
+      options: [{ value: '12', label: '12-hour (2:30 PM)' }, { value: '24', label: 'Military time, 24-hour (14:30)' }],
+      onChange: (v) => save({ hour12: v === '12' }, v === '12' ? 'Times now show as 12-hour' : 'Times now show as military time'),
     }),
   );
 
