@@ -2482,6 +2482,44 @@ describe('needs improvement', () => {
       for (const p of leftovers) await app().repo.updateProgress(dogId, p.commandId, { state: 'needs_improvement' });
     }
   });
+
+  test('on a narrow phone or at large text the level buttons stack, so "Needs improvement" never splits inside a word', async () => {
+    await go('/training/sit');
+    const columns = () => win().getComputedStyle($('.state-picker')).gridTemplateColumns.split(' ').length;
+    /** True when every letter of "improvement" is on one line. */
+    const wordWhole = () => {
+      const span = $('input[name="state"][value="needs_improvement"] + span');
+      const node = [...span.childNodes].find((n) => n.nodeType === 3 && n.data.includes('improvement')) || span.firstChild;
+      const at = node.data.indexOf('improvement');
+      const tops = new Set();
+      for (let i = at; i < at + 'improvement'.length; i++) {
+        const r = doc().createRange();
+        r.setStart(node, i);
+        r.setEnd(node, i + 1);
+        tops.add(Math.round(r.getClientRects()[0].top));
+      }
+      return tops.size === 1;
+    };
+    assert.ok(wordWhole(), 'on a tablet');
+    await atWidth(768, async () => {
+      assert.equal(columns(), 2, 'two columns when there is room (a tablet held upright)');
+      assert.ok(wordWhole(), 'at 768 px');
+    });
+    await atWidth(320, async () => {
+      assert.equal(columns(), 1, 'one column at 320 px');
+      assert.ok(wordWhole(), 'at 320 px');
+    });
+    await app().repo.updateSettings({ textSize: 'xlarge' });
+    await app().reload();
+    try {
+      for (const width of [375, 414, 1024]) {
+        await atWidth(width, async () => assert.ok(wordWhole(), `at ${width} px and Extra large text`));
+      }
+    } finally {
+      await app().repo.updateSettings({ textSize: 'normal' });
+      await app().reload();
+    }
+  });
 });
 
 describe("Blue Star's notes", () => {

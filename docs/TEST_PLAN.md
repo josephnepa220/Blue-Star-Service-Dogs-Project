@@ -66,7 +66,7 @@ Headless Chromium through Playwright, Linux.
 | Suite | Result |
 |---|---|
 | Unit and integration, `tests/index.html` | 164 passed, 0 failed |
-| End-to-end, `tests/e2e.html` | 77 passed, 0 failed |
+| End-to-end, `tests/e2e.html` | 78 passed, 0 failed |
 | Upgrade check after combining with the notes work, one browser profile, the real `sdc` database and service worker (a Playwright script, not part of the repository) | 38 checks pass. Notes build to 1.4.0: Joe's password, the passwords Jessia and a new student chose, and an unused one-time PIN all work; a used PIN does not; levels, notes, text size and clock kept; no record lost; starts and signs in offline. Back to the notes build: everyone signs in, the newer note shows. `main` to 1.4.0: the teacher and student made on `main` sign in with the same PINs, no demo accounts added, no record lost; back to `main` they still sign in |
 | Type check (`tsc --checkJs`) | The same warnings as the notes build, none new |
 | Upgrade from `main` and back before combining, one browser profile, the real `sdc` database (a Playwright script, not part of the repository) | Pass: every record and setting kept, all three accounts sign in, the stored video plays, offline start works; `main` opened again keeps the new values (Needs improvement, Extra small, video length) and 1.4.0 shows them again |
@@ -91,7 +91,7 @@ Fixes from the final review of the whole branch (four reviewers: upgrade safety,
 - "Needs improvement" broke mid-word on narrow phones; it now hyphenates (screenshots).
 - Smaller: a cancelled file dialog left the old message, a dialog check threw on browsers without popovers, two type-check warnings, an unused icon, and these docs.
 
-While combining with the notes work: an account from before one-time PINs lost its PIN fields at its first sign-in, so it could no longer sign in if the device went back to `main`. The PIN fields now stay until a new password or PIN replaces them (unit "accounts made before one-time PINs keep their PIN, which becomes their password", and the upgrade check).
+While combining with the notes work: an account from before one-time PINs lost its PIN fields at its first sign-in, so it could no longer sign in if the device went back to `main`. The PIN fields now stay until a new password or PIN replaces them (unit "accounts made before one-time PINs keep their PIN, which becomes their password", and the upgrade check). And on the command page, "Needs improvement" split inside the word on phones and, at Extra large text, on tablets too; the level buttons now stack into one column when the word would not fit (E2E "on a narrow phone or at large text the level buttons stack", which fails on the old styles).
 
 The upgrade reviewer found nothing to fix. The privacy reviewer found no leaks: a student sees only their own notes, homework and totals, and a teacher sees one student at a time.
 

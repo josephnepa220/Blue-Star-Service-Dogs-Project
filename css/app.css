@@ -714,10 +714,18 @@ a.mini-day:hover { background: var(--surface-2); }
 .trouble-list strong { display: block; }
 
 .state-picker { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-.state-picker .chip span { width: 100%; justify-content: center; border-radius: 12px; }
+.state-picker .chip span { width: 100%; justify-content: center; border-radius: 12px; padding-inline: 8px; text-align: center; overflow-wrap: break-word; -webkit-hyphens: auto; hyphens: auto; }
 .state-picker .chip { display: flex; }
 /* An odd last level (Needs improvement) spans the row. */
 .state-picker .chip:last-child:nth-child(odd) { grid-column: 1 / -1; }
+/* Two columns while "Needs improvement" fits on two lines without splitting a
+   word; one column on narrow phones and at larger text sizes. The width is in
+   em, so it follows the Text size setting. */
+.state-picker-field { container-type: inline-size; }
+@container (max-width: 18.5em) {
+  .state-picker { grid-template-columns: minmax(0, 1fr); }
+  .state-picker .chip:last-child:nth-child(odd) { grid-column: auto; }
+}
 .state-picker .chip input[value='needs_improvement'] + span { border-color: var(--danger); color: var(--danger-text); }
 .state-picker .chip input[value='needs_improvement']:checked + span { background: var(--danger); border-color: var(--danger); color: var(--on-danger); }
 .state-picker .chip:hover input[value='needs_improvement']:checked + span { background: var(--danger-hover); border-color: var(--danger-hover); }
