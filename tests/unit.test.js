@@ -512,9 +512,14 @@ describe('dialogs', () => {
     assert.equal(save.getAttribute('aria-busy'), 'true', 'saving');
     dlg.dispatchEvent(new Event('cancel', { cancelable: true }));
     dlg.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    // Chrome fires "close" anywhere from 1 to about 90 ms after close(), so
+    // wait for the event itself. The dialog's own listener came first, so it
+    // has already answered by the time this one runs.
+    const closed = new Promise((r) => dlg.addEventListener('close', r, { once: true }));
     dlg.close();
     save.click();
-    await new Promise((r) => setTimeout(r, 30));
+    await closed;
+    await new Promise((r) => setTimeout(r, 0));
     assert.ok(dlg.open && dlg.isConnected, 'still open while saving');
     assert.equal(saves, 1, 'a second tap does not save twice');
     release();
