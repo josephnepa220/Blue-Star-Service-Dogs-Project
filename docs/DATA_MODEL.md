@@ -172,7 +172,7 @@ Last practiced is computed from sessions.
 | username | string | sign-in name, lowercase `a-z 0-9 . _ -`, 3–30 chars, unique |
 | pinHash, pinSalt, pinIterations | string, string, number | salted PBKDF2-SHA256; the PIN itself is never stored. Students at least 4 characters, teachers at least 6; easy PINs such as `1111` or `123456` are refused |
 | pinOneTime | boolean, optional | added in 1.4.0 (Blue Star notes). `true`: the PIN a teacher handed out works once, to choose a password. Without it the PIN is an older account's everyday PIN |
-| passwordHash, passwordSalt, passwordIterations | string, string, number, optional | added in 1.4.0. The password the person chose, hashed like the PIN. An older account's PIN is copied here at its first sign-in and its PIN fields stay, so the device can still go back to the version before 1.4.0; a new password or a new PIN replaces both |
+| passwordHash, passwordSalt, passwordIterations | string, string, number, optional | added in 1.4.0. The password the person chose, hashed like the PIN. An older account's PIN is copied here at its first sign-in and its PIN fields stay, so the device can still go back to the version before 1.4.0. If that version later sets a different PIN, the PIN wins at sign-in and is copied here again. A new password or a new PIN in 1.4.0 replaces both |
 | email | string, optional | added in 1.4.0, for "Forgot your password?" codes |
 | photo | data: URL \| null, optional | added in 1.4.0, a small square JPEG or PNG |
 | dogIds | string[], optional | added in 1.4.0, the dogs on the person's profile |

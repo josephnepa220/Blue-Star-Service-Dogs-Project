@@ -336,11 +336,13 @@ export function createRepo(db) {
       let session = null;
       const cmd = task.commandId && status === 'completed' && c.result ? await db.get('trainingCommands', task.commandId) : null;
       if (cmd) {
+        // Practice entries are seen by everyone who works with the dog, so a task
+        // meant for one student keeps its title out of the note.
         const practicedOn = compare(occ.date, today()) > 0 ? today() : occ.date;
         session = {
           id: uuid(), dogId: task.dogId, commandId: cmd.id, practicedOn, result: c.result,
           reps: c.reps || null, durationMinutes: c.minutes || null,
-          note: `From the calendar: ${occ.title}`, loggedAt: nowIso(), commandNameSnapshot: cmd.name, loggedBy: completedBy, taskCompletionId: key,
+          note: task.assigneeId ? 'From the calendar' : `From the calendar: ${occ.title}`, loggedAt: nowIso(), commandNameSnapshot: cmd.name, loggedBy: completedBy, taskCompletionId: key,
         };
         record.sessionId = session.id;
       }

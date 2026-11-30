@@ -65,9 +65,9 @@ Headless Chromium through Playwright, Linux.
 
 | Suite | Result |
 |---|---|
-| Unit and integration, `tests/index.html` | 164 passed, 0 failed |
-| End-to-end, `tests/e2e.html` | 78 passed, 0 failed |
-| Upgrade check after combining with the notes work, one browser profile, the real `sdc` database and service worker (a Playwright script, not part of the repository) | 38 checks pass. Notes build to 1.4.0: Joe's password, the passwords Jessia and a new student chose, and an unused one-time PIN all work; a used PIN does not; levels, notes, text size and clock kept; no record lost; starts and signs in offline. Back to the notes build: everyone signs in, the newer note shows. `main` to 1.4.0: the teacher and student made on `main` sign in with the same PINs, no demo accounts added, no record lost; back to `main` they still sign in |
+| Unit and integration, `tests/index.html` | 168 passed, 0 failed |
+| End-to-end, `tests/e2e.html` | 79 passed, 0 failed |
+| Upgrade check after combining with the notes work, one browser profile, the real `sdc` database and service worker (a Playwright script, not part of the repository) | 43 checks pass. Notes build to 1.4.0: Joe's password, the passwords Jessia and a new student chose, and an unused one-time PIN all work; a used PIN does not; levels, notes, text size and clock kept; no record lost; starts and signs in offline. Back to the notes build: everyone signs in, the newer note shows. `main` to 1.4.0: the teacher and student made on `main` sign in with the same PINs, no demo accounts added, no record lost; back to `main` they still sign in; a new PIN given there works when the device comes back to 1.4.0 and the PIN it replaced is refused; only the new offline copy is left |
 | Type check (`tsc --checkJs`) | The same warnings as the notes build, none new |
 | Upgrade from `main` and back before combining, one browser profile, the real `sdc` database (a Playwright script, not part of the repository) | Pass: every record and setting kept, all three accounts sign in, the stored video plays, offline start works; `main` opened again keeps the new values (Needs improvement, Extra small, video length) and 1.4.0 shows them again |
 | New tests against the code before their fix | Every new test failed before its fix and passes after it |
@@ -94,6 +94,14 @@ Fixes from the final review of the whole branch (four reviewers: upgrade safety,
 While combining with the notes work: an account from before one-time PINs lost its PIN fields at its first sign-in, so it could no longer sign in if the device went back to `main`. The PIN fields now stay until a new password or PIN replaces them (unit "accounts made before one-time PINs keep their PIN, which becomes their password", and the upgrade check). And on the command page, "Needs improvement" split inside the word on phones and, at Extra large text, on tablets too; the level buttons now stack into one column when the word would not fit (E2E "on a narrow phone or at large text the level buttons stack", which fails on the old styles).
 
 The upgrade reviewer found nothing to fix. The privacy reviewer found no leaks: a student sees only their own notes, homework and totals, and a teacher sees one student at a time.
+
+Fixes from a second review of the combined branch (five confirmed findings; every new test fails on the code before its fix):
+
+- Going back to `main`, getting a new PIN there, then coming back to 1.4.0 refused the new PIN and still took the old one. A PIN set by the older version now wins over the copied password (3 unit tests in "going back to the version before one-time PINs", and the upgrade check).
+- A dialog could be closed with Escape or a tap outside it while it was still saving, so the screen did not show the result. It now stays open until the save finishes.
+- Marking a Training task done added "From the calendar: " followed by the task title to the dog's practice log, which every student of the dog can read, so a task meant for one student showed its title to the others. Those entries now say "From the calendar" only (unit "a task for one student keeps its title out of the practice log").
+- On a 320 to 375 px phone, words split inside: "improvement" on the Home tiles, "Skipped" in a Training task's week grid, and at Extra large text the Needs improvement headings. Tiles now size with the text, headings wrap between words, and the week grid scrolls sideways instead (E2E "on a narrow phone and at Extra large text, words wrap whole", which checks Home, Progress, a student, a command and a task at 320 and 375 px, Normal and Extra large). A single word wider than the whole line, such as "Troubleshooting" at Extra large on a 320 px phone, still breaks.
+- The E2E video test now waits for the file's length check before saving, as a person would; on one Windows PC it had failed 2 times in 11 runs.
 
 ## Results (2026-11-24, version 1.3: Year view, welcome screen, plain-http network address)
 

@@ -120,10 +120,64 @@ describe('notes: PIN set by the teacher, password set by the student', () => {
     assert.ok((await accounts.authenticate('student', 'sold', '4826')).user, 'and still signs in');
     // Choosing a new password replaces the old PIN everywhere.
     await accounts.setPassword(stored.id, 'cedar-path-31', 'cedar-path-31');
+    const changed0 = (await db.getAllBy('users', 'username', 'sold'))[0];
+    assert.ok(!changed0.pinHash, 'the old PIN fields are removed');
     const changed = (await db.getAllBy('users', 'username', 'sold'))[0];
     assert.ok(changed.passwordHash && !changed.pinHash, 'the old PIN is gone after a new password');
     await accounts.signOut();
     await assert.rejects(() => accounts.authenticate('student', 'sold', '4826'), /don't match/, 'and stops working');
+  }));
+});
+
+describe('notes: going back to the version before one-time PINs', () => {
+  // That version only knows pinHash. Its "give a new PIN", "change my PIN" and
+  // recovery-code reset all write { ...user, pinHash, pinSalt, pinIterations },
+  // leaving the password copy this version made in place.
+  async function olderVersionSetsPin(accounts, db, username, pin) {
+    const tmp = await accounts.createUser({ role: 'student', name: 'Temp', username: `tmp${++counter}`, pin });
+    const t = await db.get('users', tmp.user.id);
+    const u = (await db.getAllBy('users', 'username', username))[0];
+    await db.put('users', { ...u, pinHash: t.pinHash, pinSalt: t.pinSalt, pinIterations: t.pinIterations });
+    await db.delete('users', t.id);
+  }
+
+  test('a PIN changed on the older version works when this version comes back, and the replaced one does not', () => withDevice(async ({ accounts, db }) => {
+    await accounts.createUser({ role: 'student', name: 'Old Student', username: 'sold', pin: '4739' });
+    await accounts.authenticate('student', 'sold', '4739');
+    await accounts.signOut();
+    await olderVersionSetsPin(accounts, db, 'sold', '5182');
+    const r = await accounts.authenticate('student', 'sold', '5182');
+    assert.ok(r.user && !r.viaPin && !r.user.needsPassword, 'the PIN set on the older version signs in, with no password step');
+    await accounts.signOut();
+    await assert.rejects(() => accounts.authenticate('student', 'sold', '4739'), /don't match/, 'the replaced PIN no longer works');
+    const stored = (await db.getAllBy('users', 'username', 'sold'))[0];
+    assert.equal(stored.passwordHash, stored.pinHash, 'the sign-in copied the newer PIN into the password again');
+    assert.ok((await accounts.authenticate('student', 'sold', '5182')).user, 'and it keeps working');
+  }));
+
+  test('an account that chose a password, then got a new PIN on the older version, signs in with that PIN', () => withDevice(async ({ accounts, db, repo }) => {
+    const s = await repo.createPerson({ role: 'student', name: 'Student Echo', username: 'secho', pin: '2468', pinConfirm: '2468' });
+    await accounts.signOut();
+    await accounts.authenticate('student', 'secho', '2468');
+    await accounts.setPassword(s.id, 'echo-river-27', 'echo-river-27');
+    await accounts.signOut();
+    await olderVersionSetsPin(accounts, db, 'secho', '9173');
+    assert.ok((await accounts.authenticate('student', 'secho', '9173')).user, 'the teacher\'s newer PIN works');
+    await accounts.signOut();
+    await assert.rejects(() => accounts.authenticate('student', 'secho', 'echo-river-27'), /don't match/, 'the password it replaced does not');
+  }));
+
+  test('an unchanged account keeps its password, and a one-time PIN is still only a one-time PIN', () => withDevice(async ({ accounts, repo }) => {
+    await repo.createPerson({ role: 'student', name: 'Student Fox', username: 'sfox', pin: '1357', pinConfirm: '1357' });
+    await accounts.createUser({ role: 'student', name: 'Old Student', username: 'sold', pin: '4739' });
+    await accounts.signOut();
+    await accounts.authenticate('student', 'sold', '4739');
+    await accounts.signOut();
+    const again = await accounts.authenticate('student', 'sold', '4739');
+    assert.ok(again.user && !again.viaPin, 'same PIN, same password: signs in as before');
+    await accounts.signOut();
+    const r = await accounts.authenticate('student', 'sfox', '1357');
+    assert.ok(r.viaPin && r.user.needsPassword, 'a one-time PIN still asks for a password');
   }));
 });
 
@@ -280,6 +334,18 @@ describe('notes: Training tasks with a command and a daily count', () => {
     assert.equal((await repo.listSessions(dog.id, { commandId: sit.id }))[0].practicedOn, TODAY, 'a future day never logs practice in the future');
     await repo.clearStatus(task.id, TODAY);
     assert.equal((await repo.listSessions(dog.id, { commandId: sit.id })).length, 0, 'undo removes the practice entry');
+  }));
+
+  test("a task for one student keeps its title out of the practice log other students read", () => withDevice(async ({ raw, repo, dog }) => {
+    const sit = await raw.saveCommand({ name: 'Sit', categoryId: (await raw.createCategory('Basics')).id, summary: 'Sit.', steps: ['Ask'], successCriteria: ['Sits'] });
+    const s = await repo.createPerson({ role: 'student', name: 'Student Hotel', username: 'shotel', pin: '3141', pinConfirm: '3141' });
+    const mine = await repo.createTask(dog.id, { title: 'Hotel: extra Sit after the hallway incident', category: 'training', startDate: TODAY, commandId: sit.id, assigneeId: s.id });
+    const all = await repo.createTask(dog.id, { title: 'Practice Sit', category: 'training', startDate: TODAY, commandId: sit.id });
+    await repo.setStatus(mine.id, TODAY, 'completed', '', { reps: 10, result: 'good' });
+    await repo.setStatus(all.id, TODAY, 'completed', '', { reps: 12, result: 'okay' });
+    const notes = (await repo.listSessions(dog.id, { commandId: sit.id })).map((x) => x.note).sort();
+    assert.deepEqual(notes, ['From the calendar', 'From the calendar: Practice Sit']);
+    assert.ok(!notes.some((n) => n.includes('hallway')), 'the assigned task title is not in any practice note');
   }));
 });
 

@@ -41,9 +41,20 @@ const SECRET_FIELDS = ['pinHash', 'pinSalt', 'pinIterations', 'pinOneTime', 'pas
  */
 export function passwordOf(u) {
   if (!u) return null;
-  if (u.passwordHash) return { hash: u.passwordHash, salt: u.passwordSalt, iterations: u.passwordIterations || PIN_ITERATIONS, legacy: false };
-  if (u.pinHash && !u.pinOneTime) return { hash: u.pinHash, salt: u.pinSalt, iterations: u.pinIterations || PIN_ITERATIONS, legacy: true };
-  return null;
+  const pin = u.pinHash && !u.pinOneTime
+    ? { hash: u.pinHash, salt: u.pinSalt, iterations: u.pinIterations || PIN_ITERATIONS, legacy: true }
+    : null;
+  if (u.passwordHash) {
+    // An account from before one-time PINs keeps its PIN next to the copy in
+    // its password, so the device can go back to the older version. This
+    // version never lets the two differ (a new password or PIN replaces
+    // both), so if they do, the older version changed the PIN after the copy
+    // was made: that newer PIN is the one that works, and the next sign-in
+    // copies it into the password again.
+    if (pin && (u.pinHash !== u.passwordHash || u.pinSalt !== u.passwordSalt)) return pin;
+    return { hash: u.passwordHash, salt: u.passwordSalt, iterations: u.passwordIterations || PIN_ITERATIONS, legacy: false };
+  }
+  return pin;
 }
 /** The one-time PIN a teacher handed out, if it has not been used yet. @param {any} u */
 export function oneTimePinOf(u) {

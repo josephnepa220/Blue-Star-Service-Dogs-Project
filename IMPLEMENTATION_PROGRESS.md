@@ -40,7 +40,7 @@ Branch: `feat/blue-star-1.4.0`, from `main` at `88878db`. It combines the Blue S
 | 5.7 | Blue Star logo and today's notes | Done | The faceted navy star and the notes work (decisions D16 to D22) |
 | 5.8 | Logins made on the working version keep working | Done | Upgrade check on one browser profile: `main` to 1.4.0 and back, and the notes build to 1.4.0 and back (`docs/TEST_PLAN.md`) |
 
-Tests: unit and integration 164 passed, end-to-end 78 passed (headless Chromium), plus a real upgrade check on one browser profile (38 checks). Details and the final review's fixes are in `docs/TEST_PLAN.md`.
+Tests: unit and integration 168 passed, end-to-end 79 passed (headless Chromium), plus a real upgrade check on one browser profile (43 checks). Details and the final review's fixes are in `docs/TEST_PLAN.md`.
 
 ## Test results (2026-11-23)
 

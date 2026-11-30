@@ -956,10 +956,15 @@ describe('training library', () => {
     const file = new (win().File)([sample.blob], sample.name, { type: sample.blob.type || (sample.name.endsWith('.mp4') ? 'video/mp4' : 'video/webm') });
     setFiles($('input[type=file][accept="video/*"]', vdlg), [file]);
     assert.match(text($('[data-file-size]', vdlg)), /\d+(\.\d)? (B|KB|MB)/, 'the file size shows before saving');
+    // The length check starts as soon as a file is chosen, and a person sees
+    // its result before tapping Save. It can take a few seconds the first time
+    // a device plays a video (the app gives up after 10).
+    await waitFor(() => text($('[data-video-status]', vdlg)).startsWith('Selected:'), { timeout: 12000, message: 'length check' });
     await rendered(() => byText('button', 'Save video', vdlg).click(), '/training/sit');
     await dialogClosed();
     assert.ok(text($('[data-video-source]')).includes('Stored on this device'), 'and where it now comes from');
-    const video = await waitFor(() => $('main video'), { message: 'video element' });
+    // "Loading video…" shows while the file is read back from storage.
+    const video = await waitFor(() => $('main video'), { timeout: 10000, message: 'video element' });
     video.muted = true;
     await video.play();
     await waitFor(() => video.currentTime > 0.2, { timeout: 8000, message: 'video to play' });
@@ -2787,6 +2792,64 @@ describe("Blue Star's notes", () => {
     assert.ok(text($('[data-video-source]')).includes('YouTube'));
     await go('/training');
     assert.equal(text($('.command-card[data-command="down"] [data-video-badge]')), 'YouTube video');
+  });
+
+  test('on a narrow phone and at Extra large text, words wrap whole: headings, level badges and the week grid', async () => {
+    /** The widest a line around `node` can be: the nearest block that is not a flex, grid or table part. */
+    const lineWidth = (node) => {
+      let el = node.parentElement;
+      const shrinks = (e) => /^(inline|inline-block|inline-flex|inline-grid|contents|table|table-cell|table-row|table-row-group|table-header-group)$/.test(win().getComputedStyle(e).display)
+        || /flex|grid/.test(win().getComputedStyle(e.parentElement).display);
+      while (el.parentElement && el !== $('main') && shrinks(el)) el = el.parentElement;
+      const cs = win().getComputedStyle(el);
+      return el.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+    };
+    /** Words in `el` whose letters land on more than one line, though the word fits on one. */
+    const splitWords = (el) => {
+      const bad = [];
+      const walk = doc().createTreeWalker(el, 4 /* text */);
+      for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+        if (n.parentElement.closest('.sr-only, .note-body, .pre')) continue; // typed notes may hold very long words
+        for (const m of n.data.matchAll(/[A-Za-z]{2,}/g)) {
+          const tops = new Set();
+          let wordWidth = 0;
+          for (let i = m.index; i < m.index + m[0].length; i++) {
+            const r = doc().createRange();
+            r.setStart(n, i);
+            r.setEnd(n, i + 1);
+            const box = r.getClientRects()[0];
+            if (box && box.width) { tops.add(Math.round(box.top)); wordWidth += box.width; }
+          }
+          // A word wider than the whole line has to break somewhere; that is not a layout fault.
+          if (tops.size > 1 && wordWidth <= lineWidth(n)) bad.push(`${m[0]} (in ${n.parentElement.tagName.toLowerCase()}.${n.parentElement.className || ''})`);
+        }
+      }
+      return bad;
+    };
+    await go(`/calendar?view=day&date=${T}`);
+    const taskId = decodeURIComponent(byText('.task-row a', 'Practice Sit').getAttribute('href').match(/task\/([^?/]+)/)[1]);
+    const tomorrow = addDays(T, 1);
+    await app().repo.setStatus(taskId, tomorrow, 'skipped');
+    const pages = ['/', '/progress', `/progress/student/${ids.jessia}`, '/training/sit', `/task/${encodeURIComponent(taskId)}?d=${tomorrow}`];
+    try {
+      for (const size of ['normal', 'xlarge']) {
+        await app().repo.updateSettings({ textSize: size });
+        await app().reload();
+        for (const path of pages) {
+          await go(path);
+          if (path === '/') assert.ok($('[data-needs-work] .section-title'), 'Home lists what needs improvement');
+          if (path.startsWith('/progress/student')) assert.ok($('.level-group[data-level="needs_improvement"] h3'), 'a Needs improvement group');
+          if (path.startsWith('/task/')) assert.ok(text($(`.week-count td[data-day="${tomorrow}"]`)).includes('Skipped'), 'the grid shows the skipped day');
+          for (const width of [320, 375]) {
+            await atWidth(width, async () => assert.deepEqual(splitWords($('main')), [], `${path} at ${width} px, ${size} text`));
+          }
+        }
+      }
+    } finally {
+      await app().repo.clearStatus(taskId, tomorrow);
+      await app().repo.updateSettings({ textSize: 'normal' });
+      await app().reload();
+    }
   });
 });
 
