@@ -13,7 +13,9 @@ let cleanups = [];
 let renderToken = 0;
 
 /** Screens for people who are not signed in. */
-const SIGNED_OUT_PATHS = ['/login', '/setup', '/recover'];
+const SIGNED_OUT_PATHS = ['/login', '/setup', '/recover', '/forgot'];
+/** Where someone who signed in with a one-time PIN chooses their password. */
+const SET_PASSWORD_PATH = '/set-password';
 /** Screens that work before a dog profile exists. */
 const NO_DOG_PATHS = ['/welcome', '/dog/new'];
 /** Screens only teachers can open. The data layer refuses their actions for anyone else too. */
@@ -36,6 +38,8 @@ const ALIASES = /** @type {Record<string,string>} */ ({
   '/students': '/people',
   '/student': '/login?as=student',
   '/teacher': '/login?as=teacher',
+  '/me': '/profile',
+  '/account': '/profile',
 });
 
 /**
@@ -64,7 +68,7 @@ export function safeNext(next, user) {
   if (typeof next !== 'string' || !next.startsWith('/') || next.startsWith('//') || next.length > 500) return '/';
   if (/[\\\s]/.test(next)) return '/';
   const path = next.split('?')[0].replace(/\/+$/, '') || '/';
-  if (SIGNED_OUT_PATHS.includes(path) || ALIASES[path]?.startsWith('/login')) return '/';
+  if (SIGNED_OUT_PATHS.includes(path) || path === SET_PASSWORD_PATH || ALIASES[path]?.startsWith('/login')) return '/';
   if (!user || (user.role !== 'teacher' && isTeacherPath(path))) return '/';
   return next;
 }
@@ -148,12 +152,23 @@ export async function render({ focus = true, focusSelector } = {}) {
       return;
     }
   } else {
-    if (!app.user || app.user.id !== session.user.id || app.user.role !== session.user.role) await app.reload();
+    if (!app.user || app.user.id !== session.user.id || app.user.role !== session.user.role || app.user.needsPassword !== session.user.needsPassword) await app.reload();
+    if (app.user.needsPassword) {
+      // Signed in with a one-time PIN: choose a password before anything else.
+      if (path !== SET_PASSWORD_PATH) {
+        const next = SIGNED_OUT_PATHS.includes(path) ? query.next : currentLocation().path === '/' ? '' : location.hash.replace(/^#/, '');
+        navigate(`${SET_PASSWORD_PATH}${next ? `?next=${encodeURIComponent(next)}` : ''}`, { replace: true });
+        return;
+      }
+    } else if (path === SET_PASSWORD_PATH) {
+      navigate(safeNext(query.next, app.user), { replace: true });
+      return;
+    }
     if (SIGNED_OUT_PATHS.includes(path)) {
       navigate(safeNext(query.next, app.user), { replace: true });
       return;
     }
-    if (!app.dog && !NO_DOG_PATHS.includes(path)) {
+    if (!app.dog && !NO_DOG_PATHS.includes(path) && path !== SET_PASSWORD_PATH) {
       navigate('/welcome', { replace: true });
       return;
     }
@@ -192,6 +207,11 @@ export async function render({ focus = true, focusSelector } = {}) {
   try {
     node = node0 || (match ? await match.view(ctx) : notFound());
   } catch (err) {
+    if (err && err.name === 'AuthError' && err.code === 'needs_password') {
+      await app.reload();
+      navigate(SET_PASSWORD_PATH, { replace: true });
+      return;
+    }
     if (err && err.name === 'AuthError' && (err.code === 'signed_out' || err.code === 'expired')) {
       await app.reload();
       navigate(loginPath(err.code), { replace: true });
@@ -213,9 +233,9 @@ export async function render({ focus = true, focusSelector } = {}) {
   // Lets automated tests know a screen finished rendering.
   main.dataset.path = path;
   main.dataset.renders = String(Number(main.dataset.renders || 0) + 1);
-  updateNav(path, !!app.user && !!app.dog && !SIGNED_OUT_PATHS.includes(path) && path !== '/welcome');
+  updateNav(path, !!app.user && !!app.dog && !app.user.needsPassword && !SIGNED_OUT_PATHS.includes(path) && path !== '/welcome');
   const title = node instanceof HTMLElement ? node.dataset.title : '';
-  document.title = title ? `${title} · Service Dog Companion` : 'Service Dog Companion';
+  document.title = title ? `${title} · Blue Star` : 'Blue Star';
 
   if (focus) {
     window.scrollTo(0, 0);

@@ -5,6 +5,7 @@ import { icon } from './icons.js';
 import { toast, toastError } from './toast.js';
 import { categoryLabel } from '../lib/validate.js';
 import { formatTime, relativeDay, today, nowTime, compare } from '../lib/dates.js';
+import { asksForCount, markDoneWithCount, countSummary } from './countDialog.js';
 
 /**
  * @param {any} occ occurrence from repo.getOccurrences
@@ -31,6 +32,10 @@ export function taskRow(occ, { app, onChanged, showDate = false, showAssignee = 
     occ.time ? formatTime(occ.time, hour12) : 'Any time',
     occ.location || null,
     showAssignee ? (occ.assigneeId ? `For ${nameOf(occ.assigneeId)}` : 'For everyone') : null,
+    occ.task && occ.task.category === 'training' && (occ.task.targetReps || occ.task.targetMinutes) && pending
+      ? `Goal: ${[occ.task.targetReps ? `${occ.task.targetReps} times` : null, occ.task.targetMinutes ? `${occ.task.targetMinutes} min` : null].filter(Boolean).join(', ')}`
+      : null,
+    done ? countSummary(occ.completion, occ.task) || null : null,
     byLabel,
   ].filter(Boolean).join(' · ');
 
@@ -49,7 +54,11 @@ export function taskRow(occ, { app, onChanged, showDate = false, showAssignee = 
 
   async function toggle() {
     try {
-      if (pending) {
+      if (pending && asksForCount(occ.task)) {
+        // Training: ask how many times and how it went.
+        if (!(await markDoneWithCount(app, occ))) return;
+        toast(`"${occ.title}" marked done`);
+      } else if (pending) {
         await app.repo.setStatus(occ.taskId, occ.originalDate, 'completed');
         toast(`"${occ.title}" marked done`, {
           actionLabel: 'Undo',

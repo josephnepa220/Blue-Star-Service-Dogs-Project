@@ -5,13 +5,14 @@
 // without the other.
 import { h } from '../../lib/dom.js';
 import {
-  formatDateLong, formatTime, formatIsoTime, formatDate, today, isValidDate, nowTime, compare,
+  formatDateLong, formatTime, formatIsoTime, formatDate, today, isValidDate, nowTime, compare, startOfWeek, addDays, weekdayName, weekday,
 } from '../../lib/dates.js';
 import { describeRecurrence } from '../../lib/recurrence.js';
 import { categoryLabel, roleLabel, careItemLabel } from '../../lib/validate.js';
 import { icon } from '../icons.js';
 import { openDialog, chooseDialog, confirmDialog } from '../dialog.js';
-import { field, textArea, showErrors, selectInput } from '../forms.js';
+import { field, textArea, showErrors, selectInput, timePicker } from '../forms.js';
+import { asksForCount, markDoneWithCount, countSummary, meetsGoal } from '../countDialog.js';
 import { toast, toastError } from '../toast.js';
 import { backLink, missing } from '../common.js';
 
@@ -41,6 +42,8 @@ export async function taskDetailView(ctx) {
     repo.listFeedback(task.id),
     teacher ? repo.listStudents() : Promise.resolve([]),
   ]);
+  const command = task.commandId ? await repo.getCommand(task.commandId) : null;
+  const counting = asksForCount(task);
   const t = today();
   const pending = occ.status === 'pending';
   const nameOf = (/** @type {string|null|undefined} */ id) => (id ? app.people.get(id)?.name || 'Former account' : null);
@@ -49,6 +52,15 @@ export async function taskDetailView(ctx) {
 
 
   async function setStatus(/** @type {'completed'|'skipped'} */ status) {
+    if (status === 'completed' && counting) {
+      try {
+        if (await markDoneWithCount(app, occ, command?.name)) {
+          toast(`"${occ.title}" marked done`);
+          ctx.refresh();
+        }
+      } catch (err) { toastError(err); }
+      return;
+    }
     try {
       await repo.setStatus(task.id, occ.originalDate, status);
       toast(status === 'completed' ? `"${occ.title}" marked done` : `"${occ.title}" skipped for this day`, {
@@ -71,7 +83,7 @@ export async function taskDetailView(ctx) {
 
   async function reschedule() {
     const dateInput = h('input', { type: 'date', class: 'input', value: occ.date, required: true });
-    const timeInput = h('input', { type: 'time', class: 'input', value: occ.time || '', disabled: !occ.time });
+    const timeInput = timePicker({ value: occ.time || '', hour12: settings.hour12, disabled: !occ.time });
     const anyTime = h('input', {
       type: 'checkbox', checked: !occ.time,
       onChange: () => { timeInput.disabled = anyTime.checked; if (!anyTime.checked && !timeInput.value) timeInput.value = '09:00'; },
@@ -79,7 +91,10 @@ export async function taskDetailView(ctx) {
     const body = h('div', null,
       task.recurrence ? h('p', null, 'Only this day moves. The rest of the series stays the same.') : null,
       field({ name: 'date', label: 'New date', control: dateInput }),
-      field({ name: 'time', label: 'New time', control: timeInput }),
+      h('div', { class: 'field', 'data-field': 'time' },
+        h('label', { class: 'field-label', for: timeInput.hourSelect.id }, 'New time'),
+        timeInput,
+        h('p', { class: 'field-error', 'data-error-for': 'time' })),
       h('label', { class: 'checkbox' }, anyTime, h('span', null, 'Any time of day')),
     );
     /** @type {any} */
@@ -189,6 +204,17 @@ export async function taskDetailView(ctx) {
     h('div', null, h('dt', null, 'Repeats'), h('dd', null, describeRecurrence(task.recurrence))),
     occ.durationMinutes ? h('div', null, h('dt', null, 'Duration'), h('dd', null, `${occ.durationMinutes} minutes`)) : null,
     occ.location ? h('div', null, h('dt', null, 'Location'), h('dd', null, occ.location)) : null,
+    task.category === 'training' && task.commandId
+      ? h('div', null, h('dt', null, 'Command'), h('dd', null, command
+          ? h('a', { href: `#/training/${encodeURIComponent(command.id)}?dog=${encodeURIComponent(task.dogId)}` }, command.name)
+          : 'Removed from the Library'))
+      : null,
+    task.targetReps || task.targetMinutes
+      ? h('div', null, h('dt', null, 'Daily goal'), h('dd', null, [task.targetReps ? `${task.targetReps} times` : null, task.targetMinutes ? `${task.targetMinutes} minutes` : null].filter(Boolean).join(' and ')))
+      : null,
+    occ.status === 'completed' && countSummary(occ.completion, task)
+      ? h('div', null, h('dt', null, 'Done'), h('dd', { 'data-count': '' }, countSummary(occ.completion, task), meetsGoal(occ.completion, task) && (task.targetReps || task.targetMinutes) ? h('span', { class: 'badge badge-success', style: { marginLeft: '8px' } }, 'Goal met') : null))
+      : null,
     occ.notes ? h('div', null, h('dt', null, 'Description'), h('dd', { class: 'pre' }, occ.notes)) : null,
     h('div', null, h('dt', null, 'Assigned to'), h('dd', null, task.assigneeId ? (task.assigneeId === user.id ? `You (${user.name})` : nameOf(task.assigneeId)) : 'Everyone')),
     task.createdBy ? h('div', null, h('dt', null, 'Added by'), h('dd', null, task.createdBy === user.id ? 'You' : nameOf(task.createdBy))) : null,
@@ -206,7 +232,12 @@ export async function taskDetailView(ctx) {
                 h('button', { type: 'button', class: 'btn btn-secondary', onClick: () => setStatus('skipped') }, icon('skip'), 'Skip this day'),
               ]
             : canChangeStatus
-              ? h('button', { type: 'button', class: 'btn btn-secondary', onClick: clearStatus }, 'Mark not done')
+              ? [
+                  occ.status === 'completed' && counting
+                    ? h('button', { type: 'button', class: 'btn btn-secondary', 'data-action': 'change-count', onClick: () => setStatus('completed') }, icon('edit'), 'Change count')
+                    : null,
+                  h('button', { type: 'button', class: 'btn btn-secondary', onClick: clearStatus }, 'Mark not done'),
+                ]
               : h('p', { class: 'muted' }, `${nameOf(completedBy) || 'Someone'} marked this day. Ask a teacher if it needs changing.`),
         ),
         abilities.manage
@@ -278,12 +309,45 @@ export async function taskDetailView(ctx) {
     archived ? null : feedbackForm,
   );
 
+  // This week at a glance, like the paper homework sheet: each day's count and
+  // whether it met the daily goal.
+  let weekCard = null;
+  if (task.category === 'training' && (task.recurrence || task.targetReps || task.targetMinutes)) {
+    const ws = startOfWeek(occ.originalDate, settings.firstDayOfWeek);
+    const days = Array.from({ length: 7 }, (_, i) => addDays(ws, i));
+    const byDay = new Map(history.map((/** @type {any} */ c) => [c.occurrenceDate, c]));
+    const cells = await Promise.all(days.map((d) => repo.getOccurrence(task.id, d)));
+    weekCard = h('section', { class: 'card', 'aria-labelledby': 'week-h' },
+      h('h2', { id: 'week-h' }, 'This week'),
+      h('div', { class: 'table-wrap' },
+        h('table', { class: 'week-count' },
+          h('thead', null, h('tr', null, days.map((d) => h('th', { scope: 'col' }, weekdayName(weekday(d)), h('span', { class: 'muted small', style: { display: 'block' } }, formatDate(d, { month: 'numeric', day: 'numeric' })))))),
+          h('tbody', null, h('tr', null, days.map((d, i) => {
+            const c = byDay.get(d);
+            const scheduled = !!cells[i];
+            return h('td', { 'data-day': d, class: [d === occ.originalDate && 'is-current', c && meetsGoal(c, task) && 'is-met'] },
+              !scheduled ? h('span', { class: 'muted' }, '—')
+                : !c ? h('span', { class: 'muted' }, compare(d, t) <= 0 ? 'Not done' : '')
+                  : c.status === 'skipped' ? 'Skipped'
+                    : h('span', null,
+                        c.reps !== null && c.reps !== undefined ? h('span', { class: 'count-line' }, `${c.reps}×`) : null,
+                        c.minutes !== null && c.minutes !== undefined ? h('span', { class: 'count-line' }, `${c.minutes} min`) : null,
+                        (c.reps === null || c.reps === undefined) && (c.minutes === null || c.minutes === undefined) ? 'Done' : null,
+                        meetsGoal(c, task) ? h('span', { class: 'sr-only' }, ' (goal met)') : null));
+          }))),
+        ),
+      ),
+      h('p', { class: 'muted small' }, task.targetReps || task.targetMinutes ? 'Green days met the daily goal.' : 'Counts from each day marked done.'),
+    );
+  }
+
   const historyList = history.length
     ? h('ul', { class: 'simple-list' }, history.slice(0, 30).map((/** @type {any} */ c) =>
         h('li', null,
           h('span', null, h('strong', null, formatDate(c.scheduledDateSnapshot || c.occurrenceDate, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })), ' · ', c.titleSnapshot),
           h('span', { class: 'muted' },
             c.status === 'completed' ? `Done at ${formatIsoTime(c.completedAt, settings.hour12)}` : 'Skipped',
+            countSummary(c, task) ? ` · ${countSummary(c, task)}` : '',
             c.note ? ` · "${c.note}"` : ''),
         )))
     : h('p', { class: 'muted' }, 'No completed or skipped days yet.');
@@ -305,6 +369,7 @@ export async function taskDetailView(ctx) {
         noteSection,
       ),
       h('div', { class: 'stack' },
+        weekCard,
         feedbackSection,
         h('section', { class: 'card', 'aria-labelledby': 'hist-h' },
           h('h2', { id: 'hist-h' }, 'History for this task'),

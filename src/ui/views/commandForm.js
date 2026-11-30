@@ -3,7 +3,7 @@
 import { h, uid } from '../../lib/dom.js';
 import { parseVideoInput, videoToInput, formatBytes, WARN_VIDEO_BYTES, MAX_VIDEO_BYTES, describeVideo } from '../../lib/video.js';
 import { icon } from '../icons.js';
-import { confirmDialog } from '../dialog.js';
+import { confirmDialog, openDialog } from '../dialog.js';
 import { field, chipGroup, textInput, textArea, showErrors } from '../forms.js';
 import { toast, toastError } from '../toast.js';
 import { backLink, missing } from '../common.js';
@@ -76,11 +76,11 @@ export async function commandFormView(ctx) {
     else fileStatus.textContent = `Selected: ${f.name} (${formatBytes(f.size)})`;
   });
   const linkPane = h('div', { class: 'video-pane' },
-    field({ name: 'videoLink', label: 'Video link', control: linkInput, hint: 'Paste a YouTube or Vimeo link, or a direct link to an .mp4 or .webm file.' }),
+    field({ name: 'videoLink', label: 'Video link', control: linkInput, hint: 'Paste a YouTube or Vimeo link, or a direct link to an .mp4 or .webm file. The video plays from that website, so it needs internet.' }),
     linkStatus,
   );
   const filePane = h('div', { class: 'video-pane' },
-    field({ name: 'videoFile', label: 'Video file', control: fileInput, hint: 'Stored only on this device and plays offline. Up to 200 MB.' }),
+    field({ name: 'videoFile', label: 'Video file', control: fileInput, hint: 'Picks a video from this tablet or computer (for example its Photos, Camera, or Downloads). It is copied into the app, stored only on this device, and plays offline. Up to 200 MB.' }),
     fileStatus,
   );
   const syncVideo = () => { linkPane.hidden = videoMode !== 'link'; filePane.hidden = videoMode !== 'file'; };
@@ -205,4 +205,79 @@ export async function commandFormView(ctx) {
     form,
     deleteSection,
   );
+}
+
+/**
+ * Adds or changes a command's video without opening the whole edit form:
+ * paste a link, or pick a file from this device (its size shows before it is
+ * saved). Returns true when the command was saved.
+ * @param {any} app @param {any} cmd
+ */
+export async function quickVideoDialog(app, cmd) {
+  const existing = cmd.video || { type: 'none' };
+  let mode = existing.type === 'file' ? 'file' : 'link';
+  const linkInput = textInput({ type: 'url', inputmode: 'url', value: videoToInput(existing), placeholder: 'https://', autocomplete: 'off' });
+  const linkStatus = h('p', { class: 'field-hint', 'aria-live': 'polite' });
+  const checkLink = () => {
+    if (!linkInput.value.trim()) { linkStatus.textContent = ''; return; }
+    const res = parseVideoInput(linkInput.value);
+    linkStatus.textContent = res.ok
+      ? res.value.type === 'embed' ? `Recognized: ${res.value.provider === 'youtube' ? 'YouTube' : 'Vimeo'} video. It plays from that website (needs internet).` : 'Recognized: a direct video link (needs internet).'
+      : res.error;
+  };
+  linkInput.addEventListener('input', checkLink);
+  const fileInput = h('input', { type: 'file', class: 'input', accept: 'video/*' });
+  const fileStatus = h('p', { class: 'field-hint', 'aria-live': 'polite', 'data-file-size': '' }, existing.type === 'file' ? `Current: ${describeVideo(existing)}` : 'No file chosen yet.');
+  fileInput.addEventListener('change', () => {
+    const f = fileInput.files && fileInput.files[0];
+    if (!f) return;
+    fileStatus.textContent = f.size > MAX_VIDEO_BYTES
+      ? `${f.name} is ${formatBytes(f.size)}. The limit is 200 MB. Choose a shorter video, or use a YouTube link.`
+      : `${f.name}: ${formatBytes(f.size)}${f.size > WARN_VIDEO_BYTES ? '. Large videos use a lot of storage on this device.' : '.'}`;
+  });
+  const linkPane = h('div', { class: 'video-pane' },
+    field({ name: 'videoLink', label: 'Video link', control: linkInput, hint: 'YouTube, Vimeo, or a direct .mp4 or .webm link.' }), linkStatus);
+  const filePane = h('div', { class: 'video-pane' },
+    field({ name: 'videoFile', label: 'Video file', control: fileInput, hint: 'From this device (Photos, Camera, Downloads). Stored in the app and plays offline. Up to 200 MB.' }), fileStatus);
+  const sync = () => { linkPane.hidden = mode !== 'link'; filePane.hidden = mode !== 'file'; };
+  const body = h('div', { class: 'form', 'data-field': 'video' },
+    chipGroup({
+      name: 'videoMode', legend: 'Where the video comes from', value: mode,
+      options: [{ value: 'link', label: 'A link (YouTube or website)' }, { value: 'file', label: 'A file on this device' }],
+      onChange: (v) => { mode = v; sync(); },
+    }),
+    linkPane, filePane,
+    h('p', { class: 'field-error', 'data-error-for': 'video' }),
+  );
+  sync();
+  checkLink();
+  let saved = false;
+  await openDialog({
+    title: `${existing.type === 'none' ? 'Add a video' : 'Change the video'}: ${cmd.name}`,
+    body,
+    actions: [{ label: 'Cancel', value: null }, { label: 'Save video', value: 'save', variant: 'primary', submit: true }],
+    onAction: async (value) => {
+      if (value !== 'save') return true;
+      let video;
+      if (mode === 'link') video = { type: 'link', raw: linkInput.value };
+      else {
+        const f = fileInput.files && fileInput.files[0];
+        video = f ? { type: 'file', pendingFile: f } : existing.type === 'file' ? existing : { type: 'file' };
+      }
+      try {
+        await app.repo.saveCommand({
+          id: cmd.id, name: cmd.name, categoryId: cmd.categoryId, summary: cmd.summary, steps: cmd.steps,
+          successCriteria: cmd.successCriteria, troubleshooting: cmd.troubleshooting || [], safetyNote: cmd.safetyNote || '', video,
+        });
+        saved = true;
+        return true;
+      } catch (err) {
+        if (err && err.errors) { showErrors(body, err.errors.video ? { video: err.errors.video } : err.errors); return false; }
+        toastError(err);
+        return false;
+      }
+    },
+  });
+  if (saved) toast('Video saved');
+  return saved;
 }

@@ -1,16 +1,18 @@
-# Service Dog Companion
+# Blue Star
 
-A tablet-friendly app for Blue Star Service Dogs handlers and their teachers:
+A tablet-friendly app for Blue Star Service Dogs handlers and their teachers (formerly called Service Dog Companion):
 
-- **Calendar:** day, week, month, and year views for feeding, walks, grooming, medication, training, and appointments. Tap a date to see what is planned or add a task for that day. Tasks can repeat, can be assigned to one student or everyone, and are ticked off from the calendar.
+- **Calendar:** day, week, month, and year views for feeding, walks, grooming, medication, training, and appointments. Tap a date to see what is planned or add a task for that day. Tasks can repeat, can be assigned to one student or everyone, and are ticked off from the calendar. A **Training** task names the command to practice (a list from the Library) and a daily goal in times and/or minutes, like the weekly homework sheet. Marking the day done asks how many times and how it went, adds it to the command's practice log, and the task's page shows the week at a glance. Times follow the 12-hour or 24-hour clock chosen in Settings, including the time picker.
 - **Library:** four sections.
-  - **Commands:** one page per command with a video, steps, what success looks like, troubleshooting, notes, a practice log (with repetitions and minutes), a progress level, and a teacher's sign-off.
+  - **Commands:** one page per command with a video, steps, what success looks like, troubleshooting, notes, a practice log (with repetitions and minutes), a progress level (Not started, Learning, Practicing, **Needs improvement**, Mastered, each explained on screen), a suggested level from recent practice, and a teacher's sign-off. Each page says where its video comes from (YouTube, a website, or a file stored on this device, with its size), and teachers can add or change the video in one step with **Add video**.
   - **Standard Tasks:** Blue Star's Standard Task List. Any task can be added to the calendar as practice.
   - **Handler Manual:** the program manual with a contents list and search. A teacher loads it from the manual file.
   - **Weekly Homework:** the weekly practice sheet (times and minutes per day, checklist, comments) that students fill in and teachers review.
 - **Monthly prevention:** Home shows when heartworm and flea/tick prevention were last given and when they are due, from the handler manual's rule that both are given monthly.
 - **Feedback:** teachers and students leave notes on a task for a specific student. Feedback is separate from marking a task done.
-- **Student Login and Teacher Login:** the first screen welcomes you to Blue Star Service Dogs and asks Teacher or Student, then opens that login. teachers add students, assign tasks, manage the Library, and handle backups. Students see their own tasks, homework, and feedback.
+- **Progress:** teachers pick a student, see that student's commands grouped by level (Needs improvement first), and open a command for its progress. Students go straight to their own page. **Whole-dog overview** keeps completion rates, training totals, and the dated history.
+- **Students and profiles:** each person has a profile with their picture, their name, then the dogs they work with. The Students page has an **Active / Inactive** switch.
+- **Student Login and Teacher Login:** the first screen welcomes you to Blue Star Service Dogs and asks Teacher or Student, then opens that login. Teachers add students, assign tasks, manage the Library, and handle backups. Students see their own tasks, homework, and feedback.
 
 Everything is stored on the device you use. There is no server and no tracking. Accounts are local to the device: see [the security note](#accounts-and-security).
 
@@ -52,18 +54,31 @@ Tick "This content is checked by me or my trainer" to remove the Sample label.
 
 ## First run and accounts
 
-1. The first time the app opens on a device it asks for a **teacher account** (name, sign-in name, and a PIN or password of at least 6 characters). It then shows a **recovery code** once. Write it down: it is the only way to reset a forgotten teacher PIN.
-2. The teacher adds the dog, then adds students on the **Students** page. Give each student their sign-in name and starting PIN privately.
-3. Students choose **Student Login**; teachers choose **Teacher Login**. Picking the wrong one just shows "doesn't match", and choosing Teacher Login never gives a student teacher access.
-4. People are signed out after 30 minutes without use, and after 12 hours at most. Sign out when you finish on a shared tablet.
+**Demo accounts.** A device with no accounts gets two demo accounts the first time the app opens:
 
-Students who forget their PIN ask a teacher to reset it. A teacher who forgets their PIN uses **Teacher Login → Forgot your PIN?** with the recovery code.
+| Who | Sign-in name | Signs in with |
+|---|---|---|
+| Teacher: Joe Blue | `joe blue` (or `joeblue`) | password `124356` |
+| Student: Jessia Blue | `jessia blue` (or `jessiablue`) | one-time PIN `8569` |
+
+Jessia's PIN works once: the first sign-in asks her to choose a password. Joe can give her a new PIN on the **Students** page. Both are marked **Demo**; once your own teacher account works, make them inactive.
+
+**How signing in works**
+
+1. A teacher adds each person on **Students → Add a person**: name, the dogs they work with, a sign-in name, a **one-time PIN** (numbers only; 4 to 8 digits for students, 6 to 8 for teachers), and optionally an email address. Spaces in sign-in names are ignored.
+2. The person signs in once with that PIN. The app then asks them to **choose their own password** (at least 6 characters, not the PIN and not their sign-in name) and, optionally, an email address. Nothing else opens until they do. From then on the PIN no longer works; they use the password.
+3. **Forgot your password?** on the login screen emails a 6-digit code (valid for 15 minutes, five tries) to the address on the account, then lets the person choose a new password. This needs a free EmailJS account; a teacher fills in three IDs in **Settings → Password reset emails** (see [the setup guide](docs/SETUP_GUIDE.md#9-password-reset-emails)). Without it, a teacher gives the person a new one-time PIN (**New PIN**), which also stops their old password.
+4. A teacher who forgets their password can also use their **recovery code** (shown once when the first teacher account is made on a device).
+5. Students choose **Student Login**; teachers choose **Teacher Login**. Picking the wrong one just shows "doesn't match", and choosing Teacher Login never gives a student teacher access.
+6. People are signed out after 30 minutes without use, and after 12 hours at most. Sign out when you finish on a shared tablet.
+
+Accounts made before this version keep their PIN or password; it simply becomes their password the next time they sign in.
 
 ### Accounts and security
 
-PINs are never stored, only salted PBKDF2-SHA256 hashes (100,000 rounds). Five wrong tries lock that sign-in name for a minute. Every screen asks the data layer, which checks the signed-in role before reading or changing anything.
+PINs and passwords are never stored, only salted PBKDF2-SHA256 hashes (100,000 rounds). Emailed codes are stored only as hashes too. Five wrong tries lock that sign-in name for a minute. Every screen asks the data layer, which checks the signed-in role before reading or changing anything.
 
-These accounts keep students in their own lane on a shared device. They are not a defense against someone with developer tools on that device, because all data lives in that browser's storage. A version that syncs between devices would need a server that checks roles itself. See [docs/DECISIONS.md](docs/DECISIONS.md) D7.
+These accounts keep students in their own lane on a shared device. They are not a defense against someone with developer tools on that device, because all data lives in that browser's storage. A version that syncs between devices would need a server that checks roles itself. See [docs/DECISIONS.md](docs/DECISIONS.md) D7 and D16 to D20.
 
 ## Handler Manual
 
@@ -82,7 +97,14 @@ Its handlers-and-trainers list, its behavior checklist, its Homework tab, and it
 
 ## Back up your data
 
-Browsers can clear stored data, for example when a device runs low on space. A teacher should use **Settings → Export my data** regularly and keep the file somewhere safe. The Home screen reminds teachers once a month. The backup contains accounts with their PIN hashes (never the PINs) and does not contain anyone's sign-in session.
+Browsers can clear stored data, for example when a device runs low on space. A teacher should use **Settings → Export my data** regularly and keep the file somewhere safe. The Home screen reminds teachers once a month. The backup contains accounts with their PIN and password hashes (never the PINs or passwords themselves) and profile pictures, and does not contain anyone's sign-in session.
+
+## Possible future features
+
+From Blue Star's notes, not built yet:
+
+- **Connect to Google Calendar**, so tasks show in a person's own calendar.
+- **Current homework**, a single view of the homework due now.
 
 ## For developers
 

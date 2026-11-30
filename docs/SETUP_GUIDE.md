@@ -15,17 +15,20 @@ If the browser does not open by itself, type this into the address bar: `http://
 
 ## 2. First time
 
-1. The first screen is **Welcome to Blue Star**. Create the teacher account: your name, a sign-in name (for example `jsmith`), and a PIN of at least 6 characters.
-2. The app shows a **recovery code**. Write it down and keep it away from the device. It is the only way to set a new teacher PIN if you forget yours. Tick the box, then press **Done**.
-3. Add your dog. Type the dog's name and press **Continue**. Leave "Add a starter routine" ticked to get hand-fed meals, walks, training practice, and daily brushing to start with. Tick "Add heartworm and flea/tick prevention" to put both on the calendar, monthly from today (you can also do this later from Home). Or press **Try it with a sample dog** to explore first.
-4. Go to **Students** and press **Add a person** for each student. Give each one a sign-in name and a starting PIN (at least 4 characters).
+A new device already has two **demo accounts** so you can try the app straight away: teacher **joe blue** (password `124356`) and student **jessia blue** (one-time PIN `8569`).
+
+1. Choose **Teacher**, sign in as `joe blue` with `124356`.
+2. Add your dog. Type the dog's name and press **Continue**. Leave "Add a starter routine" ticked to get hand-fed meals, walks, training practice, and daily brushing to start with. Tick "Add heartworm and flea/tick prevention" to put both on the calendar, monthly from today (you can also do this later from Home). Or press **Try it with a sample dog** to explore first.
+3. Go to **Students** and press **Add a person**: your own teacher account first, then each student. For each person enter their name, tick the dogs they work with, a sign-in name (for example `jsmith`), a **one-time PIN** (numbers only, at least 4 digits for a student or 6 for a teacher), and their email address if they have one. Give them the sign-in name and PIN privately.
+4. When your own teacher account works, go back to **Students** and press **Make inactive** on Joe Blue and Jessia Blue.
 
 ## 3. Signing in
 
-- Students use **Student Login**. Teachers use **Teacher Login**. Each person signs in with their own sign-in name and PIN.
+- Students use **Student Login**. Teachers use **Teacher Login**.
+- **The first time**, a person signs in with the one-time PIN from their teacher. The app then asks them to choose their own password (at least 6 characters) and, if they like, an email address. After that they always use the password; the PIN stops working.
 - Five wrong tries lock that sign-in name for one minute.
 - The app signs people out after 30 minutes without use, or after 12 hours. Press **Sign out** at the top when you hand the tablet to someone else.
-- A student who forgets their PIN asks a teacher, who resets it on the **Students** page. A teacher who forgets their PIN uses **Forgot your PIN? Use your recovery code** on the Teacher Login screen.
+- **Forgot your password?** If email is set up (section 9) and the person has an email address saved, the login screen's **Forgot your password? Get a code by email** sends a 6-digit code. Otherwise a teacher opens **Students**, presses **New PIN** next to the person, and gives them the new one-time PIN. A teacher can also use their recovery code.
 
 ## 4. Everyday use
 
@@ -33,9 +36,10 @@ If the browser does not open by itself, type this into the address bar: `http://
 - **Monthly prevention** on Home shows when heartworm and flea/tick prevention were last given and when they are due next. The first time, a teacher taps **Add to calendar** next to each one and saves. Each month, whoever gives the dose opens it from Home and taps **Mark done**.
 - **Calendar** shows a day, a week, or a month. Tap a date to open its menu, then **Add task** to add a task on that date, or **Open this day** to see its tasks. Tap the round button next to a task to tick it off. Tap the task name to skip it, reschedule it, edit it, delete it, or leave feedback. Teachers can show one student's tasks with **Show tasks for**.
 - **Library** has four parts: **Commands** (videos, steps, progress, practice with repetitions and minutes, and a teacher's **Trainer sign-off** once the dog meets the success criteria), **Standard Tasks** (Blue Star's standard task list), **Handler Manual** (a teacher loads the manual file once on each device), and **Weekly Homework** (the weekly sheet, with a Print button).
-- **Progress** shows what was done and when.
-- **Students** (teachers only) is where you add people, reset PINs, and turn accounts off.
-- **Settings** has larger text, dark colors, extra dogs, your PIN, backups, and more.
+- **Training tasks**: when adding a task, choose **Training**, pick the command from the list, and set how many times and/or minutes each day. When the student marks the day done, the app asks how many times and how it went, and adds it to that command's practice log.
+- **Progress**: teachers see the list of students. Tap a student to see their commands grouped by level, then tap a command to see its progress and practice log. **What the levels mean** explains each level. A suggested level appears after a few practices; a teacher confirms it with one tap.
+- **Students** (teachers only) is where you add people, give a new PIN, and make accounts inactive. **Active / Inactive / All** switches which accounts are listed. Tap a name to open their profile: picture, dogs, and email.
+- **Settings** has larger text, dark colors, the 12-hour or 24-hour clock (every time in the app follows it), extra dogs, your profile picture and password, password reset emails, backups, and more.
 
 ## 5. Open it on a tablet at home
 
@@ -66,19 +70,39 @@ Once it is hosted:
 ## 7. Add your trainer's videos
 
 1. Go to **Library**, then **Commands**, and open a command.
-2. Press **Add a video** or **Edit**.
-3. Under **Video**, choose **Link** and paste a YouTube, Vimeo, or video link, or choose **File from this device**.
-4. Tick "This content is checked by me or my trainer" if it is your trainer's material.
-5. Press **Save changes**.
+2. Press **Add video** (under the video) to add one quickly, or **Edit** for the whole command.
+3. Choose where the video comes from:
+   - **A link**: paste a YouTube, Vimeo, or direct `.mp4`/`.webm` link. It plays from that website, so it needs internet.
+   - **A file on this device**: pick a video from the tablet or computer (Photos, Camera, Downloads). Its size shows before you save. It is copied into the app (up to 200 MB) and plays offline. Big files use a lot of space; a YouTube link avoids that.
+4. Press **Save video**. The command's page then says **Video source: …**, and the Library card shows it too.
+5. To remove the "Sample" label, open **Edit**, tick "This content is checked by me or my trainer", and save.
 
 You can also add brand-new commands with **Add command**.
 
 ## 8. Keep a backup
 
-Only teachers can export or restore backups. A backup holds student names and accounts (never PINs), so keep it private.
+Only teachers can export or restore backups. A backup holds student names, pictures, and accounts (never PINs or passwords), so keep it private.
 
 1. Go to **Settings**.
-2. Press **Export my data**. A file named like `service-dog-companion-backup-2026-11-02.json` is saved to your Downloads.
+2. Press **Export my data**. A file named like `blue-star-backup-2026-11-02.json` is saved to your Downloads.
 3. Keep it somewhere safe, such as email to yourself or cloud storage.
 
 To restore, go to **Settings → Import a backup**, or on a new device choose **Restore from a backup file** on the first screen.
+
+## 9. Password reset emails
+
+"Forgot your password?" emails a code using **EmailJS**, a free service (about 200 emails a month) that sends email from the app without a server of our own. Only the person's name, email address, and the code are sent. Set it up once:
+
+1. Go to [emailjs.com](https://www.emailjs.com) and create a free account.
+2. **Email Services → Add New Service**: choose Gmail (or your email provider) and connect the address the emails should come from. Note the **Service ID** (like `service_abc123`).
+3. **Email Templates → Create New Template**:
+   - **To Email**: `{{to_email}}`
+   - **Subject**: `Your Blue Star code`
+   - **Content**: `Hi {{to_name}}, your code is {{code}}. It works for {{minutes}} minutes. If you did not ask for it, ignore this email.`
+   - Save, and note the **Template ID** (like `template_abc123`).
+4. **Account → General**: copy the **Public Key**.
+5. In the app, sign in as a teacher, open **Settings → Password reset emails**, paste the three values, and press **Save email details**. The status changes to **Set up**.
+6. Each person adds their email address when they choose their password, or later on **My profile**. A teacher can add it on the person's profile.
+
+The three IDs are public by design (EmailJS's security comes from limits you set on its dashboard, for example allowing only your app's web address). To stop sending email, clear all three fields and save.
+

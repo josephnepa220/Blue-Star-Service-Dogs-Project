@@ -9,6 +9,7 @@ const frame = /** @type {HTMLIFrameElement} */ (document.getElementById('app-fra
 const RUN = Date.now();
 const DB = `sdc-e2e-${RUN}`;
 const DB2 = `sdc-e2e-restore-${RUN}`;
+const DB3 = `sdc-e2e-demo-${RUN}`;
 const T = today();
 let loads = 0;
 
@@ -36,10 +37,10 @@ async function waitFor(fn, { timeout = 6000, message = 'condition' } = {}) {
   throw new Error(`Timed out waiting for ${message}${last ? ` (${last.message})` : ''}`);
 }
 
-async function loadApp(hash = '', db = DB) {
+async function loadApp(hash = '', db = DB, extra = '') {
   await new Promise((resolve) => {
     frame.onload = resolve;
-    frame.src = `../index.html?db=${db}&load=${++loads}${hash ? `#${hash}` : ''}`;
+    frame.src = `../index.html?db=${db}&load=${++loads}${extra}${hash ? `#${hash}` : ''}`;
   });
   await waitFor(() => renders() > 0 && app(), { message: 'app to render' });
 }
@@ -77,6 +78,14 @@ function control(labelStart, root = doc()) {
 function setValue(el, value) {
   el.value = value;
   el.dispatchEvent(new (win().Event)('input', { bubbles: true }));
+  el.dispatchEvent(new (win().Event)('change', { bubbles: true }));
+}
+
+/** Sets a time picker (hour, minutes, AM/PM) found through its label. */
+function setTime(el, value) {
+  const picker = el.closest('.time-picker');
+  if (!picker) throw new Error('Not a time picker');
+  picker.value = value;
   el.dispatchEvent(new (win().Event)('change', { bubbles: true }));
 }
 
@@ -216,8 +225,20 @@ async function openLogin(as) {
 async function signIn(person, { as = person.role, expectPath = '/' } = {}) {
   await openLogin(as);
   setValue(control('Sign-in name'), person.username);
-  setValue(control('PIN or password'), person.pin);
+  setValue(control('PIN or password'), person.password || person.pin);
+  await rendered(() => $('main form').requestSubmit());
+  if (main().dataset.path === '/set-password') await choosePassword(person, expectPath);
+  else if (main().dataset.path !== expectPath) await waitFor(() => main().dataset.path === expectPath, { message: `render of ${expectPath} (now at ${main().dataset.path})` });
+}
+
+/** After a one-time PIN: choose a password, which the person uses from then on. */
+async function choosePassword(person, expectPath = '/') {
+  assert.equal(h1(), 'Choose your password');
+  const password = `${person.username}-trail-${person.pin}`;
+  setValue(control('New password'), password);
+  setValue(control('Type it again'), password);
   await rendered(() => $('main form').requestSubmit(), expectPath);
+  person.password = password;
 }
 
 async function signOut() {
@@ -246,7 +267,7 @@ async function addPerson(person, { doubleTap = false, enter = false } = {}) {
   pickRadio('role', person.role, dlg);
   setValue(control('Name', dlg), person.name);
   setValue(control('Sign-in name', dlg), person.username);
-  setValue(control('Starting PIN', dlg), person.pin);
+  setValue(control('One-time PIN', dlg), person.pin);
   setValue(control('Type the PIN again', dlg), person.pin);
   const add = byText('button', 'Add account', dlg);
   const pressEnter = () => control('Type the PIN again', dlg).dispatchEvent(new (win().KeyboardEvent)('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
@@ -268,13 +289,13 @@ describe('first run and sign-in', () => {
     await waitFor(() => text($('[data-error-for="name"]')), { message: 'name error' });
     setValue(control('Your name'), TEACHER.name);
     setValue(control('Sign-in name'), TEACHER.username);
-    setValue(control('PIN or password'), '123456');
+    setValue(control('Password'), '123456');
     setValue(control('Type it again'), '123456');
     $('main form').requestSubmit();
-    await waitFor(() => /too easy/.test(text($('[data-error-for="pin"]'))), { message: 'easy PIN refused' });
+    await waitFor(() => /too easy/.test(text($('[data-error-for="password"]'))), { message: 'easy password refused' });
     assert.equal(await app().auth.countUsers(), 0, 'nothing saved');
 
-    setValue(control('PIN or password'), TEACHER.pin);
+    setValue(control('Password'), TEACHER.pin);
     setValue(control('Type it again'), TEACHER.pin);
     $('main form').requestSubmit();
     const dlg = await openDialog();
@@ -291,7 +312,7 @@ describe('first run and sign-in', () => {
     assert.deepEqual(whoAmI(), { role: 'teacher', name: TEACHER.name });
     const users = await app().db.getAll('users');
     assert.equal(users.length, 1);
-    assert.ok(users[0].pinHash && users[0].pinHash !== TEACHER.pin && !JSON.stringify(users[0]).includes(TEACHER.pin), 'the PIN is stored only as a hash');
+    assert.ok(users[0].passwordHash && users[0].passwordHash !== TEACHER.pin && !JSON.stringify(users[0]).includes(TEACHER.pin), 'the password is stored only as a hash');
     assert.ok(!JSON.stringify(users[0]).includes(code), 'the recovery code is stored only as a hash');
     state.ids.teacher = users[0].id;
   });
@@ -390,7 +411,7 @@ describe('calendar tasks', () => {
     assert.deepEqual([...assignee.options].map((o) => o.textContent), ['Everyone (all students)', ALPHA.name, BRAVO.name]);
 
     setChecked(control('Any time of day'), false);
-    setValue(control('Time'), '');
+    setTime(control('Time'), '');
     $('main form').requestSubmit();
     await waitFor(() => text($('[data-error-for="title"]')) === 'Enter a name for this task.', { message: 'title error' });
     assert.equal(text($('[data-error-for="category"]')), 'Choose a category.');
@@ -403,6 +424,13 @@ describe('calendar tasks', () => {
     setValue(control('Description'), 'Five short reps before dinner.');
     pickRadio('category', 'training');
     setValue(assignee, state.ids.alpha);
+    $('main form').requestSubmit();
+    await waitFor(() => text($('[data-error-for="commandId"]')) === 'Choose which command to practice.', { message: 'a Training task asks which command' });
+    const commandPick = control('Command to practice');
+    const backOption = [...commandPick.options].find((o) => /watch my back/i.test(o.textContent));
+    assert.ok(backOption, 'the Library\'s commands are listed');
+    setValue(commandPick, backOption.value);
+    setValue(control('How many times each day'), '5');
     // Two quick submits must make only one task.
     await rendered(() => { $('main form').requestSubmit(); $('main form').requestSubmit(); }, '/calendar');
     await sleep(150);
@@ -410,6 +438,8 @@ describe('calendar tasks', () => {
     assert.equal(saved.length, 1, 'double submit makes one task');
     assert.equal(saved[0].startDate, d);
     assert.equal(saved[0].assigneeId, state.ids.alpha);
+    assert.equal(saved[0].commandId, backOption.value, 'the command is saved with the task');
+    assert.equal(saved[0].targetReps, 5, 'and the daily count');
     assert.equal(saved[0].createdBy, state.ids.teacher);
     assert.equal(saved[0].notes, 'Five short reps before dinner.');
     state.practiceId = saved[0].id;
@@ -460,7 +490,7 @@ describe('calendar tasks', () => {
     setValue(control('Title'), 'Feed');
     pickRadio('category', 'feeding');
     setChecked(control('Any time of day'), false);
-    setValue(control('Time'), '07:00');
+    setTime(control('Time'), '07:00');
     setValue(control('How often'), 'daily');
     assert.ok(text($('main')).includes('Every day'), 'plain-language summary updates');
     await rendered(() => $('main form').requestSubmit(), '/calendar');
@@ -496,7 +526,7 @@ describe('calendar tasks', () => {
     setValue(control('Title'), 'Vet checkup');
     pickRadio('category', 'appointment');
     setChecked(control('Any time of day'), false);
-    setValue(control('Time'), '10:00');
+    setTime(control('Time'), '10:00');
     setValue(control('Location'), 'Main Street Clinic');
     await rendered(() => $('main form').requestSubmit(), '/calendar');
     assert.ok(byText('.task-row', 'Vet checkup'));
@@ -511,7 +541,7 @@ describe('calendar tasks', () => {
     await waitFor(() => text($('.field-error', dlg)), { message: "the app's own message for an empty date" });
     assert.ok(dlg.open, 'the dialog stays open');
     setValue(control('New date', dlg), d2);
-    setValue(control('New time', dlg), '14:30');
+    setTime(control('New time', dlg), '14:30');
     await rendered(() => byText('button', 'Save new date', dlg).click());
     await dialogClosed();
     assert.ok(win().location.hash.includes(`d=${d2}`), 'details now show the new date');
@@ -582,7 +612,7 @@ describe('calendar tasks', () => {
     assert.equal(next.filter((o) => o.title === 'Breakfast').length, 7);
     assert.equal(next.filter((o) => o.title === 'Feed').length, 0, 'no duplicate old-series days');
 
-    await go('/progress?range=7');
+    await go('/progress/overview?range=7');
     const item = byText('.history-item', 'Feed');
     assert.ok(text(item).includes('Completed'));
   });
@@ -647,8 +677,20 @@ describe('feedback and student access', () => {
     setValue($('main textarea[name="body"]'), 'Should I use a mat?');
     await rendered(() => byText('main button', 'Send feedback').click());
     await waitFor(() => $$('.feedback-item').length === 2, { message: 'student feedback' });
-    await rendered(() => byText('main button', 'Mark done').click());
+    // A Training task asks how many times and how it went (the homework count).
+    byText('main button', 'Mark done').click();
+    const cdlg = await openDialog();
+    assert.ok(text(cdlg).includes('Daily goal: 5 times'), 'the daily goal is shown');
+    setValue(control('How many times', cdlg), '4');
+    pickRadio('result', 'okay', cdlg);
+    await rendered(() => byText('button', 'Mark done', cdlg).click());
     await waitFor(() => byText('main button', 'Mark not done'), { message: 'marked done' });
+    assert.ok(text($('[data-count]')).includes('4 of 5 times'), 'the count shows on the task');
+    const linked = (await app().db.getAll('trainingSessions')).filter((x) => x.taskCompletionId);
+    assert.equal(linked.length, 1, 'the day is added to the practice log');
+    assert.equal(linked[0].reps, 4);
+    assert.equal(linked[0].result, 'okay');
+    assert.equal(linked[0].loggedBy, state.ids.alpha);
     assert.equal($$('.feedback-item').length, 2, 'completing adds or removes no feedback');
     const fb = await app().db.getAll('taskFeedback');
     assert.ok(fb.filter((f) => f.taskId === state.practiceId).every((f) => f.studentId === state.ids.alpha));
@@ -688,7 +730,7 @@ describe('feedback and student access', () => {
   test('a page opened by link while signed out opens right after signing in', async () => {
     const signInHere = async (person, expectPath) => {
       setValue(control('Sign-in name'), person.username);
-      setValue(control('PIN or password'), person.pin);
+      setValue(control('PIN or password'), person.password || person.pin);
       await rendered(() => $('main form').requestSubmit(), expectPath);
     };
     await signOut();
@@ -900,13 +942,18 @@ describe('training library', () => {
     await rendered(() => $('.command-card[data-command="sit"] h3 a').click(), '/training/sit');
     assert.equal(h1(), 'Sit');
     await waitFor(() => text($('.video-panel')).includes('No video yet'), { message: 'no-video panel' });
-    await rendered(() => byText('.video-panel button', 'Add a video').click(), '/training/sit/edit');
-
-    pickRadio('videoMode', 'file');
+    assert.ok(text($('[data-video-source]')).includes('No video yet'), 'the page says where the video comes from');
+    // Adding a video is quick: a dialog on the command's page, no full edit form.
+    byText('.video-panel button', 'Add a video').click();
+    const vdlg = await openDialog();
+    pickRadio('videoMode', 'file', vdlg);
     const sample = await makeTestVideo();
     const file = new (win().File)([sample.blob], sample.name, { type: sample.blob.type || (sample.name.endsWith('.mp4') ? 'video/mp4' : 'video/webm') });
-    setFiles($('input[type=file][accept="video/*"]'), [file]);
-    await rendered(() => $('main form').requestSubmit(), '/training/sit');
+    setFiles($('input[type=file][accept="video/*"]', vdlg), [file]);
+    assert.match(text($('[data-file-size]', vdlg)), /\d+(\.\d)? (B|KB|MB)/, 'the file size shows before saving');
+    await rendered(() => byText('button', 'Save video', vdlg).click(), '/training/sit');
+    await dialogClosed();
+    assert.ok(text($('[data-video-source]')).includes('Stored on this device'), 'and where it now comes from');
     const video = await waitFor(() => $('main video'), { message: 'video element' });
     video.muted = true;
     await video.play();
@@ -991,20 +1038,21 @@ describe('backup and settings', () => {
     } finally {
       proto.click = original;
     }
-    assert.match(captured.name, /^service-dog-companion-backup-\d{4}-\d{2}-\d{2}\.json$/);
+    assert.match(captured.name, /^blue-star-backup-\d{4}-\d{2}-\d{2}\.json$/);
     const data = await (await win().fetch(captured.href)).json();
     assert.equal(data.app, 'service-dog-companion');
     assert.equal(data.schemaVersion, 3);
     assert.equal(data.stores.dogs[0].name, 'Rex');
     assert.equal(data.stores.careTasks.length, (await app().db.getAll('careTasks')).length);
     assert.deepEqual(data.stores.careTasks.map((t) => t.title).sort(), ['Bravo only task', 'Breakfast', 'Feed', 'Practice Back', 'Vet checkup']);
-    assert.equal(data.stores.trainingSessions.length, 1);
+    assert.equal(data.stores.trainingSessions.length, 2, 'practice logged in the Library and from the calendar');
     assert.equal(data.stores.users.length, 3);
     assert.equal(data.stores.taskFeedback.length, 3);
     assert.equal(data.stores.homework.length, 1);
     assert.equal(data.stores.authState, undefined, 'sign-in sessions are never exported');
     assert.ok(!JSON.stringify(data.stores.users).includes(TEACHER.pin), 'PINs are stored only as hashes');
-    assert.ok(data.stores.users.every((u) => u.pinHash && u.pinSalt), 'each account keeps its PIN hash');
+    assert.ok(data.stores.users.every((u) => (u.passwordHash && u.passwordSalt) || (u.pinOneTime && u.pinHash && u.pinSalt)), 'each account keeps its password hash, or a one-time PIN hash if it has not signed in yet');
+    assert.ok(!JSON.stringify(data.stores.users).includes(ALPHA.password), 'passwords are stored only as hashes');
     assert.equal(data.stores.videoAssets.length, 1);
     assert.ok(data.stores.videoAssets[0].blob.__blob && data.stores.videoAssets[0].blob.base64.length > 100, 'video is embedded');
     state.exported = data;
@@ -1025,7 +1073,7 @@ describe('backup and settings', () => {
     assert.equal(h1(), "Rex's day");
     const p = await app().repo.getProgress(app().dog.id, 'sit');
     assert.equal(p.state, 'learning');
-    assert.equal((await app().repo.listSessions(app().dog.id)).length, 1);
+    assert.equal((await app().repo.listSessions(app().dog.id)).length, 2);
     await go('/training/sit');
     await waitFor(() => $('main video'), { message: 'restored video' });
     await signOut();
@@ -1037,7 +1085,7 @@ describe('backup and settings', () => {
     await loadApp('/settings');
     const bad = new (win().File)(['{"hello": "world"}'], 'notes.json', { type: 'application/json' });
     setFiles($('#backup-file'), [bad]);
-    await waitFor(() => toastText().includes("isn't a Service Dog Companion backup"), { message: 'error message' });
+    await waitFor(() => toastText().includes("isn't a Blue Star backup"), { message: 'error message' });
     assert.equal((await app().repo.listDogs()).length, 1);
     // The error toast must stay readable in the dark theme (WCAG AA, 4.5:1).
     const toastEl = await waitFor(() => $('.toast-error'), { message: 'error toast' });
@@ -1100,7 +1148,7 @@ describe('training program', () => {
     assert.ok(text(entry).includes(TEACHER.name), 'with who logged it');
     const saved = (await app().repo.listSessions(app().dog.id, { commandId: 'sit' })).find((x) => x.reps === 12);
     assert.equal(saved.loggedBy, state.ids.teacher);
-    await go('/progress');
+    await go('/progress/overview');
     assert.ok(text(main()).includes('Repetitions'), 'Progress totals the repetitions');
     const item = $$('.history-item').find((x) => text(x).includes('12 reps'));
     assert.ok(item && text(item).includes(TEACHER.name), 'Progress names who logged it too');
@@ -1167,13 +1215,15 @@ describe('layout and accessibility', () => {
     `/task/${state.breakfastId}?d=${addDays(T, 1)}`, '/task/new', `/task/new?date=${T}`, '/training', '/training/sit', '/training/sit/edit',
     '/library/standard-tasks', '/library/standard-tasks/new', '/library/manual', `/library/manual/${state.sectionId}`,
     '/library/homework', `/library/homework?student=${state.ids.alpha}`,
-    '/progress', '/settings', '/people', `/dog/${app().dog.id}`,
+    '/progress', '/progress/overview', `/progress/student/${state.ids.alpha}`, `/profile/${state.ids.alpha}`, '/profile',
+    `/training/sit?dog=${app().dog.id}&back=${encodeURIComponent(`/progress/student/${state.ids.alpha}`)}`,
+    '/settings', '/people', '/people?show=inactive', `/dog/${app().dog.id}`,
   ];
   const studentRoutes = () => [
     '/', `/calendar?view=day&date=${T}`, `/calendar?view=year&date=${T}`, `/task/${state.practiceId}?d=${state.practiceDate}`, '/task/new',
-    '/library/standard-tasks', '/library/homework', '/progress', '/settings', '/people',
+    '/library/standard-tasks', '/library/homework', '/progress', '/progress/overview', '/profile', '/settings', '/people',
   ];
-  const signedOutRoutes = ['/login', '/login?as=teacher', '/login?as=student', '/recover'];
+  const signedOutRoutes = ['/login', '/login?as=teacher', '/login?as=student', '/recover', '/forgot?as=student', '/forgot?as=teacher'];
 
   async function checkWidths(routes, widths, { nav = true } = {}) {
     const problems = [];
@@ -1367,7 +1417,7 @@ describe('danger zone', () => {
   test('first-run setup can add monthly heartworm and flea/tick prevention', async () => {
     setValue(control('Your name'), TEACHER.name);
     setValue(control('Sign-in name'), TEACHER.username);
-    setValue(control('PIN or password'), TEACHER.pin);
+    setValue(control('Password'), TEACHER.pin);
     setValue(control('Type it again'), TEACHER.pin);
     $('main form').requestSubmit();
     const dlg = await openDialog();
@@ -1389,11 +1439,278 @@ describe('danger zone', () => {
   });
 });
 
+
+describe("Blue Star's notes", () => {
+  const JOE = { role: 'teacher', name: 'Joe Blue', username: 'joe blue', pin: '124356', password: '124356' };
+  const JESSIA = { role: 'student', name: 'Jessia Blue', username: 'jessia blue', pin: '8569' };
+  const ids = {};
+
+  test('the app is called Blue Star and uses the navy star icon', async () => {
+    await loadApp('', DB3, '&demo=1');
+    assert.match(doc().title, /Blue Star$/);
+    const manifest = await (await win().fetch('manifest.webmanifest')).json();
+    assert.equal(manifest.name, 'Blue Star');
+    assert.equal(manifest.short_name, 'Blue Star');
+    const svg = await (await win().fetch('assets/icon.svg')).text();
+    assert.ok(svg.includes('#0b1640') && svg.includes('#ffffff'), 'navy star on white');
+    assert.ok(text($('main .brand')).includes('Blue Star') && $('main .brand .brand-mark'), 'sign-in screens show the star and the name');
+  });
+
+  test('a new device has the demo accounts: joe blue / 124356 signs in as a teacher', async () => {
+    assert.equal(main().dataset.path, '/login', 'no first-run setup: the demo accounts are there');
+    await signIn(JOE, { expectPath: '/welcome' });
+    assert.deepEqual(whoAmI(), { role: 'teacher', name: 'Joe Blue' });
+    setValue(control("Your dog's name"), 'Rex');
+    setChecked($('input[name="starter"]'), false);
+    await rendered(() => $('main form').requestSubmit(), '/');
+    assert.ok(text($('#nav')).includes('Blue Star'), 'the menu shows the name');
+    const users = await app().db.getAll('users');
+    ids.joe = users.find((u) => u.username === 'joeblue').id;
+    ids.jessia = users.find((u) => u.username === 'jessiablue').id;
+  });
+
+  test('Students: Active and Inactive toggle, demo badges, name then dogs', async () => {
+    await go('/people');
+    assert.ok($('main .banner') && text($('main .banner')).includes('Demo'), 'a note says what the demo accounts are');
+    const row = () => $('[data-person="jessiablue"]');
+    assert.ok(text(row()).includes('Demo') && text(row()).includes('Has a one-time PIN'));
+    assert.ok(text(row()).includes('No dogs yet'));
+    byText('[data-person="jessiablue"] button', 'Make inactive').click();
+    const dlg = await openDialog();
+    await rendered(() => byText('button', 'Make inactive', dlg).click());
+    assert.ok(!row(), 'an inactive student is not in the Active list');
+    byText('main [data-show]', 'Inactive').click();
+    await waitFor(() => row(), { message: 'the Inactive list shows her' });
+    assert.ok(text(row()).includes('Inactive'));
+    assert.equal(byText('main [data-show]', 'Inactive').getAttribute('aria-pressed'), 'true');
+    assert.equal((await app().db.get('users', ids.jessia)).active, false, 'the account is inactive');
+    await rendered(() => byText('[data-person="jessiablue"] button', 'Make active').click());
+    await waitFor(() => toastText().includes('is active'), { message: 'made active' });
+    await go('/people');
+    assert.ok(row(), 'back in the Active list');
+  });
+
+  test("a teacher sets a student's dogs and picture on their profile", async () => {
+    await rendered(() => $('[data-person="jessiablue"] [data-action="open-profile"]').click(), `/profile/${ids.jessia}`);
+    assert.equal(h1(), 'Jessia Blue');
+    setChecked($('input[name="dogIds"]'), true);
+    await rendered(() => byText('main button', 'Save dogs').click());
+    await waitFor(() => text($('[data-dogs]')).includes('Rex'), { message: 'dogs saved' });
+    assert.ok(text($('[data-profile-dogs]')).includes('Works with Rex'), 'name, then dogs');
+    // A picture: a small PNG made here.
+    const c = doc().createElement('canvas');
+    c.width = 400; c.height = 300;
+    const g = c.getContext('2d'); g.fillStyle = '#1f3166'; g.fillRect(0, 0, 400, 300);
+    const blob = await new Promise((r) => c.toBlob(r, 'image/png'));
+    setFiles($('#profile-photo-file'), [new (win().File)([blob], 'me.png', { type: 'image/png' })]);
+    await waitFor(() => $('main .profile-head .person-avatar img'), { message: 'picture shows' });
+    const saved = await app().db.get('users', ids.jessia);
+    assert.match(saved.photo, /^data:image\/jpeg;base64,/, 'stored as a small JPEG');
+    assert.ok(saved.photo.length < 60000, 'shrunk to a small size');
+    await go('/people');
+    assert.ok($('[data-person="jessiablue"] .person-avatar img'), 'the picture shows on the Students list');
+    assert.ok(text($('[data-person="jessiablue"]')).includes('Dogs: Rex'));
+    assert.deepEqual(audit(), []);
+  });
+
+  test("Jessia's PIN 8569 works once, then she chooses her own password", async () => {
+    await signOut();
+    await openLogin('student');
+    setValue(control('Sign-in name'), JESSIA.username);
+    setValue(control('PIN or password'), JESSIA.pin);
+    await rendered(() => $('main form').requestSubmit(), '/set-password');
+    assert.equal(h1(), 'Choose your password');
+    assert.equal(navLabels().length, 0, 'no menu until a password is chosen');
+    await rendered(() => { win().location.hash = '#/calendar'; }, '/set-password');
+    assert.equal(h1(), 'Choose your password', 'other pages wait until the password is set');
+    assert.deepEqual(audit(), []);
+    setValue(control('New password'), JESSIA.pin);
+    setValue(control('Type it again'), JESSIA.pin);
+    $('main form').requestSubmit();
+    await waitFor(() => text($('[data-error-for="password"]')), { message: 'too short / same as PIN' });
+    setValue(control('New password'), 'lake-shore-7');
+    setValue(control('Type it again'), 'lake-shore-7');
+    setValue(control('Email address'), 'jessia@example.com');
+    await rendered(() => $('main form').requestSubmit(), '/calendar');
+    JESSIA.password = 'lake-shore-7';
+    assert.ok(text($('#who')).includes('Jessia Blue'), 'then the page she tried to open, signed in');
+    assert.equal((await app().db.get('users', ids.jessia)).email, 'jessia@example.com');
+    await signOut();
+    const msg = await failedSignIn('student', JESSIA.username, JESSIA.pin);
+    assert.match(msg, /don't match/, 'the PIN no longer works');
+    await signIn(JESSIA);
+    assert.deepEqual(whoAmI(), { role: 'student', name: 'Jessia Blue' });
+  });
+
+  test('a student can change their own picture from My profile, but not open other profiles', async () => {
+    await go('/profile');
+    assert.equal(h1(), 'Jessia Blue');
+    assert.ok(!$('input[name="dogIds"]'), 'students cannot change their dogs');
+    assert.ok(text(main()).includes('Change picture'));
+    await go(`/profile/${ids.joe}`);
+    assert.equal(h1(), 'This page is for teachers');
+    await signOut();
+  });
+
+  test('Forgot your password: a code by email, then a new password', async () => {
+    await openLogin('student');
+    await rendered(() => $('[data-action="forgot"]').click(), '/forgot');
+    assert.ok($('[data-state="no-email"]'), 'without email details, it says to ask a teacher');
+    // A teacher fills in the EmailJS details in Settings.
+    await signIn(JOE);
+    await go('/settings');
+    setValue(control('EmailJS Service ID'), 'service_test');
+    $$('main form').find((f) => f.contains(control('EmailJS Service ID'))).requestSubmit();
+    await waitFor(() => text($('[data-error-for="emailTemplateId"]')).includes('all three'), { message: 'all three needed' });
+    setValue(control('EmailJS Template ID'), 'template_test');
+    setValue(control('EmailJS Public Key'), 'public_test');
+    await rendered(() => $$('main form').find((f) => f.contains(control('EmailJS Service ID'))).requestSubmit());
+    await waitFor(() => $('[data-email-status="on"]'), { message: 'email set up' });
+    await signOut();
+
+    // Capture the email instead of sending it.
+    const sent = [];
+    const realFetch = win().fetch;
+    win().fetch = async (url, opts) => {
+      if (String(url).startsWith('https://api.emailjs.com/')) { sent.push(JSON.parse(opts.body)); return new (win().Response)('OK', { status: 200 }); }
+      return realFetch(url, opts);
+    };
+    try {
+      await go('/forgot?as=student');
+      setValue(control('Sign-in name'), 'jessia blue');
+      byText('main button', 'Email me a code').click();
+      await waitFor(() => !$('[data-step="code"]').hidden, { message: 'code step' });
+      assert.ok(text(main()).includes('je•••@example.com'), 'says where the code went, without the full address');
+      assert.equal(sent.length, 1);
+      assert.equal(sent[0].service_id, 'service_test');
+      assert.equal(sent[0].template_params.to_email, 'jessia@example.com');
+      const code = sent[0].template_params.code;
+      assert.match(code, /^\d{6}$/);
+      assert.ok(!text(main()).includes(code), 'the code is never shown on screen');
+      setValue(control('Code from the email'), code);
+      setValue(control('New password'), 'pine-ridge-4');
+      setValue(control('Type it again'), 'pine-ridge-4');
+      await rendered(() => $('[data-step="code"]').requestSubmit(), '/login');
+    } finally {
+      win().fetch = realFetch;
+    }
+    JESSIA.password = 'pine-ridge-4';
+    await signIn(JESSIA);
+    assert.deepEqual(whoAmI(), { role: 'student', name: 'Jessia Blue' });
+  });
+
+  test('a Training task picks a command and a daily count; the student logs the day', async () => {
+    await signOut();
+    await signIn(JOE);
+    await go(`/task/new?date=${T}`);
+    setValue(control('Title'), '');
+    pickRadio('category', 'training');
+    const pick = control('Command to practice');
+    setValue(pick, 'sit');
+    assert.equal(control('Title').value, 'Practice Sit', 'the title follows the command');
+    setValue(control('How many times each day'), '20');
+    setValue(control('Minutes each day'), '10');
+    setValue(control('Assigned to'), ids.jessia);
+    setValue(control('How often'), 'daily');
+    await rendered(() => $('main form').requestSubmit(), '/calendar');
+    await go(`/calendar?view=day&date=${T}`);
+    const row = byText('.task-row', 'Practice Sit');
+    assert.ok(text(row).includes('Goal: 20 times, 10 min'));
+    await signOut();
+    await signIn(JESSIA);
+    await go(`/calendar?view=day&date=${T}`);
+    $('.check', byText('.task-row', 'Practice Sit')).click();
+    const dlg = await openDialog();
+    setValue(control('How many times', dlg), '20');
+    setValue(control('Minutes', dlg), '12');
+    pickRadio('result', 'good', dlg);
+    await rendered(() => byText('button', 'Mark done', dlg).click());
+    await waitFor(() => text(byText('.task-row', 'Practice Sit')).includes('20 of 20 times'), { message: 'count on the row' });
+    await rendered(() => byText('.task-row a', 'Practice Sit').click());
+    assert.ok(text($('[data-count]')).includes('Goal met'));
+    const cell = $(`.week-count td[data-day="${T}"]`);
+    assert.ok(cell && cell.classList.contains('is-met') && text(cell).includes('20×'), "this week's grid marks the day");
+    assert.deepEqual(audit(), []);
+  });
+
+  test('Progress: student list, then student, then commands, then progress, with a suggested level', async () => {
+    // Two more good days, logged in the Library, make three in a row.
+    for (const day of [addDays(T, -1), addDays(T, -2)]) {
+      await app().repo.logSession(app().dog.id, 'sit', { practicedOn: day, result: 'good', reps: 20 });
+    }
+    await signOut();
+    await signIn(JOE);
+    await go('/progress');
+    assert.equal(h1(), 'Progress');
+    const card = $('[data-student="jessiablue"]');
+    assert.ok(text(card).includes('Dogs: Rex'), 'student cards show their dogs');
+    await rendered(() => $('a', card).click(), `/progress/student/${ids.jessia}`);
+    assert.equal(h1(), 'Jessia Blue');
+    assert.ok($('[data-levels-help]'), 'the levels are explained');
+    const sitRow = $('[data-level="not_started"] [data-command="sit"]');
+    assert.ok(sitRow, 'Sit is listed under its level');
+    assert.ok($('[data-suggested="mastered"]', sitRow), 'with a suggested level from practice');
+    await rendered(() => $('a', sitRow).click(), '/training/sit');
+    assert.equal($('main .back-link').getAttribute('href'), `#/progress/student/${ids.jessia}?dog=${app().dog.id}`, 'Back returns to the student');
+    assert.ok(text($('[data-suggestion]')).includes('Mastered') && text($('[data-suggestion]')).includes('Good, Good, Good'));
+    await rendered(() => $('[data-action="use-suggestion"]').click());
+    await waitFor(() => $('input[name="state"][value="mastered"]').checked, { message: 'level set' });
+    assert.ok(!$('[data-suggestion]'), 'no suggestion once it matches');
+    // Needs improvement is a level, and the Library list counts it.
+    pickRadio('state', 'needs_improvement');
+    await waitFor(() => toastText().includes('Progress set to Needs improvement'), { message: 'needs improvement saved' });
+    await go('/training');
+    const chip = byText('main [data-value="needs_improvement"]', 'Needs improvement');
+    assert.ok(text(chip).includes('(1)'), 'the filter shows how many');
+    chip.click();
+    await waitFor(() => $$('main .command-card').length === 1, { message: 'filtered' });
+    assert.ok($('.command-card[data-command="sit"]'));
+  });
+
+  test('times follow the clock in Settings, including the time picker', async () => {
+    await go('/settings');
+    pickRadio('hour12', '24');
+    await waitFor(() => toastText().includes('Clock format updated'), { message: 'clock saved' });
+    await go(`/task/new?date=${T}`);
+    setChecked(control('Any time of day'), false);
+    const picker = control('Time').closest('.time-picker');
+    assert.equal(picker.dataset.clock, '24');
+    assert.ok(!$('[data-part="ampm"]', picker), 'no AM/PM on the 24-hour clock');
+    assert.ok([...control('Time').options].some((o) => o.textContent === '14'));
+    setValue(control('Title'), 'Vet visit');
+    pickRadio('category', 'appointment');
+    setTime(control('Time'), '14:30');
+    await rendered(() => $('main form').requestSubmit(), '/calendar');
+    await go(`/calendar?view=day&date=${T}`);
+    assert.ok(text(byText('.task-row', 'Vet visit')).includes('14:30'));
+    await go('/settings');
+    pickRadio('hour12', '12');
+    await waitFor(() => app().settings.hour12 === true, { message: 'back to 12-hour' });
+    await go(`/calendar?view=day&date=${T}`);
+    assert.ok(text(byText('.task-row', 'Vet visit')).includes('2:30 PM'));
+    await go(`/task/new?date=${T}`);
+    setChecked(control('Any time of day'), false);
+    assert.equal(control('Time').closest('.time-picker').dataset.clock, '12');
+  });
+
+  test('a video can be added quickly from a link, and the Library says where it comes from', async () => {
+    await go('/training/down');
+    byText('main button', 'Add video').click();
+    const dlg = await openDialog();
+    setValue(control('Video link', dlg), 'https://youtu.be/dQw4w9WgXcQ');
+    await waitFor(() => text(dlg).includes('Recognized: YouTube'), { message: 'link recognized' });
+    await rendered(() => byText('button', 'Save video', dlg).click(), '/training/down');
+    assert.ok(text($('[data-video-source]')).includes('YouTube'));
+    await go('/training');
+    assert.equal(text($('.command-card[data-command="down"] [data-video-badge]')), 'YouTube video');
+  });
+});
+
 // ---------------------------------------------------------------------------
 
 const results = await run(document.getElementById('out'), { title: 'End-to-end tests', timeoutMs: 60000 });
 // Clean up the temporary databases.
 frame.src = 'about:blank';
 await sleep(100);
-for (const name of [DB, DB2]) indexedDB.deleteDatabase(name);
+for (const name of [DB, DB2, DB3]) indexedDB.deleteDatabase(name);
 results.cleanedUp = true;

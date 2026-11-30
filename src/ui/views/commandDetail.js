@@ -9,11 +9,18 @@ import { openDialog, confirmDialog } from '../dialog.js';
 import { field, chipGroup, textArea, showErrors } from '../forms.js';
 import { toast, toastError } from '../toast.js';
 import { backLink, missing, sampleBanner } from '../common.js';
+import { suggestLevel, LEVEL_HELP, levelBadgeClass } from '../../lib/levels.js';
+import { levelsHelp } from '../levels.js';
+import { describeVideo } from '../../lib/video.js';
+import { quickVideoDialog } from './commandForm.js';
 
 /** @param {any} ctx */
 export async function commandDetailView(ctx) {
-  const { app, params, navigate } = ctx;
-  const { repo, dog, settings } = app;
+  const { app, params, navigate, query } = ctx;
+  const { repo, settings } = app;
+  // Progress opens a command for one student's dog (?dog=); otherwise the dog on screen.
+  const dog = app.dogs.find((/** @type {any} */ d) => d.id === query.dog) || app.dog;
+  const back = typeof query.back === 'string' && query.back.startsWith('/') && !query.back.startsWith('//') ? query.back : null;
   const cmd = await repo.getCommand(params.id);
   if (!cmd) return missing('Command not found', 'This command no longer exists. It may have been deleted.', '#/training', 'Go to Training Library');
   const [categories, progress, sessions] = await Promise.all([
@@ -27,8 +34,11 @@ export async function commandDetailView(ctx) {
   const teacher = app.user.role === 'teacher';
 
   // --- Lesson
+  const quickVideo = async () => { if (await quickVideoDialog(app, cmd)) ctx.refresh(); };
   const lesson = h('article', { class: 'card lesson' },
-    videoPlayer(cmd, { app, onReplace: teacher ? () => navigate(`/training/${encodeURIComponent(cmd.id)}/edit?focus=video`) : null, onCleanup: ctx.onCleanup }),
+    videoPlayer(cmd, { app, onReplace: teacher ? quickVideo : null, onCleanup: ctx.onCleanup }),
+    h('p', { class: 'video-source small', 'data-video-source': cmd.video?.type || 'none' }, h('strong', null, 'Video source: '), describeVideo(cmd.video),
+      teacher ? h('button', { type: 'button', class: 'btn btn-ghost btn-small', 'data-action': 'quick-video', onClick: quickVideo }, icon(cmd.video && cmd.video.type !== 'none' ? 'edit' : 'plus'), cmd.video && cmd.video.type !== 'none' ? 'Change video' : 'Add video') : null),
     h('h2', null, 'What it is'),
     h('p', null, cmd.summary),
     h('h2', null, 'Steps'),
@@ -56,6 +66,7 @@ export async function commandDetailView(ctx) {
       try {
         await repo.updateProgress(dog.id, cmd.id, { state: v });
         toast(`Progress set to ${progressLabel(v)}`);
+        ctx.refresh({ focusSelector: `input[name="state"][value="${v}"]` });
       } catch (err) { toastError(err); }
     },
   });
@@ -68,6 +79,7 @@ export async function commandDetailView(ctx) {
     const reps = h('input', { type: 'number', class: 'input', min: 1, max: 500, step: 1, inputmode: 'numeric' });
     let result = '';
     const resultGroup = chipGroup({ name: 'result', legend: 'How did it go?', options: RESULTS.map((r) => ({ value: r.id, label: r.label })), onChange: (v) => { result = v; } });
+    resultGroup.insertBefore(h('p', { class: 'field-hint' }, 'Struggled: less than half the time. Okay: about half or more, with some help. Good: almost every time, on the first cue.'), resultGroup.querySelector('.chips'));
     const note = textArea({ rows: 3, maxlength: 2000 });
     const body = h('div', null,
       field({ name: 'practicedOn', label: 'Date', control: dateInput }),
@@ -132,10 +144,28 @@ export async function commandDetailView(ctx) {
       : null;
   }
 
+  const sug = suggestLevel(sessions, progress.state);
+  const suggestion = sug && sug.state !== progress.state
+    ? h('div', { class: 'suggestion banner banner-info', 'data-suggestion': sug.state },
+        h('p', { style: { margin: 0 } },
+          h('strong', null, 'Suggested: '), h('span', { class: levelBadgeClass(sug.state) }, progressLabel(sug.state)),
+          ` from the last ${sug.basis.length} ${sug.basis.length === 1 ? 'practice' : 'practices'} (${sug.basis.map(resultLabel).join(', ')}).`,
+          teacher ? '' : ' Your teacher confirms level changes.'),
+        teacher
+          ? h('button', {
+              type: 'button', class: 'btn btn-primary btn-small', 'data-action': 'use-suggestion',
+              onClick: async () => {
+                try { await repo.updateProgress(dog.id, cmd.id, { state: sug.state }); toast(`Progress set to ${progressLabel(sug.state)}`); ctx.refresh(); } catch (err) { toastError(err); }
+              },
+            }, `Set to ${progressLabel(sug.state)}`)
+          : null)
+    : null;
   const progressCard = h('section', { class: 'card', 'aria-labelledby': 'prog-h' },
-    h('h2', { id: 'prog-h' }, 'Your progress'),
-    h('p', { class: 'muted small' }, 'Only you decide when a skill moves forward. Logging practice never changes this.'),
+    h('h2', { id: 'prog-h' }, `Progress: ${dog.name}`),
+    h('p', { class: 'muted small' }, 'Logging practice never changes the level by itself. The suggestion below comes from recent practice; a teacher confirms it.'),
     stateGroup,
+    h('p', { class: 'small', 'data-level-help': '' }, h('strong', null, `${progressLabel(progress.state)}: `), /** @type {Record<string,string>} */ (LEVEL_HELP)[progress.state] || ''),
+    suggestion,
     h('p', null, h('strong', null, 'Last practiced: '), lastSession ? relativeDay(lastSession.practicedOn, t) : 'Not practiced yet'),
     h('button', { type: 'button', class: 'btn btn-primary btn-block', onClick: logPractice }, icon('plus'), 'Log practice'),
     signOffBlock(),
@@ -191,7 +221,7 @@ export async function commandDetailView(ctx) {
   );
 
   return h('section', { class: 'page', dataset: { title: cmd.name } },
-    backLink('#/training', 'Library'),
+    back && back.startsWith('/progress') ? backLink(`#${back}`, 'Back to Progress') : backLink('#/training', 'Library'),
     h('div', { class: 'page-header' },
       h('div', null,
         h('p', { class: 'eyebrow' }, category ? category.name : 'Training'),
@@ -217,7 +247,7 @@ export async function commandDetailView(ctx) {
     cmd.isSample && settings ? sampleBanner() : null,
     h('div', { class: 'command-layout' },
       lesson,
-      h('div', { class: 'stack' }, progressCard, notesCard, logCard),
+      h('div', { class: 'stack' }, progressCard, levelsHelp(), notesCard, logCard),
     ),
   );
 }

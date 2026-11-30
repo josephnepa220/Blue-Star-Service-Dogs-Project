@@ -4,6 +4,8 @@
 import { h, clear, debounce } from '../../lib/dom.js';
 import { relativeDay, today } from '../../lib/dates.js';
 import { PROGRESS_STATES, progressLabel } from '../../lib/validate.js';
+import { levelBadgeClass } from '../../lib/levels.js';
+import { formatBytes } from '../../lib/video.js';
 import { icon } from '../icons.js';
 import { toast, toastError } from '../toast.js';
 import { pageHeader, sampleBanner } from '../common.js';
@@ -15,9 +17,14 @@ const SHOW = [
   ...PROGRESS_STATES,
 ];
 
-/** @param {string} state */
-function stateBadgeClass(state) {
-  return state === 'mastered' ? 'badge badge-success' : state === 'practicing' ? 'badge badge-info' : state === 'learning' ? 'badge badge-warn' : 'badge';
+const stateBadgeClass = levelBadgeClass;
+
+/** Short badge text for where a command's video comes from. @param {any} v */
+function videoBadge(v) {
+  if (!v || v.type === 'none') return 'No video yet';
+  if (v.type === 'file') return `Video on this device · ${formatBytes(v.sizeBytes)}`;
+  if (v.type === 'embed') return v.provider === 'youtube' ? 'YouTube video' : 'Vimeo video';
+  return 'Video link';
 }
 
 /** @param {any} ctx */
@@ -86,7 +93,7 @@ export async function trainingView(ctx) {
       h('div', { class: 'badges' },
         h('span', { class: stateBadgeClass(p.state) }, progressLabel(p.state)),
         c.isSample ? h('span', { class: 'badge badge-warn' }, 'Sample') : null,
-        !c.video || c.video.type === 'none' ? h('span', { class: 'badge' }, 'No video yet') : h('span', { class: 'badge badge-accent' }, 'Video'),
+        h('span', { class: !c.video || c.video.type === 'none' ? 'badge' : 'badge badge-accent', 'data-video-badge': c.video?.type || 'none' }, videoBadge(c.video)),
       ),
     );
   }
@@ -152,7 +159,9 @@ export async function trainingView(ctx) {
     return bar;
   }
 
-  const showBar = chipBar('show', SHOW, 'Show');
+  // Each level shows how many commands are at it, so the list reads as a summary.
+  const levelCount = (/** @type {string} */ id) => commands.filter((/** @type {any} */ c) => (id === 'favorites' ? prog(c).isFavorite : id === 'all' ? true : prog(c).state === id)).length;
+  const showBar = chipBar('show', SHOW.map((o) => ({ ...o, label: `${o.label} (${levelCount(o.id)})` })), 'Show');
   const catBar = chipBar('cat', [{ id: 'all', label: 'All categories' }, ...categories.map((/** @type {any} */ c) => ({ id: c.id, label: c.name }))], 'Category');
 
   function resetFilters() {

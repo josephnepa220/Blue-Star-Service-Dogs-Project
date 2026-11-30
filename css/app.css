@@ -1,4 +1,4 @@
-/* Service Dog Companion — all styles.
+/* Blue Star — all styles.
    Sizes use rem so the Text size setting scales everything.
    Colors meet WCAG AA contrast in both themes. */
 
@@ -82,6 +82,7 @@
   --info-text: #9de3f0;
   --track: #2c3440;
   --shadow: none;
+  --brand-edge: #e9edf2;
   --cat-feeding: #fb923c;
   --cat-walk: #4ade80;
   --cat-grooming: #c4a1ff;
@@ -123,6 +124,7 @@
     --info-text: #9de3f0;
     --track: #2c3440;
     --shadow: none;
+  --brand-edge: #e9edf2;
     --cat-feeding: #fb923c;
     --cat-walk: #4ade80;
     --cat-grooming: #c4a1ff;
@@ -868,3 +870,62 @@ body.no-nav .topbar { display: none; }
   .table-scroll { overflow: visible; }
   main { max-width: none; padding: 0; }
 }
+
+/* Blue Star's faceted navy star. Its outline turns light on dark screens so the star stays visible. */
+:root { --brand-edge: #08102e; }
+.brand-mark .brand-edge { fill: var(--brand-edge); stroke: var(--brand-edge); }
+
+/* Profile photos and the people pages */
+.person-avatar.has-photo { overflow: hidden; background: var(--surface-2); }
+.person-avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.person-dogs { display: block; }
+.person-main a { color: inherit; }
+.person-main a strong { text-decoration: underline; text-underline-offset: 3px; }
+.profile-head { display: flex; align-items: center; gap: 20px; flex-wrap: wrap; margin-bottom: 8px; }
+.profile-head h1 { margin: 0; }
+.dog-checks { display: flex; flex-direction: column; gap: 4px; }
+.dog-chip-list { display: flex; flex-wrap: wrap; gap: 8px; list-style: none; padding: 0; margin: 8px 0 0; }
+.dog-chip-list li { display: inline-flex; align-items: center; gap: 8px; padding: 8px 14px; border-radius: 999px; background: var(--accent-soft); font-weight: 600; }
+.dog-chip-list li .icon { width: 18px; height: 18px; }
+.who-link { display: inline-flex; align-items: center; gap: 8px; color: var(--text); text-decoration: none; min-height: 44px; }
+.who-link span { overflow: hidden; text-overflow: ellipsis; }
+.who-link:hover span { text-decoration: underline; }
+
+/* "What the levels mean" */
+.levels-help summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; }
+.levels-list { display: grid; gap: 10px; margin: 12px 0; }
+.levels-list > div { display: grid; grid-template-columns: minmax(9.5em, auto) 1fr; gap: 12px; align-items: start; }
+.levels-list dd { margin: 0; }
+.levels-results { margin: 4px 0 12px; padding-left: 1.2em; }
+.suggestion { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin: 12px 0; }
+.level-group h3 { display: flex; gap: 8px; align-items: center; }
+.command-rows { list-style: none; margin: 0; padding: 0; }
+.command-rows li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px 12px; padding: 10px 0; border-bottom: 1px solid var(--border); }
+.command-rows li:last-child { border-bottom: 0; }
+.command-rows a { font-weight: 650; min-height: 44px; display: inline-flex; align-items: center; }
+.student-cards { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); list-style: none; padding: 0; margin: 0; }
+.student-card a.student-link { display: flex; gap: 14px; align-items: center; color: var(--text); text-decoration: none; min-height: 44px; }
+.student-card a.student-link:hover strong { text-decoration: underline; }
+@media (max-width: 560px) { .levels-list > div { grid-template-columns: 1fr; gap: 4px; } }
+
+/* Time picker: hour, minutes, and AM/PM, following the clock in Settings. */
+.time-picker { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.time-picker .time-part { width: auto; min-width: 5.2em; }
+.time-picker .time-sep { font-weight: 700; }
+
+/* Training task: this week's counts, like the homework sheet */
+.week-count { width: 100%; border-collapse: collapse; table-layout: fixed; min-width: 280px; }
+.week-count th, .week-count td { border: 1px solid var(--border); padding: 6px 2px; text-align: center; font-size: 0.85rem; line-height: 1.3; overflow-wrap: anywhere; }
+.week-count td .count-line { display: block; }
+.week-count td.is-current { outline: 2px solid var(--accent); outline-offset: -2px; }
+.week-count td.is-met { background: var(--success-soft); color: var(--success-text); font-weight: 650; }
+.training-fields[hidden] { display: none; }
+.table-wrap { overflow-x: auto; }
+
+/* Toggles that open and close ("Show them", "What the levels mean") look tappable. */
+details > summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; gap: 8px; color: var(--accent); font-weight: 650; list-style: none; }
+details > summary::-webkit-details-marker { display: none; }
+details > summary::before { content: '▸'; display: inline-block; transition: transform 0.15s; }
+details[open] > summary::before { transform: rotate(90deg); }
+.levels-help > summary strong { color: var(--accent); }
+.person-avatar .initials { font-weight: 700; font-size: 0.95em; letter-spacing: 0.02em; }

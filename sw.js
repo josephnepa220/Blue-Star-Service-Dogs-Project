@@ -1,7 +1,7 @@
 // Service worker: lets the app open without internet after the first visit.
 // Network first (so updates appear right away), cached copy when offline.
 // Bump CACHE when the file list changes.
-const CACHE = 'sdc-v6';
+const CACHE = 'sdc-v7';
 
 const SHELL = [
   './',
@@ -19,6 +19,7 @@ const SHELL = [
   'src/data/accounts.js',
   'src/data/backup.js',
   'src/data/db.js',
+  'src/data/demo.js',
   'src/data/guard.js',
   'src/data/policy.js',
   'src/data/repo.js',
@@ -27,18 +28,22 @@ const SHELL = [
   'src/lib/crypto.js',
   'src/lib/dates.js',
   'src/lib/dom.js',
+  'src/lib/email.js',
   'src/lib/ids.js',
+  'src/lib/levels.js',
   'src/lib/prevention.js',
   'src/lib/recurrence.js',
   'src/lib/validate.js',
   'src/lib/video.js',
   'src/ui/common.js',
+  'src/ui/countDialog.js',
   'src/ui/dialog.js',
   'src/ui/display.js',
   'src/ui/forms.js',
   'src/ui/importFlow.js',
   'src/ui/icons.js',
   'src/ui/library.js',
+  'src/ui/levels.js',
   'src/ui/router.js',
   'src/ui/shell.js',
   'src/ui/taskRow.js',
@@ -53,6 +58,7 @@ const SHELL = [
   'src/ui/views/login.js',
   'src/ui/views/manual.js',
   'src/ui/views/people.js',
+  'src/ui/views/profile.js',
   'src/ui/views/progress.js',
   'src/ui/views/settings.js',
   'src/ui/views/standardTasks.js',

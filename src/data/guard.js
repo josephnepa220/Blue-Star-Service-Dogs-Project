@@ -13,6 +13,7 @@ import {
   canSeeHomework, canDeleteSession, DISPLAY_SETTING_KEYS,
 } from './policy.js';
 import { buildExport, importBackup, previewImport } from './backup.js';
+import { checkEmail } from '../lib/validate.js';
 import { applyContentPack, validateManualPack } from './seed.js';
 
 export const FORBIDDEN_MESSAGE = 'Your account is not allowed to do that.';
@@ -27,7 +28,16 @@ export function createGuardedRepo(raw, accounts, { onSessionEnded } = {}) {
   /** @param {string} [message] */
   const forbidden = (message = FORBIDDEN_MESSAGE) => new AuthError(message, 'forbidden');
 
+  /**
+   * The signed-in person. Someone who signed in with a one-time PIN has no
+   * password yet and may do nothing else until they choose one.
+   */
   async function me() {
+    const u = await meEvenWithoutPassword();
+    if (u.needsPassword) throw new AuthError('Choose your password first.', 'needs_password');
+    return u;
+  }
+  async function meEvenWithoutPassword() {
     const r = await accounts.currentSession();
     if (!r.user) {
       const reason = /** @type {any} */ (r).reason;
@@ -88,7 +98,7 @@ export function createGuardedRepo(raw, accounts, { onSessionEnded } = {}) {
 
   const guarded = {
     // ---------------- Session ----------------
-    whoAmI: () => me(),
+    whoAmI: () => meEvenWithoutPassword(),
     /** @param {string} action */
     async can(action) { return can(await me(), action); },
 
@@ -155,13 +165,17 @@ export function createGuardedRepo(raw, accounts, { onSessionEnded } = {}) {
       const u = await me();
       return (await visibleTask(u, taskId)) ? raw.listCompletionsForTask(taskId) : [];
     },
-    /** @param {string} taskId @param {string} date @param {'completed'|'skipped'} status @param {string} [note] */
-    async setStatus(taskId, date, status, note) {
+    /**
+     * @param {string} taskId @param {string} date @param {'completed'|'skipped'} status @param {string} [note]
+     * @param {{reps?: any, minutes?: any, result?: any}|null} [counts] what was done on a Training task's day
+     */
+    async setStatus(taskId, date, status, note, counts = null) {
       const u = await need('tasks.complete');
       if (!(await visibleTask(u, taskId))) throw new Error('This task no longer exists.');
       const occ = await raw.getOccurrence(taskId, date);
       if (occ && occ.completion && !canUndoCompletion(u, occ.completion)) throw forbidden('Someone else already marked this day. Ask a teacher to change it.');
-      return raw.setStatus(taskId, date, status, note, { completedBy: u.id });
+      if (counts && !can(u, 'training.log')) throw forbidden();
+      return raw.setStatus(taskId, date, status, note, { completedBy: u.id, counts });
     },
     /** @param {string} taskId @param {string} date */
     async clearStatus(taskId, date) {
@@ -289,12 +303,28 @@ export function createGuardedRepo(raw, accounts, { onSessionEnded } = {}) {
       if (!can(u, 'tasks.assign')) return u.role === 'student' ? [u] : [];
       return (await accounts.listUsers()).filter((p) => p.role === 'student');
     },
-    /** @param {any} input */
+    /**
+     * One account's profile: name, photo, dogs, and (for teachers and the
+     * person themselves) the email address. Students may only open their own.
+     * @param {string} id
+     */
+    async getPerson(id) {
+      const u = await me();
+      if (id !== u.id && !can(u, 'people.manage')) throw forbidden('You can only open your own profile.');
+      const p = await accounts.getUser(id);
+      if (!p) throw new Error('That account no longer exists.');
+      return p;
+    },
+    /**
+     * A teacher adds an account with a one-time PIN. The person signs in with
+     * it once and then chooses their own password.
+     * @param {any} input
+     */
     async createPerson(input) {
       const u = await need('people.manage');
-      return (await accounts.createUser(input, { createdBy: u.id })).user;
+      return (await accounts.createUser(input, { createdBy: u.id, secret: 'pin' })).user;
     },
-    /** @param {string} id @param {{name?: string, active?: boolean}} patch */
+    /** @param {string} id @param {{name?: string, active?: boolean, email?: string, photo?: string|null, dogIds?: string[]}} patch */
     async updatePerson(id, patch) {
       const u = await need('people.manage');
       const target = await accounts.getUser(id);
@@ -308,16 +338,40 @@ export function createGuardedRepo(raw, accounts, { onSessionEnded } = {}) {
       }
       return accounts.updateUser(id, patch);
     },
-    /** @param {string} id @param {string} pin @param {string} [pinConfirm] */
+    /** Anyone may change their own photo and email address. @param {{photo?: string|null, email?: string}} patch */
+    async updateOwnProfile(patch) {
+      const u = await me();
+      /** @type {any} */
+      const allowed = {};
+      for (const k of ['photo', 'email']) if (patch && patch[k] !== undefined) allowed[k] = patch[k];
+      return accounts.updateUser(u.id, allowed);
+    },
+    /** A teacher gives someone a new one-time PIN. @param {string} id @param {string} pin @param {string} [pinConfirm] */
     async resetPin(id, pin, pinConfirm) {
       await need('people.manage');
       return accounts.setPin(id, pin, pinConfirm);
     },
-    /** @param {string} currentPin @param {string} pin @param {string} [pinConfirm] */
-    async changeOwnPin(currentPin, pin, pinConfirm) {
+    /**
+     * Right after signing in with a one-time PIN: the person chooses their
+     * password, and may add an email address for "Forgot your password?".
+     * @param {string} password @param {string} [confirm] @param {string} [email]
+     */
+    async setFirstPassword(password, confirm, email) {
+      const u = await meEvenWithoutPassword();
+      if (!u.needsPassword) throw forbidden('You already have a password. Change it in Settings.');
+      if (email !== undefined) {
+        const { problem } = checkEmail(email);
+        if (problem) throw new ValidationError({ email: problem });
+      }
+      await accounts.setPassword(u.id, password, confirm);
+      if (email !== undefined) await accounts.updateUser(u.id, { email });
+      return accounts.getUser(u.id);
+    },
+    /** @param {string} current @param {string} password @param {string} [confirm] */
+    async changeOwnPassword(current, password, confirm) {
       const u = await me();
-      if (!(await accounts.verifyOwnPin(u.id, currentPin))) throw new ValidationError({ currentPin: 'That is not your current PIN.' });
-      return accounts.setPin(u.id, pin, pinConfirm);
+      if (!(await accounts.verifyOwnPin(u.id, current))) throw new ValidationError({ currentPassword: 'That is not your current password.' });
+      return accounts.setPassword(u.id, password, confirm);
     },
     async newRecoveryCode() {
       const u = await need('people.manage');

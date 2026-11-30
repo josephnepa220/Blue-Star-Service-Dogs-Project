@@ -1,6 +1,11 @@
 // @ts-check
 // Sign-in screens: the welcome screen (choose Teacher or Student), Teacher
-// Login, Student Login, first-teacher setup, and teacher PIN recovery.
+// Login, Student Login, first-teacher setup, teacher recovery, "Forgot your
+// password?" by email, and choosing a password after a one-time PIN.
+//
+// A teacher gives each person a one-time PIN (numbers). The first sign-in
+// with it asks the person to choose their own password; after that the PIN
+// stops working and they sign in with the password.
 //
 // Which login a person uses only decides which account type is checked. The
 // role stored on the account decides what they can do, so choosing "Teacher
@@ -12,12 +17,12 @@ import { toast, toastError } from '../toast.js';
 import { openDialog } from '../dialog.js';
 import { restoreBackupFile } from '../importFlow.js';
 import { safeNext } from '../router.js';
-import { MIN_PIN } from '../../lib/validate.js';
+import { MIN_PASSWORD } from '../../lib/validate.js';
 
 /** @param {string} title @param {any[]} children */
 function authPage(title, ...children) {
   return h('section', { class: 'auth-page', dataset: { title } },
-    h('div', { class: 'brand' }, icon('starFilled'), h('strong', null, 'Service Dog Companion')),
+    h('div', { class: 'brand' }, icon('brand'), h('strong', null, 'Blue Star')),
     ...children,
   );
 }
@@ -49,7 +54,7 @@ export async function showRecoveryCode(code) {
     // The code is shown once, so a stray tap or Escape must not close it.
     dismissible: false,
     body: h('div', null,
-      h('p', null, 'If you forget your teacher PIN, this code lets you set a new one. It is shown only now. Keep it somewhere safe, away from this device.'),
+      h('p', null, 'If you forget your teacher password, this code lets you set a new one. It is shown only now. Keep it somewhere safe, away from this device.'),
       h('p', { class: 'recovery-code', 'data-recovery-code': code }, code),
       h('label', { class: 'checkbox' }, box, h('span', null, 'I wrote the code down or saved it somewhere safe.')),
       err,
@@ -115,11 +120,16 @@ export async function loginView(ctx) {
         /** @type {Record<string,string>} */
         const errors = {};
         if (!nameInput.value.trim()) errors.username = 'Enter your sign-in name.';
-        if (!pin.value) errors.pin = 'Enter your PIN or password.';
+        if (!pin.value) errors.pin = 'Enter your password, or the PIN your teacher gave you.';
         if (showErrors(form, errors)) return;
         try {
           await app.auth.signIn(role, nameInput.value, pin.value);
           pin.value = '';
+          if (app.user.needsPassword) {
+            toast(`Welcome, ${app.user.name}. Choose your password to finish signing in.`);
+            navigate(`/set-password${query.next ? `?next=${encodeURIComponent(query.next)}` : ''}`, { replace: true });
+            return;
+          }
           toast(`Signed in as ${app.user.name}`);
           navigate(safeNext(query.next, app.user), { replace: true });
         } catch (err) {
@@ -132,14 +142,17 @@ export async function loginView(ctx) {
   },
     h('p', { class: 'muted' }, role === 'teacher'
       ? 'For trainers and staff. Teachers set up students, assign tasks, and review homework.'
-      : 'For handlers in the program. Use the sign-in name and PIN your teacher gave you.'),
+      : 'For handlers in the program. Use the sign-in name your teacher gave you.'),
     field({ name: 'username', label: 'Sign-in name', control: nameInput }),
-    field({ name: 'pin', label: 'PIN or password', control: pin }),
+    field({ name: 'pin', label: 'PIN or password', control: pin, hint: 'Your password. The first time, use the PIN your teacher gave you; you will then choose a password.' }),
     h('p', { class: 'field-error form-error-summary', role: 'alert' }),
     submit,
-    role === 'teacher'
-      ? h('p', { class: 'small', style: { marginTop: '12px' } }, h('a', { href: '#/recover' }, 'Forgot your PIN? Use your recovery code'))
-      : h('p', { class: 'muted small', style: { marginTop: '12px' } }, 'Forgot your PIN? Ask your teacher to reset it.'),
+    h('div', { class: 'stack', style: { marginTop: '12px', gap: '4px' } },
+      h('p', { class: 'small' }, h('a', { href: `#/forgot?as=${role}`, 'data-action': 'forgot' }, 'Forgot your password? Get a code by email')),
+      role === 'teacher'
+        ? h('p', { class: 'small' }, h('a', { href: '#/recover' }, 'Or use your teacher recovery code'))
+        : h('p', { class: 'muted small' }, 'No email set up? Ask your teacher for a new PIN.'),
+    ),
   );
 
   return authPage(label,
@@ -171,7 +184,7 @@ export async function setupView(ctx) {
       e.preventDefault();
       busy(submit, async () => {
         try {
-          const code = await app.auth.setupFirstTeacher({ name: nameInput.value, username: userInput.value, pin: pin.value, pinConfirm: pin2.value });
+          const code = await app.auth.setupFirstTeacher({ name: nameInput.value, username: userInput.value, password: pin.value, passwordConfirm: pin2.value });
           pin.value = ''; pin2.value = '';
           await app.reload();
           await showRecoveryCode(code);
@@ -188,8 +201,8 @@ export async function setupView(ctx) {
     h('p', { class: 'muted' }, 'This account can add students and other teachers, assign tasks, and manage the Library. Everything already saved in the app stays as it is.'),
     field({ name: 'name', label: 'Your name', control: nameInput }),
     field({ name: 'username', label: 'Sign-in name', control: userInput, hint: 'Lowercase letters and numbers, for example jsmith.' }),
-    field({ name: 'pin', label: 'PIN or password', control: pin, hint: `At least ${MIN_PIN.teacher} characters. Avoid easy ones like 123456.` }),
-    field({ name: 'pinConfirm', label: 'Type it again', control: pin2 }),
+    field({ name: 'password', label: 'Password', control: pin, hint: `At least ${MIN_PASSWORD} characters. Avoid easy ones like 123456.` }),
+    field({ name: 'passwordConfirm', label: 'Type it again', control: pin2 }),
     h('p', { class: 'field-error form-error-summary', role: 'alert' }),
     submit,
   );
@@ -219,7 +232,7 @@ export async function recoverView(ctx) {
   const codeInput = textInput({ autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false', maxlength: 24 });
   const pin = pinInput({ autocomplete: 'new-password' });
   const pin2 = pinInput({ autocomplete: 'new-password' });
-  const submit = h('button', { type: 'submit', class: 'btn btn-primary btn-block' }, 'Set new PIN');
+  const submit = h('button', { type: 'submit', class: 'btn btn-primary btn-block' }, 'Set new password');
   const form = h('form', {
     class: 'card form',
     novalidate: true,
@@ -230,7 +243,7 @@ export async function recoverView(ctx) {
           const next = await ctx.app.auth.recover(userInput.value, codeInput.value, pin.value, pin2.value);
           pin.value = ''; pin2.value = ''; codeInput.value = '';
           await showRecoveryCode(next);
-          toast('PIN changed. Sign in with your new PIN.');
+          toast('Password changed. Sign in with your new password.');
           navigate('/login?as=teacher', { replace: true });
         } catch (err) {
           if (err && err.errors) showErrors(form, err.errors);
@@ -242,15 +255,149 @@ export async function recoverView(ctx) {
   },
     field({ name: 'username', label: 'Sign-in name', control: userInput }),
     field({ name: 'code', label: 'Recovery code', control: codeInput, hint: 'The code shown when the teacher account was made, like ABCD-EFGH-JKLM-NPQR.' }),
-    field({ name: 'pin', label: 'New PIN or password', control: pin, hint: `At least ${MIN_PIN.teacher} characters.` }),
-    field({ name: 'pinConfirm', label: 'Type it again', control: pin2 }),
+    field({ name: 'password', label: 'New password', control: pin, hint: `At least ${MIN_PASSWORD} characters.` }),
+    field({ name: 'passwordConfirm', label: 'Type it again', control: pin2 }),
     h('p', { class: 'field-error form-error-summary', role: 'alert' }),
     submit,
   );
-  return authPage('Reset teacher PIN',
+  return authPage('Reset teacher password',
     h('a', { class: 'back-link', href: '#/login?as=teacher' }, icon('back'), h('span', null, 'Back to Teacher Login')),
-    h('h1', null, 'Reset a teacher PIN'),
-    h('p', null, 'Students who forget their PIN can ask a teacher to set a new one.'),
+    h('h1', null, 'Reset a teacher password'),
+    h('p', null, 'Students who forget their password can ask a teacher for a new PIN.'),
+    form,
+  );
+}
+
+/** "Forgot your password?": a code by email, then a new password. @param {any} ctx */
+export async function forgotView(ctx) {
+  const { app, query, navigate } = ctx;
+  const role = query.as === 'teacher' ? 'teacher' : 'student';
+  const backHref = `#/login?as=${role}`;
+  const back = h('a', { class: 'back-link', href: backHref }, icon('back'), h('span', null, `Back to ${role === 'teacher' ? 'Teacher' : 'Student'} Login`));
+
+  if (!app.auth.emailReady()) {
+    return authPage('Forgot your password',
+      back,
+      h('h1', null, 'Forgot your password?'),
+      h('div', { class: 'card stack', 'data-state': 'no-email' },
+        h('p', null, 'Email is not set up on this device yet, so a code cannot be sent.'),
+        h('p', null, role === 'teacher'
+          ? 'Use your teacher recovery code, or ask another teacher to give you a new PIN on the Students page.'
+          : 'Ask your teacher for a new PIN. Sign in with it, then choose a new password.'),
+        role === 'teacher' ? h('a', { class: 'btn btn-secondary', href: '#/recover' }, 'Use my recovery code') : null,
+      ),
+    );
+  }
+
+  const userInput = textInput({ autocomplete: 'username', autocapitalize: 'none', spellcheck: 'false', maxlength: 40, autofocus: true, value: typeof query.u === 'string' ? query.u : '' });
+  const sendButton = h('button', { type: 'submit', class: 'btn btn-primary btn-block' }, icon('message'), h('span', null, 'Email me a code'));
+  const codeInput = textInput({ autocomplete: 'one-time-code', inputmode: 'numeric', maxlength: 9, spellcheck: 'false' });
+  const pw = pinInput({ autocomplete: 'new-password' });
+  const pw2 = pinInput({ autocomplete: 'new-password' });
+  const saveButton = h('button', { type: 'submit', class: 'btn btn-primary btn-block' }, 'Set new password');
+  const sentNote = h('p', { class: 'banner banner-info', role: 'status' });
+
+  const step2 = h('form', {
+    class: 'card form', novalidate: true, hidden: true, 'data-step': 'code',
+    onSubmit: (/** @type {Event} */ e) => {
+      e.preventDefault();
+      busy(saveButton, async () => {
+        try {
+          await app.auth.finishEmailReset(userInput.value, codeInput.value, pw.value, pw2.value);
+          pw.value = ''; pw2.value = ''; codeInput.value = '';
+          toast('Password changed. Sign in with your new password.');
+          navigate(`/login?as=${role}`, { replace: true });
+        } catch (err) {
+          if (err && err.errors) showErrors(step2, err.errors);
+          else toastError(err);
+        }
+      });
+    },
+  },
+    sentNote,
+    field({ name: 'code', label: 'Code from the email', control: codeInput, hint: 'Six numbers. It works for 15 minutes.' }),
+    field({ name: 'password', label: 'New password', control: pw, hint: `At least ${MIN_PASSWORD} characters.` }),
+    field({ name: 'passwordConfirm', label: 'Type it again', control: pw2 }),
+    h('p', { class: 'field-error form-error-summary', role: 'alert' }),
+    saveButton,
+  );
+
+  const step1 = h('form', {
+    class: 'card form', novalidate: true, 'data-step': 'name',
+    onSubmit: (/** @type {Event} */ e) => {
+      e.preventDefault();
+      busy(sendButton, async () => {
+        if (!userInput.value.trim()) { showErrors(step1, { username: 'Enter your sign-in name.' }); return; }
+        try {
+          const sentTo = await app.auth.startEmailReset(userInput.value);
+          if (!sentTo) {
+            showErrors(step1, { username: role === 'teacher'
+              ? 'No email address is saved for that sign-in name. Use your recovery code, or ask another teacher for a new PIN.'
+              : 'No email address is saved for that sign-in name. Ask your teacher for a new PIN.' });
+            return;
+          }
+          showErrors(step1, {});
+          sentNote.textContent = `We emailed a code to ${sentTo}. Check your inbox (and spam folder).`;
+          userInput.readOnly = true;
+          sendButton.hidden = true;
+          step2.hidden = false;
+          codeInput.focus();
+        } catch (err) {
+          showErrors(step1, { username: err && err.message ? err.message : String(err) });
+        }
+      });
+    },
+  },
+    field({ name: 'username', label: 'Sign-in name', control: userInput }),
+    h('p', { class: 'field-error form-error-summary', role: 'alert' }),
+    sendButton,
+  );
+
+  return authPage('Forgot your password',
+    back,
+    h('h1', null, 'Forgot your password?'),
+    h('p', null, 'We will email a code to the address saved on your account. Then you choose a new password.'),
+    step1,
+    step2,
+  );
+}
+
+/** After a one-time PIN: the person chooses their own password. @param {any} ctx */
+export async function setPasswordView(ctx) {
+  const { app, query, navigate } = ctx;
+  const user = app.user;
+  const pw = pinInput({ autocomplete: 'new-password', autofocus: true });
+  const pw2 = pinInput({ autocomplete: 'new-password' });
+  const email = textInput({ type: 'email', autocomplete: 'email', inputmode: 'email', maxlength: 120, spellcheck: 'false', value: user.email || '' });
+  const submit = h('button', { type: 'submit', class: 'btn btn-primary btn-block' }, icon('check'), h('span', null, 'Save password and continue'));
+  const form = h('form', {
+    class: 'card form', novalidate: true,
+    onSubmit: (/** @type {Event} */ e) => {
+      e.preventDefault();
+      busy(submit, async () => {
+        try {
+          await app.repo.setFirstPassword(pw.value, pw2.value, email.value);
+          pw.value = ''; pw2.value = '';
+          await app.reload();
+          toast('Password saved. Use it next time you sign in.');
+          navigate(safeNext(query.next, app.user), { replace: true });
+        } catch (err) {
+          if (err && err.errors) showErrors(form, err.errors);
+          else toastError(err);
+        }
+      });
+    },
+  },
+    h('p', null, `Signed in as ${user.name}. The PIN you used works only once. Choose a password you will remember; you will use it every time from now on.`),
+    field({ name: 'password', label: 'New password', control: pw, hint: `At least ${MIN_PASSWORD} characters. Not your PIN or your sign-in name.` }),
+    field({ name: 'passwordConfirm', label: 'Type it again', control: pw2 }),
+    field({ name: 'email', label: 'Email address', control: email, optional: true, hint: 'If you forget your password, a code can be sent here. Only you and your teachers can see it.' }),
+    h('p', { class: 'field-error form-error-summary', role: 'alert' }),
+    submit,
+    h('button', { type: 'button', class: 'btn btn-secondary btn-block', style: { marginTop: '8px' }, 'data-action': 'sign-out', onClick: () => app.signOut() }, icon('logout'), h('span', null, 'Not you? Sign out')),
+  );
+  return authPage('Choose your password',
+    h('h1', null, 'Choose your password'),
     form,
   );
 }

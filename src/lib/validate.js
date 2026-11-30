@@ -53,6 +53,7 @@ export const PROGRESS_STATES = [
   { id: 'not_started', label: 'Not started' },
   { id: 'learning', label: 'Learning' },
   { id: 'practicing', label: 'Practicing' },
+  { id: 'needs_improvement', label: 'Needs improvement' },
   { id: 'mastered', label: 'Mastered' },
 ];
 /** @param {string} id */
@@ -148,6 +149,16 @@ export function validateTask(input) {
   // show when it was last given. Anything else is dropped.
   const careItem = CARE_ITEM_IDS.includes(input.careItem) ? input.careItem : null;
 
+  // A Training task names the command to practice and, like the weekly
+  // homework sheet, a daily goal: how many times, and/or how many minutes.
+  const training = category === 'training';
+  const commandId = training && typeof input.commandId === 'string' && input.commandId.trim() ? input.commandId.trim() : null;
+  const targetReps = training ? optionalInt(input.targetReps) : undefined;
+  if (Number.isNaN(targetReps) || (targetReps !== undefined && (targetReps < 1 || targetReps > 999))) errors.targetReps = 'Enter a number of times from 1 to 999, or leave it blank.';
+  const targetMinutes = training ? optionalInt(input.targetMinutes) : undefined;
+  if (Number.isNaN(targetMinutes) || (targetMinutes !== undefined && (targetMinutes < 1 || targetMinutes > 600))) errors.targetMinutes = 'Enter minutes from 1 to 600, or leave it blank.';
+  const okInt = (/** @type {number|undefined} */ n) => (n === undefined || Number.isNaN(n) ? null : n);
+
   return result(errors, {
     title,
     category,
@@ -159,7 +170,27 @@ export function validateTask(input) {
     recurrence,
     assigneeId,
     careItem,
+    commandId,
+    targetReps: okInt(targetReps),
+    targetMinutes: okInt(targetMinutes),
   });
+}
+
+/**
+ * What a student did on one day of a Training task: times, minutes, and how
+ * it went. All optional; blank means not counted.
+ * @param {any} input
+ */
+export function validateTaskCount(input) {
+  /** @type {Record<string,string>} */
+  const errors = {};
+  const reps = optionalInt(input?.reps);
+  if (Number.isNaN(reps) || (reps !== undefined && (reps < 0 || reps > 999))) errors.reps = 'Enter a number of times from 0 to 999, or leave it blank.';
+  const minutes = optionalInt(input?.minutes);
+  if (Number.isNaN(minutes) || (minutes !== undefined && (minutes < 0 || minutes > 600))) errors.minutes = 'Enter minutes from 0 to 600, or leave it blank.';
+  const resultId = RESULTS.some((r) => r.id === input?.result) ? input.result : null;
+  const ok = (/** @type {number|undefined} */ n) => (n === undefined || Number.isNaN(n) ? null : n);
+  return result(errors, { reps: ok(reps), minutes: ok(minutes), result: resultId });
 }
 
 /** @param {any} input */
@@ -273,27 +304,84 @@ export function roleLabel(id) {
   return ROLES.find((r) => r.id === id)?.label ?? 'Unknown';
 }
 export const USERNAME_RE = /^[a-z0-9][a-z0-9._-]{2,29}$/;
+/** Fewest digits in a PIN a teacher hands out. */
 export const MIN_PIN = { student: 4, teacher: 6 };
-
-/** Lower-cases and trims a sign-in name. @param {unknown} v */
-export const normalizeUsername = (v) => str(v).toLowerCase();
+export const MAX_PIN = 8;
+/** Fewest characters in a password a person sets for themselves. */
+export const MIN_PASSWORD = 6;
 
 /**
- * Checks a PIN or password for a role. Returns an error message or ''.
+ * Lower-cases and trims a sign-in name. Spaces are dropped, so "Joe Blue"
+ * and "joeblue" are the same sign-in name.
+ * @param {unknown} v
+ */
+export const normalizeUsername = (v) => str(v).toLowerCase().replace(/\s+/g, '');
+
+const EASY = ['1234', '12345', '123456', '1234567', '12345678', '0000', '000000', 'password', 'qwerty', 'abc123', 'letmein', 'bluestar'];
+/** @param {string} p */
+const tooEasy = (p) => /^(.)\1+$/.test(p) || EASY.includes(p.toLowerCase());
+
+/**
+ * A PIN a teacher sets for someone: numbers only. It works once, to sign in
+ * and make a password. Returns an error message or ''.
  * @param {unknown} pin @param {string} role
  */
 export function pinProblem(pin, role) {
+  const p = typeof pin === 'string' ? pin.trim() : '';
+  const min = role === 'teacher' ? MIN_PIN.teacher : MIN_PIN.student;
+  if (!p) return 'Enter a PIN.';
+  if (!/^\d+$/.test(p)) return 'A PIN uses numbers only.';
+  if (p.length < min) return `Use at least ${min} digits${role === 'teacher' ? ' for a teacher account' : ''}.`;
+  if (p.length > MAX_PIN) return `Keep the PIN to ${MAX_PIN} digits or fewer.`;
+  if (tooEasy(p)) return 'That PIN is too easy to guess. Choose another.';
+  return '';
+}
+
+/**
+ * A password a person sets for themselves. Returns an error message or ''.
+ * @param {unknown} password
+ */
+export function passwordProblem(password) {
+  const p = typeof password === 'string' ? password : '';
+  if (!p) return 'Enter a password.';
+  if (p.length < MIN_PASSWORD) return `Use at least ${MIN_PASSWORD} characters.`;
+  if (p.length > 64) return 'Keep it to 64 characters or fewer.';
+  if (tooEasy(p)) return 'That password is too easy to guess. Choose another.';
+  return '';
+}
+
+/**
+ * The rule accounts made before one-time PINs followed: a PIN or password of
+ * any characters that keeps working. Only used inside the data layer.
+ * @param {unknown} pin @param {string} role
+ */
+export function legacySecretProblem(pin, role) {
   const p = typeof pin === 'string' ? pin : '';
   const min = role === 'teacher' ? MIN_PIN.teacher : MIN_PIN.student;
   if (!p) return 'Enter a PIN or password.';
   if (p.length < min) return `Use at least ${min} characters${role === 'teacher' ? ' for a teacher account' : ''}.`;
   if (p.length > 64) return 'Keep it to 64 characters or fewer.';
-  if (/^(\d)\1+$/.test(p) || ['1234', '123456', '12345678', 'password', '000000'].includes(p.toLowerCase())) return 'That PIN is too easy to guess. Choose another.';
+  if (tooEasy(p)) return 'That PIN is too easy to guess. Choose another.';
   return '';
 }
 
-/** @param {any} input @param {{requirePin?: boolean}} [opts] */
-export function validateUser(input, { requirePin = true } = {}) {
+export const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+/** An optional email address. Returns { problem, value }. @param {unknown} v */
+export function checkEmail(v) {
+  const value = str(v).toLowerCase();
+  if (!value) return { problem: '', value: '' };
+  if (value.length > 120 || !EMAIL_RE.test(value)) return { problem: 'Enter an email address like name@example.com, or leave it blank.', value };
+  return { problem: '', value };
+}
+
+/**
+ * @param {any} input
+ * @param {{requirePin?: boolean, secret?: 'pin'|'password'|'legacy'}} [opts]
+ *   secret: which secret the account starts with. 'pin' is a one-time PIN a
+ *   teacher hands out; 'password' is one the person chose; 'legacy' is the
+ *   older reusable PIN or password.
+ */
+export function validateUser(input, { requirePin = true, secret = 'legacy' } = {}) {
   /** @type {Record<string,string>} */
   const errors = {};
   const role = ROLES.some((r) => r.id === input.role) ? input.role : '';
@@ -305,11 +393,22 @@ export function validateUser(input, { requirePin = true } = {}) {
   if (!username) errors.username = 'Enter a sign-in name.';
   else if (!USERNAME_RE.test(username)) errors.username = 'Use 3 to 30 lowercase letters, numbers, dots, dashes, or underscores, starting with a letter or number.';
   if (requirePin) {
-    const problem = pinProblem(input.pin, role || 'student');
-    if (problem) errors.pin = problem;
-    else if (input.pinConfirm !== undefined && input.pinConfirm !== input.pin) errors.pinConfirm = 'The two PINs do not match.';
+    if (secret === 'password') {
+      const problem = passwordProblem(input.password);
+      if (problem) errors.password = problem;
+      else if (input.passwordConfirm !== undefined && input.passwordConfirm !== input.password) errors.passwordConfirm = 'The two passwords do not match.';
+      else if (normalizeUsername(input.password) === username) errors.password = 'Your password cannot be your sign-in name.';
+    } else {
+      const pin = secret === 'pin' && typeof input.pin === 'string' ? input.pin.trim() : input.pin;
+      const problem = secret === 'pin' ? pinProblem(pin, role || 'student') : legacySecretProblem(pin, role || 'student');
+      const confirm = secret === 'pin' && typeof input.pinConfirm === 'string' ? input.pinConfirm.trim() : input.pinConfirm;
+      if (problem) errors.pin = problem;
+      else if (confirm !== undefined && confirm !== pin) errors.pinConfirm = 'The two PINs do not match.';
+    }
   }
-  return result(errors, { role, name, username });
+  const email = checkEmail(input.email);
+  if (email.problem) errors.email = email.problem;
+  return result(errors, { role, name, username, email: email.value });
 }
 
 // ---------------- Feedback ----------------

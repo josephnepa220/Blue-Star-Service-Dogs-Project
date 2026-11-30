@@ -495,18 +495,18 @@ describe('review fixes', () => {
     assert.equal((await repo.peopleNames()).length, 5, 'teachers still get everyone');
   }));
 
-  test(`changing your own PIN locks after ${MAX_FAILED_SIGNINS} wrong current PINs`, () => withWorld(async ({ repo, as }) => {
+  test(`changing your own password locks after ${MAX_FAILED_SIGNINS} wrong current passwords`, () => withWorld(async ({ repo, as }) => {
     await as('a');
     for (let i = 1; i < MAX_FAILED_SIGNINS; i++) {
-      const e = await assert.rejects(() => repo.changeOwnPin('0000', '9137', '9137'));
-      assert.match(e.errors.currentPin, /not your current PIN/, `try ${i}`);
+      const e = await assert.rejects(() => repo.changeOwnPassword('0000', 'river-9137', 'river-9137'));
+      assert.match(e.errors.currentPassword, /not your current password/, `try ${i}`);
     }
-    const locked = await assert.rejects(() => repo.changeOwnPin('0000', '9137', '9137'));
+    const locked = await assert.rejects(() => repo.changeOwnPassword('0000', 'river-9137', 'river-9137'));
     assert.equal(locked.code, 'locked');
-    const still = await assert.rejects(() => repo.changeOwnPin(STUDENT_A.pin, '9137', '9137'));
-    assert.equal(still.code, 'locked', 'the right PIN is refused while locked');
+    const still = await assert.rejects(() => repo.changeOwnPassword(STUDENT_A.pin, 'river-9137', 'river-9137'));
+    assert.equal(still.code, 'locked', 'the right password is refused while locked');
     setNow(`${TODAY}T10:02:00`);
-    await repo.changeOwnPin(STUDENT_A.pin, '9137', '9137');
+    await repo.changeOwnPassword(STUDENT_A.pin, 'river-9137', 'river-9137');
   }));
 
   test('a recovery attempt hashes the code even for unknown and student names', () => withWorld(async ({ accounts }) => {
