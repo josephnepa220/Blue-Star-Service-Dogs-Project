@@ -16,7 +16,7 @@ import { roleLabel } from '../../lib/validate.js';
 import { showRecoveryCode } from './login.js';
 import { changePasswordDialog } from './profile.js';
 import { emailReady } from '../../lib/email.js';
-import { applyDisplaySettings, nearestTextSize, TEXT_SCALE_PRESETS } from '../display.js';
+import { activeTextScale, applyDisplaySettings, nearestTextSize, TEXT_SCALE_PRESETS } from '../display.js';
 
 /** Saves a Blob as a file download. @param {Blob} blob @param {string} name */
 export function downloadBlob(blob, name) {
@@ -98,15 +98,21 @@ export async function settingsView(ctx) {
   // --- Display
   // Text size: the named sizes, plus a 0 to 100 slider for anything in between.
   const presets = /** @type {Record<string, number>} */ (TEXT_SCALE_PRESETS);
-  const scaleNow = typeof settings.textScale === 'number' ? settings.textScale : (presets[settings.textSize] ?? 50);
+  const activeScale = activeTextScale(settings);
+  const scaleNow = activeScale ?? (presets[settings.textSize] ?? 50);
+  // A named size is ticked only when the text really is that size. Between two
+  // sizes no chip is ticked, so tapping any of them applies it.
+  const chipFor = (/** @type {number} */ v) => Object.keys(presets).find((k) => presets[k] === v) || '';
   const scaleValue = h('output', { for: 'text-scale', 'data-text-scale-value': '' }, String(scaleNow));
+  /** @type {any} */ let scaleTimer = null;
   const sizeChips = chipGroup({
-    name: 'textSize', legend: 'Text size', value: settings.textSize,
+    name: 'textSize', legend: 'Text size', value: activeScale === null ? settings.textSize : chipFor(activeScale),
     options: [
       { value: 'xsmall', label: 'Extra small' }, { value: 'small', label: 'Small' }, { value: 'normal', label: 'Normal' },
       { value: 'large', label: 'Large' }, { value: 'xlarge', label: 'Extra large' },
     ],
     onChange: (v) => {
+      clearTimeout(scaleTimer);
       scaleInput.value = String(presets[v]);
       scaleValue.textContent = scaleInput.value;
       save({ textSize: v, textScale: null }, 'Text size updated');
@@ -117,14 +123,23 @@ export async function settingsView(ctx) {
     style: { width: '100%', maxWidth: '320px' },
     // Live preview while dragging; saved when let go.
     onInput: () => {
-      scaleValue.textContent = scaleInput.value;
-      applyDisplaySettings({ ...app.settings, textScale: Number(scaleInput.value) });
+      const v = Number(scaleInput.value);
+      scaleValue.textContent = String(v);
+      applyDisplaySettings({ ...app.settings, textScale: v, textSize: nearestTextSize(v) });
     },
+    // Saved once the slider stops moving, without a message: each arrow-key
+    // step would otherwise save, redraw the page and announce a message.
     onChange: () => {
       const v = Number(scaleInput.value);
-      const size = nearestTextSize(v);
-      for (const r of sizeChips.querySelectorAll('input')) r.checked = r.value === size;
-      save({ textScale: v, textSize: size }, 'Text size updated');
+      for (const r of sizeChips.querySelectorAll('input')) r.checked = r.value === chipFor(v);
+      clearTimeout(scaleTimer);
+      scaleTimer = setTimeout(async () => {
+        try {
+          await repo.updateSettings({ textScale: v, textSize: nearestTextSize(v) });
+          app.settings = await repo.getSettings();
+          applyDisplaySettings(app.settings);
+        } catch (err) { toastError(err); }
+      }, 500);
     },
   });
   const scaleField = h('div', { class: 'field', 'data-field': 'textScale' },

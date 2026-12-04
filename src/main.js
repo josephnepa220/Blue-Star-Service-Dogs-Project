@@ -30,7 +30,7 @@ import { progressView, studentProgressView, dogOverviewView } from './ui/views/p
 import { settingsView } from './ui/views/settings.js';
 import { dogFormView } from './ui/views/dogForm.js';
 
-export const APP_VERSION = '1.4.0';
+export const APP_VERSION = '1.4.1';
 
 const params = new URLSearchParams(location.search);
 // ?db=<name> uses a separate database. Automated tests rely on this.
@@ -132,6 +132,8 @@ async function boot() {
     repo,
     testMode,
     /** @type {any} */ user: null,
+    /** Set at sign-in, so the next full load shows one of the person's own dogs. */
+    pickOwnDog: false,
     /** @type {any} */ settings: null,
     /** @type {any[]} */ dogs: [],
     /** @type {any} */ dog: null,
@@ -146,6 +148,7 @@ async function boot() {
        */
       async signIn(role, username, secret) {
         await accounts.authenticate(role, username, secret);
+        app.pickOwnDog = true;
         await app.reload();
       },
       /** First teacher account. Only allowed while the device has no accounts. @param {any} input */
@@ -192,6 +195,19 @@ async function boot() {
         app.settings = await repo.getSettings();
         app.dogs = await repo.listDogs();
         app.dog = await repo.getActiveDog();
+        if (app.pickOwnDog) {
+          // Just signed in (or just chose a password after a one-time PIN): if
+          // the shared device was left on someone else's dog, show one of theirs,
+          // so Home puts their name with their own dog.
+          app.pickOwnDog = false;
+          const own = Array.isArray(app.user.dogIds) ? app.user.dogIds : [];
+          const mine = app.dogs.find((/** @type {any} */ d) => own.includes(d.id));
+          if (mine && app.dog && !own.includes(app.dog.id)) {
+            await repo.updateSettings({ activeDogId: mine.id });
+            app.settings = await repo.getSettings();
+            app.dog = mine;
+          }
+        }
         app.people = new Map((await repo.peopleNames()).map((p) => [p.id, p]));
       } else {
         // Display preferences still apply on the sign-in screen.

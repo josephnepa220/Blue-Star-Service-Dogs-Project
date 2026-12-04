@@ -23,11 +23,26 @@ export function nearestTextSize(v) {
   return best;
 }
 
+/**
+ * The slider position in effect, or null when a named size applies. A slider
+ * value counts only while it agrees with the stored named size (the slider
+ * always saves both). A value left over from elsewhere, such as a backup or a
+ * size picked on a version without the slider, is ignored.
+ * @param {{textSize?:string, textScale?:any}|null|undefined} settings
+ * @returns {number|null}
+ */
+export function activeTextScale(settings) {
+  const scale = settings ? settings.textScale : null;
+  if (typeof scale !== 'number' || !Number.isFinite(scale)) return null;
+  const v = Math.min(100, Math.max(0, Math.round(scale)));
+  return nearestTextSize(v) === (settings.textSize || 'normal') ? v : null;
+}
+
 /** @param {{textSize:string, theme:string, textScale?:number|null}} settings */
 export function applyDisplaySettings(settings) {
   const root = document.documentElement;
-  const scale = settings.textScale;
-  if (typeof scale === 'number' && Number.isFinite(scale)) {
+  const scale = activeTextScale(settings);
+  if (scale !== null) {
     const pct = textScalePercent(scale);
     root.style.fontSize = `${pct}%`;
     // Below 16px, keep form fields at 16px so phones do not zoom in on them.

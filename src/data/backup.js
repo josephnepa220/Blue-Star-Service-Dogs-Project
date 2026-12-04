@@ -256,6 +256,8 @@ export function mergeSettings(cur, rec) {
   if (!pristine) {
     for (const [k, v] of Object.entries(rec)) {
       if (k === 'id' || SEED_FLAGS.includes(k)) continue;
+      // The slider size belongs with this device's own text size, which is kept.
+      if (k === 'textScale') continue;
       if ((next[k] === undefined || next[k] === null) && v !== undefined && v !== null) next[k] = v;
     }
   }

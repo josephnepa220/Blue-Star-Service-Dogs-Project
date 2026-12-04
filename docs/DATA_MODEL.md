@@ -153,6 +153,7 @@ Last practiced is computed from sessions.
   id: 'app',
   activeDogId: string | null,
   textSize: 'xsmall' | 'small' | 'normal' | 'large' | 'xlarge',
+  textScale: number | null,  // 0 to 100 text-size slider (1.4.1); 50 is Normal. Used only while it matches textSize; null means textSize alone applies
   theme: 'system' | 'light' | 'dark',
   firstDayOfWeek: 0 | 1,
   hour12: boolean,

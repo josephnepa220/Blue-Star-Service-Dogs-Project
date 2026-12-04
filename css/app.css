@@ -580,7 +580,11 @@ input[type='file'].input { padding: 8px; }
 
 /* ---------- Dashboard ---------- */
 
-.hello { display: flex; align-items: center; gap: 16px; margin-bottom: 16px; }
+.hello { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; margin-bottom: 16px; }
+/* The person's name: next to the photo when it fits, under it on narrow screens
+   or big text, and split only inside a word longer than the whole line. */
+.hello > div { flex: 1 1 11rem; min-width: 0; }
+.hello h1 { margin: 0; overflow-wrap: break-word; font-size: clamp(1.35rem, 1rem + 2.4vw, 1.75rem); }
 .dog-photo { width: 72px; height: 72px; border-radius: 50%; object-fit: cover; border: 3px solid var(--accent-soft); flex: none; }
 .dog-avatar { width: 72px; height: 72px; border-radius: 50%; background: var(--accent-soft); color: var(--accent); display: inline-flex; align-items: center; justify-content: center; flex: none; }
 .dog-avatar .icon { width: 40px; height: 40px; }

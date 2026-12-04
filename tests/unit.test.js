@@ -17,6 +17,7 @@ import { setNow } from '../src/lib/clock.js';
 import { friendlyStorageError } from '../src/data/db.js';
 import { safeNext } from '../src/ui/router.js';
 import { preventionStatus, doseDate } from '../src/lib/prevention.js';
+import { textScalePercent, nearestTextSize, activeTextScale } from '../src/ui/display.js';
 
 const task = (over = {}) => ({
   id: 't1', dogId: 'd1', title: 'Feed', category: 'feeding', startDate: '2026-11-02', time: '07:00',
@@ -533,5 +534,34 @@ describe('dialogs', () => {
     dlg.dispatchEvent(new Event('cancel', { cancelable: true }));
     assert.equal(await result, null);
     assert.ok(!dlg.isConnected);
+  });
+});
+
+describe('text size slider', () => {
+  test('slider positions give the root size: 0 is 12px, 50 is Normal (18px), 100 is 26px', () => {
+    assert.equal(textScalePercent(0), 75);
+    assert.equal(textScalePercent(50), 112.5);
+    assert.equal(textScalePercent(100), 162.5);
+    assert.equal(textScalePercent(-3), 75, 'kept to 0 to 100');
+    assert.equal(textScalePercent(500), 162.5);
+  });
+
+  test('each slider position has a nearest named size', () => {
+    assert.equal(nearestTextSize(0), 'xsmall');
+    assert.equal(nearestTextSize(33), 'small');
+    assert.equal(nearestTextSize(50), 'normal');
+    assert.equal(nearestTextSize(60), 'large');
+    assert.equal(nearestTextSize(100), 'xlarge');
+  });
+
+  test('a slider value counts only while it agrees with the named size saved with it', () => {
+    assert.equal(activeTextScale({ textSize: 'xlarge', textScale: 100 }), 100);
+    assert.equal(activeTextScale({ textSize: 'normal', textScale: 45 }), 45);
+    assert.equal(activeTextScale({ textScale: 50 }), 50, 'no named size means Normal');
+    assert.equal(activeTextScale({ textSize: 'large', textScale: 5 }), null, 'left over from a backup or an older version');
+    assert.equal(activeTextScale({ textSize: 'normal', textScale: null }), null);
+    assert.equal(activeTextScale({ textSize: 'normal', textScale: '50' }), null, 'not a number');
+    assert.equal(activeTextScale({ textSize: 'xsmall', textScale: Number.NaN }), null);
+    assert.equal(activeTextScale(null), null);
   });
 });

@@ -1217,7 +1217,19 @@ describe('backup and settings', () => {
     await loadApp('/settings');
     assert.equal(px(), 26, 'slider size persists');
     assert.equal(control('Fine-tune text size').value, '100');
-    assert.ok($('input[name="textSize"][value="xlarge"]').checked, 'the closest named size is ticked');
+    // 26px is not one of the named sizes, so none of them is ticked, and
+    // tapping one applies that size and ends the slider size.
+    assert.ok(![...doc().querySelectorAll('input[name="textSize"]')].some((r) => r.checked), 'no named size is ticked between sizes');
+    pickRadio('textSize', 'xlarge');
+    await waitFor(() => Math.abs(px() - 23.4) < 0.05, { message: `Extra large after the slider gives 23.4px, got ${px()}` });
+    await waitFor(async () => (await app().repo.getSettings()).textScale === null, { message: 'the slider size is cleared' });
+    assert.equal(control('Fine-tune text size').value, '84', 'the slider moves to Extra large');
+    // A slider value left over from elsewhere (a backup, or a size picked on an
+    // older version) never overrides the named size the device has.
+    await app().repo.updateSettings({ textSize: 'large', textScale: 5 });
+    await loadApp('/settings');
+    assert.ok(Math.abs(px() - 20.7) < 0.05, `a leftover slider value is ignored, got ${px()}`);
+    assert.ok($('input[name="textSize"][value="large"]').checked, 'Large is ticked and in effect');
     pickRadio('textSize', 'normal');
     await waitFor(() => px() === 18, { message: 'a named size replaces the slider size' });
     assert.equal(control('Fine-tune text size').value, '50');
@@ -2667,6 +2679,35 @@ describe("Blue Star's notes", () => {
     await go(`/profile/${ids.joe}`);
     assert.equal(h1(), 'This page is for teachers');
     await signOut();
+  });
+
+  test("signing in shows the person's own name with their own dog, even if the device was left on another dog", async () => {
+    await signIn(JOE);
+    const rex = app().dog;
+    const scout = await app().repo.saveDog({ name: 'Scout' });
+    await app().repo.updateSettings({ activeDogId: scout.id });
+    try {
+      await signOut();
+      await signIn(JESSIA);
+      assert.equal(app().dog.id, rex.id, 'her dog, Rex, is showing');
+      assert.equal(h1(), 'Jessia Blue', 'Home shows her real name');
+      assert.equal(text($('main [data-home-dog]')), 'Rex', 'with her own dog under it');
+      // Picking another dog after signing in still works.
+      await app().repo.updateSettings({ activeDogId: scout.id });
+      await app().reload();
+      await go('/');
+      assert.equal(text($('main [data-home-dog]')), 'Scout', 'she can still look at another dog');
+      await signOut();
+      // A person with no dogs of their own keeps whichever dog the device shows.
+      await signIn(JOE);
+      assert.equal(app().dog.id, scout.id, 'Joe has no dogs set, so the device stays on Scout');
+    } finally {
+      if (!app().user || app().user.role !== 'teacher') { if (app().user) await signOut(); await signIn(JOE); }
+      await app().repo.updateSettings({ activeDogId: rex.id });
+      await app().repo.archiveDog(scout.id, true);
+      await app().repo.deleteDogPermanently(scout.id);
+      await signOut();
+    }
   });
 
   test('Forgot your password: a code by email, then a new password', async () => {

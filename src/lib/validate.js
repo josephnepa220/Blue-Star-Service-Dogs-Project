@@ -445,8 +445,8 @@ export function validateFeedback(input) {
   /** @type {Record<string,string>} */
   const errors = {};
   const body = str(input.body);
-  if (!body) errors.body = 'Write your feedback first.';
-  else if (body.length > 1000) errors.body = 'Keep feedback to 1000 characters or fewer.';
+  if (!body) errors.body = 'Write your comment first.';
+  else if (body.length > 1000) errors.body = 'Keep comments to 1000 characters or fewer.';
   return result(errors, { body });
 }
 
