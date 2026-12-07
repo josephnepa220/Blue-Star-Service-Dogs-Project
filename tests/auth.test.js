@@ -495,6 +495,24 @@ describe('review fixes', () => {
     assert.equal((await repo.peopleNames()).length, 5, 'teachers still get everyone');
   }));
 
+  test("names carry the dogs on each profile, so screens can say whose dog it is, without showing students anyone new", () => withWorld(async ({ accounts, repo, dog, a, b, teacher, as }) => {
+    const c = (await accounts.createUser({ role: 'student', name: 'Student Charlie', username: 'scharlie', pin: '5937' })).user;
+    await accounts.updateUser(a.id, { dogIds: [dog.id] });
+    await accounts.updateUser(c.id, { dogIds: [dog.id] });
+    await as('teacher');
+    const all = new Map((await repo.peopleNames()).map((p) => [p.id, p]));
+    assert.deepEqual(all.get(a.id).dogIds, [dog.id], "a teacher sees Alpha's dog");
+    assert.deepEqual(all.get(c.id).dogIds, [dog.id], "and Charlie's");
+    assert.deepEqual(all.get(b.id).dogIds, [], 'no dogs is an empty list');
+    assert.ok(!('pinHash' in all.get(a.id)) && !('passwordHash' in all.get(a.id)), 'still no secrets');
+    await accounts.signOut();
+    await as('a');
+    const mine = new Map((await repo.peopleNames()).map((p) => [p.id, p]));
+    assert.deepEqual(mine.get(a.id).dogIds, [dog.id], 'Alpha sees her own dog');
+    assert.ok(!mine.has(c.id), 'Charlie shares the dog but is not on anything Alpha can see, so Alpha is not told about him');
+    assert.ok(mine.has(teacher.id));
+  }));
+
   test(`changing your own password locks after ${MAX_FAILED_SIGNINS} wrong current passwords`, () => withWorld(async ({ repo, as }) => {
     await as('a');
     for (let i = 1; i < MAX_FAILED_SIGNINS; i++) {

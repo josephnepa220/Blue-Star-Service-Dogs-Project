@@ -114,10 +114,10 @@ export function createGuardedRepo(raw, accounts, { onSessionEnded } = {}) {
     // choice: a student's input never sets or clears it.
     return { ...input, assigneeId: u.id, careItem: existing?.careItem ?? null };
   }
-  /** id -> {name, role} for everyone, so names can be shown next to feedback. */
+  /** id -> {name, role, active, dogIds} for everyone, so names can be shown next to feedback and dogs. */
   async function nameMap() {
     const all = await accounts.listUsers({ includeInactive: true });
-    return new Map(all.map((p) => [p.id, { name: p.name, role: p.role, active: p.active !== false }]));
+    return new Map(all.map((p) => [p.id, { name: p.name, role: p.role, active: p.active !== false, dogIds: Array.isArray(p.dogIds) ? [...p.dogIds] : [] }]));
   }
 
   const guarded = {
@@ -294,10 +294,11 @@ export function createGuardedRepo(raw, accounts, { onSessionEnded } = {}) {
 
     // ---------------- People ----------------
     /**
-     * Names and roles (no secrets), for showing who wrote, marked, or was
-     * assigned what. Teachers get everyone. A student gets themselves, the
-     * teachers, and anyone who added or marked a task the student can see,
-     * so the roster of other students stays private.
+     * Names, roles and the dogs on each profile (no secrets), for showing
+     * who wrote, marked, or was assigned what, and whose dog a dog is.
+     * Teachers get everyone. A student gets themselves, the teachers, and
+     * anyone who added or marked a task the student can see, so the roster
+     * of other students stays private.
      */
     async peopleNames() {
       const u = await me();

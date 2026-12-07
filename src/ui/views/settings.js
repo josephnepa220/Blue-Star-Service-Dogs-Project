@@ -8,7 +8,7 @@ import { icon } from '../icons.js';
 import { chipGroup, field, showErrors, textInput } from '../forms.js';
 import { confirmDialog, openDialog } from '../dialog.js';
 import { toast, toastError } from '../toast.js';
-import { pageHeader, avatar } from '../common.js';
+import { pageHeader, avatar, ownerText } from '../common.js';
 import { backupFileName } from '../../data/backup.js';
 import { restoreBackupFile, readJsonFile } from '../importFlow.js';
 import { fetchSeedPack } from '../../data/seed.js';
@@ -54,9 +54,12 @@ export async function settingsView(ctx) {
     ),
     h('ul', { class: 'dog-list' }, active.map((/** @type {any} */ d) =>
       h('li', null,
-        h('span', null, h('strong', null, d.name), ' ',
-          d.id === app.dog?.id && active.length > 1 ? h('span', { class: 'badge badge-accent' }, 'Showing') : null, ' ',
-          d.isSample ? h('span', { class: 'badge badge-warn' }, 'Sample') : null),
+        h('span', { class: 'dog-list-name' },
+          h('span', null, h('strong', null, d.name), ' ',
+            d.id === app.dog?.id && active.length > 1 ? h('span', { class: 'badge badge-accent' }, 'Showing') : null, ' ',
+            d.isSample ? h('span', { class: 'badge badge-warn' }, 'Sample') : null),
+          // Whose dog it is, from the dogs on each person's profile.
+          h('span', { class: 'muted small', 'data-dog-owner': '' }, ownerText(app, d.id) || 'No owner chosen yet')),
         h('span', { class: 'button-row' },
           d.id !== app.dog?.id
             ? h('button', { type: 'button', class: 'btn btn-secondary btn-small', onClick: () => save({ activeDogId: d.id }, `Now showing ${d.name}`).then(() => ctx.refresh()) }, `Show ${d.name}`)
@@ -96,61 +99,99 @@ export async function settingsView(ctx) {
   );
 
   // --- Display
-  // Text size: the named sizes, plus a 0 to 100 slider for anything in between.
+  // Text size: a 0% to 100% slider (50% is Normal), with Smaller and Bigger
+  // buttons for 5% steps and the named sizes as quick picks. How a slider
+  // position maps to a size is in display.js (0% is 12px, 100% is 26px).
   const presets = /** @type {Record<string, number>} */ (TEXT_SCALE_PRESETS);
+  const presetLabels = /** @type {Record<string, string>} */ ({ xsmall: 'Extra small', small: 'Small', normal: 'Normal', large: 'Large', xlarge: 'Extra large' });
   const activeScale = activeTextScale(settings);
   const scaleNow = activeScale ?? (presets[settings.textSize] ?? 50);
   // A named size is ticked only when the text really is that size. Between two
   // sizes no chip is ticked, so tapping any of them applies it.
   const chipFor = (/** @type {number} */ v) => Object.keys(presets).find((k) => presets[k] === v) || '';
-  const scaleValue = h('output', { for: 'text-scale', 'data-text-scale-value': '' }, String(scaleNow));
+  /** "50%", or "50% (Normal)" on a named size. @param {number} v */
+  const spoken = (v) => `${v}%${chipFor(v) ? ` (${presetLabels[chipFor(v)]})` : ''}`;
+  const scaleValue = h('output', { for: 'text-scale', class: 'text-scale-value', 'data-text-scale-value': '' }, `${scaleNow}%`);
   /** @type {any} */ let scaleTimer = null;
   const sizeChips = chipGroup({
-    name: 'textSize', legend: 'Text size', value: activeScale === null ? settings.textSize : chipFor(activeScale),
-    options: [
-      { value: 'xsmall', label: 'Extra small' }, { value: 'small', label: 'Small' }, { value: 'normal', label: 'Normal' },
-      { value: 'large', label: 'Large' }, { value: 'xlarge', label: 'Extra large' },
-    ],
+    name: 'textSize', legend: 'Quick sizes', value: activeScale === null ? settings.textSize : chipFor(activeScale),
+    options: Object.keys(presets).map((k) => ({ value: k, label: presetLabels[k] })),
     onChange: (v) => {
       clearTimeout(scaleTimer);
-      scaleInput.value = String(presets[v]);
-      scaleValue.textContent = scaleInput.value;
+      showScale(presets[v]);
       save({ textSize: v, textScale: null }, 'Text size updated');
     },
   });
+  /** Moves the slider, its number and the buttons to a position. @param {number} v */
+  const showScale = (v) => {
+    scaleInput.value = String(v);
+    scaleValue.textContent = `${v}%`;
+    scaleInput.setAttribute('aria-valuetext', spoken(v));
+    // aria-disabled rather than disabled, so a button pressed to the end of
+    // the range keeps the keyboard focus.
+    smallerBtn.setAttribute('aria-disabled', String(v <= 0));
+    biggerBtn.setAttribute('aria-disabled', String(v >= 100));
+  };
+  /**
+   * Shows a slider position at once and saves it once the slider stops
+   * moving, without a message: each arrow-key step would otherwise save,
+   * redraw the page and announce a message.
+   * @param {number} v
+   */
+  const useScale = (v) => {
+    v = Math.min(100, Math.max(0, Math.round(v)));
+    showScale(v);
+    applyDisplaySettings({ ...app.settings, textScale: v, textSize: nearestTextSize(v) });
+    for (const r of sizeChips.querySelectorAll('input')) /** @type {HTMLInputElement} */ (r).checked = r.getAttribute('value') === chipFor(v);
+    clearTimeout(scaleTimer);
+    scaleTimer = setTimeout(async () => {
+      try {
+        await repo.updateSettings({ textScale: v, textSize: nearestTextSize(v) });
+        app.settings = await repo.getSettings();
+        applyDisplaySettings(app.settings);
+      } catch (err) { toastError(err); }
+    }, 500);
+  };
   const scaleInput = h('input', {
     type: 'range', id: 'text-scale', name: 'textScale', min: '0', max: '100', step: '1', value: String(scaleNow),
-    style: { width: '100%', maxWidth: '320px' },
+    class: 'text-scale-range', list: 'text-scale-marks', 'aria-valuetext': spoken(scaleNow),
     // Live preview while dragging; saved when let go.
     onInput: () => {
       const v = Number(scaleInput.value);
-      scaleValue.textContent = String(v);
+      scaleValue.textContent = `${v}%`;
+      scaleInput.setAttribute('aria-valuetext', spoken(v));
       applyDisplaySettings({ ...app.settings, textScale: v, textSize: nearestTextSize(v) });
     },
-    // Saved once the slider stops moving, without a message: each arrow-key
-    // step would otherwise save, redraw the page and announce a message.
-    onChange: () => {
-      const v = Number(scaleInput.value);
-      for (const r of sizeChips.querySelectorAll('input')) r.checked = r.value === chipFor(v);
-      clearTimeout(scaleTimer);
-      scaleTimer = setTimeout(async () => {
-        try {
-          await repo.updateSettings({ textScale: v, textSize: nearestTextSize(v) });
-          app.settings = await repo.getSettings();
-          applyDisplaySettings(app.settings);
-        } catch (err) { toastError(err); }
-      }, 500);
-    },
+    onChange: () => useScale(Number(scaleInput.value)),
   });
+  // Tick marks at the named sizes, where the browser draws them.
+  const scaleMarks = h('datalist', { id: 'text-scale-marks' }, Object.keys(presets).map((k) => h('option', { value: String(presets[k]) })));
+  const stepBtn = (/** @type {number} */ step, /** @type {string} */ label, /** @type {string} */ glyph) => h('button', {
+    type: 'button', class: 'btn btn-secondary btn-small text-scale-step', 'aria-label': label, title: label,
+    'data-text-scale-step': String(step),
+    onClick: () => {
+      const now = Number(scaleInput.value);
+      if ((step < 0 && now <= 0) || (step > 0 && now >= 100)) return;
+      useScale(Math.round((now + step) / 5) * 5);
+    },
+  }, glyph);
+  const smallerBtn = stepBtn(-5, 'Smaller text, 5% down', 'A−');
+  const biggerBtn = stepBtn(5, 'Bigger text, 5% up', 'A+');
+  smallerBtn.setAttribute('aria-disabled', String(scaleNow <= 0));
+  biggerBtn.setAttribute('aria-disabled', String(scaleNow >= 100));
   const scaleField = h('div', { class: 'field', 'data-field': 'textScale' },
-    h('label', { class: 'field-label', for: 'text-scale' }, 'Fine-tune text size (0 to 100): ', scaleValue),
-    scaleInput,
-    h('p', { class: 'field-hint' }, '50 is Normal. Lower is smaller, higher is bigger.'),
+    h('div', { class: 'text-scale-head' },
+      h('label', { class: 'field-label', for: 'text-scale' }, 'Text size (0% to 100%)'),
+      scaleValue),
+    h('div', { class: 'text-scale-row' }, smallerBtn, scaleInput, biggerBtn),
+    scaleMarks,
+    h('div', { class: 'text-scale-ends', 'aria-hidden': 'true' }, h('span', null, '0%'), h('span', null, '50% Normal'), h('span', null, '100%')),
+    h('p', { class: 'field-hint' }, 'Drag the slider, or tap A− or A+ to go 5% at a time. 0% is the smallest text, 100% the biggest.'),
   );
   const displayCard = h('section', { class: 'card settings-section', 'aria-labelledby': 'display-h' },
     h('h2', { id: 'display-h' }, 'Display'),
-    sizeChips,
     scaleField,
+    sizeChips,
     chipGroup({
       name: 'theme', legend: 'Colors', value: settings.theme,
       options: [{ value: 'system', label: 'Match this device' }, { value: 'light', label: 'Light' }, { value: 'dark', label: 'Dark' }],

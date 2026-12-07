@@ -9,7 +9,7 @@ import { h, clear } from '../../lib/dom.js';
 import { today, addDays, compare, formatDate, formatIsoTime, relativeDay, startOfWeek, isoToLocalDate } from '../../lib/dates.js';
 import { CATEGORIES, categoryLabel, resultLabel, progressLabel, countProgress } from '../../lib/validate.js';
 import { suggestLevel, levelBadgeClass, LEVEL_HELP } from '../../lib/levels.js';
-import { pageHeader, progressBar, emptyState, avatar, backLink, progressStats } from '../common.js';
+import { pageHeader, progressBar, emptyState, avatar, backLink, progressStats, dogLabel } from '../common.js';
 import { levelsHelp } from '../levels.js';
 import { icon } from '../icons.js';
 import { dogNames } from './people.js';
@@ -137,7 +137,7 @@ export async function dogOverviewView(ctx) {
 
   return h('section', { class: 'page', dataset: { title: 'Progress & History' } },
     backLink('#/progress', app.user.role === 'teacher' ? 'All students' : 'My progress'),
-    pageHeader({ title: 'Progress & History', eyebrow: `${dog.name} · ${formatDate(from, { month: 'short', day: 'numeric', year: 'numeric' })} to today` }),
+    pageHeader({ title: 'Progress & History', eyebrow: `${dogLabel(app, dog)} · ${formatDate(from, { month: 'short', day: 'numeric', year: 'numeric' })} to today` }),
     h('nav', { class: 'filter-chips', 'aria-label': 'Time period' },
       RANGES.map((r) => h('a', { class: 'filter-chip', href: link('range', r.id), 'aria-current': r.id === range ? 'page' : null }, r.label))),
     h('div', { class: 'grid-2', style: { marginBottom: '16px' } }, careCard, trainingCard),

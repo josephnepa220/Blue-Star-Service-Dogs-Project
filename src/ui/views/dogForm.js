@@ -5,7 +5,8 @@ import { today } from '../../lib/dates.js';
 import { field, textInput, textArea, showErrors } from '../forms.js';
 import { confirmDialog } from '../dialog.js';
 import { toast, toastError } from '../toast.js';
-import { backLink, missing } from '../common.js';
+import { backLink, missing, dogOwners } from '../common.js';
+import { roleLabel } from '../../lib/validate.js';
 
 /** @param {any} ctx */
 export async function dogFormView(ctx) {
@@ -102,11 +103,26 @@ export async function dogFormView(ctx) {
       )
     : null;
 
+  // Whose dog it is: the people with this dog on their profile.
+  const owners = isNew ? [] : dogOwners(app, dog.id);
+  const ownersSection = !isNew
+    ? h('section', { class: 'card', style: { marginTop: '24px' }, 'data-dog-owners': '' },
+        h('h2', null, owners.length > 1 ? 'Owners' : 'Owner'),
+        owners.length
+          ? h('ul', { class: 'simple-list' }, owners.map((o) => h('li', null,
+              h('a', { href: `#/profile/${encodeURIComponent(o.id)}` }, o.name),
+              h('span', { class: 'muted' }, roleLabel(o.role)))))
+          : h('p', null, `No owner chosen for ${dog.name} yet.`),
+        h('p', { class: 'muted small' }, 'To change this, open the person on the Students page and tick the dog under "Dogs they work with".'),
+      )
+    : null;
+
   const title = isNew ? 'Add a dog' : `Edit ${dog.name}`;
   return h('section', { class: 'page', dataset: { title } },
     backLink(app.dog ? '#/settings' : '#/welcome', 'Back'),
     h('h1', null, title),
     form,
+    ownersSection,
     archiveSection,
   );
 }
