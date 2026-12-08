@@ -23,7 +23,6 @@ const ICONS = {
   play: base('<path d="M6 4l14 8-14 8z"/>'),
   alert: base('<path d="M12 9v4M12 17h.01"/><path d="M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/>'),
   video: base('<rect x="2" y="5" width="15" height="14" rx="2"/><path d="M17 10l5-3v10l-5-3"/>'),
-  paw: '<svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor" class="icon"><ellipse cx="6" cy="9" rx="2.2" ry="2.8"/><ellipse cx="10" cy="5.5" rx="2.2" ry="2.8"/><ellipse cx="14" cy="5.5" rx="2.2" ry="2.8"/><ellipse cx="18" cy="9" rx="2.2" ry="2.8"/><path d="M12 11c-3.3 0-6 3.6-6 6.2 0 1.8 1.4 2.8 3 2.8 1.2 0 2-.6 3-.6s1.8.6 3 .6c1.6 0 3-1 3-2.8 0-2.6-2.7-6.2-6-6.2z"/></svg>',
   trash: base('<path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/>'),
   edit: base('<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>'),
   clock: base('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/>'),
@@ -37,6 +36,8 @@ const ICONS = {
   lock: base('<rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/>'),
   book: base('<path d="M4 4.5A2.5 2.5 0 0 1 6.5 2H20v17H6.5A2.5 2.5 0 0 0 4 21.5z"/><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/>'),
   list: base('<path d="M9 6h12M9 12h12M9 18h12"/><path d="M4 6h.01M4 12h.01M4 18h.01"/>'),
+  // Blue Star's faceted navy star (the app icon), for the brand name.
+  brand: '<svg viewBox="0 0 24 24" width="24" height="24" class="icon brand-mark" aria-hidden="true"><path class="brand-edge" d="M12.00 2.05 L14.59 9.49 L22.46 9.65 L16.18 14.41 L18.47 21.95 L12.00 17.45 L5.53 21.95 L7.82 14.41 L1.54 9.65 L9.41 9.49Z" fill="#08102e" stroke="#08102e" stroke-width="1" stroke-linejoin="round"/><path d="M12.00 13.05 L9.41 9.49 L12.00 2.05Z" fill="#1f3166"/><path d="M12.00 13.05 L12.00 2.05 L14.59 9.49Z" fill="#0b1640"/><path d="M12.00 13.05 L14.59 9.49 L22.46 9.65Z" fill="#1f3166"/><path d="M12.00 13.05 L22.46 9.65 L16.18 14.41Z" fill="#0b1640"/><path d="M12.00 13.05 L16.18 14.41 L18.47 21.95Z" fill="#1f3166"/><path d="M12.00 13.05 L18.47 21.95 L12.00 17.45Z" fill="#0b1640"/><path d="M12.00 13.05 L12.00 17.45 L5.53 21.95Z" fill="#1f3166"/><path d="M12.00 13.05 L5.53 21.95 L7.82 14.41Z" fill="#0b1640"/><path d="M12.00 13.05 L7.82 14.41 L1.54 9.65Z" fill="#1f3166"/><path d="M12.00 13.05 L1.54 9.65 L9.41 9.49Z" fill="#0b1640"/></svg>',
   clipboard: base('<rect x="5" y="4" width="14" height="18" rx="2"/><path d="M9 4V2h6v2"/><path d="M9 12l2 2 4-4"/>'),
   message: base('<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>'),
   up: base('<path d="M18 15l-6-6-6 6"/>'),

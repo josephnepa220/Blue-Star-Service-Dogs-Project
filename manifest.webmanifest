@@ -1,6 +1,6 @@
 {
-  "name": "Service Dog Companion",
-  "short_name": "Dog Companion",
+  "name": "Blue Star",
+  "short_name": "Blue Star",
   "description": "Calendar, tasks, feedback, and training library for Blue Star service dog students and teachers. Your data stays on this device.",
   "start_url": "./",
   "scope": "./",

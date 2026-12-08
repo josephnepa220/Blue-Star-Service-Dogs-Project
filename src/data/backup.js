@@ -79,7 +79,7 @@ export async function buildExport(db, { maxEmbeddedBytes = MAX_EMBEDDED_BYTES } 
 
 /** @param {string} dateStr */
 export function backupFileName(dateStr) {
-  return `service-dog-companion-backup-${dateStr}.json`;
+  return `blue-star-backup-${dateStr}.json`;
 }
 
 /**
@@ -89,7 +89,7 @@ export function backupFileName(dateStr) {
  */
 export function validateBackup(data) {
   if (!data || typeof data !== 'object' || data.app !== APP_ID) {
-    return { ok: false, error: "This file isn't a Service Dog Companion backup." };
+    return { ok: false, error: "This file isn't a Blue Star backup." };
   }
   if (!Number.isInteger(data.schemaVersion) || data.schemaVersion < 1) {
     return { ok: false, error: 'This backup is missing its version number, so it cannot be read safely.' };
@@ -117,7 +117,9 @@ export function validateBackup(data) {
         return { ok: false, error: `Command ${i + 1} in the backup is missing its name or category.` };
       }
       if (name === 'users' && (typeof rec.username !== 'string' || !['student', 'teacher'].includes(rec.role)
-        || typeof rec.name !== 'string' || typeof rec.pinHash !== 'string' || typeof rec.pinSalt !== 'string')) {
+        || typeof rec.name !== 'string'
+        // A password, a one-time PIN, or (older backups) a PIN: at least one, with its salt.
+        || !((typeof rec.passwordHash === 'string' && typeof rec.passwordSalt === 'string') || (typeof rec.pinHash === 'string' && typeof rec.pinSalt === 'string')))) {
         return { ok: false, error: `Account ${i + 1} in the backup is damaged.` };
       }
       if (name === 'taskFeedback' && (typeof rec.taskId !== 'string' || typeof rec.body !== 'string')) {
@@ -254,6 +256,8 @@ export function mergeSettings(cur, rec) {
   if (!pristine) {
     for (const [k, v] of Object.entries(rec)) {
       if (k === 'id' || SEED_FLAGS.includes(k)) continue;
+      // The slider size belongs with this device's own text size, which is kept.
+      if (k === 'textScale') continue;
       if ((next[k] === undefined || next[k] === null) && v !== undefined && v !== null) next[k] = v;
     }
   }

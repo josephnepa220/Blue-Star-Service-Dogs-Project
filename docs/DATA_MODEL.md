@@ -120,16 +120,17 @@ VideoSource =
 The app only stores links the user typed. It never generates one.
 
 ### `videoAssets` (key `id`)
-`{ id, blob, fileName, mimeType, sizeBytes, createdAt }`. Max 200 MB. Replacing or deleting a command's video deletes the old asset.
+`{ id, blob, fileName, mimeType, sizeBytes, createdAt }`. New uploads: up to 1:30 long and 500 MB (1.4.0; earlier videos are untouched). The command's `video` keeps `durationSeconds` when the browser could read it. Replacing or deleting a command's video deletes the old asset.
 
 ### `commandProgress` (key `id` = `dogId|commandId`, index `dogId`)
 | Field | Type | Rules |
 |---|---|---|
 | dogId, commandId | string | |
-| state | `not_started` `learning` `practicing` `mastered` | default `not_started` |
+| state | `not_started` `learning` `practicing` `mastered` `needs_improvement` | default `not_started`. `needs_improvement` (added in 1.4.0) marks a skill that slipped or needs more work. Older records need no change. |
 | isFavorite | boolean | |
 | notes | string | ≤ 4000 chars |
-| updatedAt | ISO | |
+| notesUpdatedAt | ISO, optional | set when the note text changes (added in 1.4.0). Progress shows it as "Updated <date>" next to the note. Notes saved before 1.4.0 have none and show no date. |
+| updatedAt | ISO | moves on any change: level, star, notes or sign-off |
 
 Last practiced is computed from sessions.
 
@@ -141,16 +142,18 @@ Last practiced is computed from sessions.
 | loggedAt | ISO | |
 | durationMinutes | number \| null | 1–240 |
 | result | `struggled` `okay` `good` | |
-| note | string | ≤ 2000 chars |
+| note | string | ≤ 2000 chars. An entry added by marking a Training task done says "From the calendar", followed by the task's title only when the task is for everyone. Entries older builds saved with a one-student task's title are shown without it to people who can't see that task; the stored note is not changed |
 | commandNameSnapshot | string | |
 | loggedBy | string \| null | account that logged it; only that person or a teacher can delete it |
+| taskCompletionId | string \| null | the Training task day (`<taskId>\|<date>`) that added this entry; undoing the day removes it |
 
 ### `settings` (single row, key `app`)
 ```js
 {
   id: 'app',
   activeDogId: string | null,
-  textSize: 'normal' | 'large' | 'xlarge',
+  textSize: 'xsmall' | 'small' | 'normal' | 'large' | 'xlarge',
+  textScale: number | null,  // 0 to 100 text-size slider (1.4.1); 50 is Normal. Used only while it matches textSize; null means textSize alone applies
   theme: 'system' | 'light' | 'dark',
   firstDayOfWeek: 0 | 1,
   hour12: boolean,
@@ -170,6 +173,12 @@ Last practiced is computed from sessions.
 | name | string | 1–60 chars |
 | username | string | sign-in name, lowercase `a-z 0-9 . _ -`, 3–30 chars, unique |
 | pinHash, pinSalt, pinIterations | string, string, number | salted PBKDF2-SHA256; the PIN itself is never stored. Students at least 4 characters, teachers at least 6; easy PINs such as `1111` or `123456` are refused |
+| pinOneTime | boolean, optional | added in 1.4.0 (Blue Star notes). `true`: the PIN a teacher handed out works once, to choose a password. Without it the PIN is an older account's everyday PIN |
+| passwordHash, passwordSalt, passwordIterations | string, string, number, optional | added in 1.4.0. The password the person chose, hashed like the PIN. An older account's PIN is copied here at its first sign-in and its PIN fields stay, so the device can still go back to the version before 1.4.0. If that version later sets a different PIN, the PIN wins at sign-in and is copied here again. A new password or a new PIN in 1.4.0 replaces both |
+| email | string, optional | added in 1.4.0, for "Forgot your password?" codes |
+| photo | data: URL \| null, optional | added in 1.4.0, a small square JPEG or PNG |
+| dogIds | string[], optional | added in 1.4.0, the dogs on the person's profile |
+| demo | boolean, optional | added in 1.4.0, the demo accounts a new device gets (decision D18) |
 | recoveryHash, recoverySalt | string | teachers only; hash of the one-time recovery code |
 | active | boolean | turned-off accounts cannot sign in; at least one active teacher is kept |
 | createdBy | string \| null | |

@@ -32,7 +32,8 @@ Tests run in the browser with no installed tooling. Each test uses a throwaway I
 | FR-20 command editing | E2E "stored video plays" (uses editor) |
 | FR-22 dashboard | E2E "first run creates a dog" checks tiles |
 | FR-23 history snapshots | E2E "edit future keeps history" |
-| FR-24 settings | E2E "text size setting applies and persists" |
+| FR-24 settings | E2E "text size setting applies immediately and persists" (all five sizes, Extra small to Extra large, typing fields stay 16px or more); "military time: the 24-hour setting changes the clock panel and every time shown" |
+| FR-24a app-drawn drop-downs, date and time pickers | E2E "pickers" (16 tests: keyboard, touch, phone placement above the bottom bar, dialogs, month and year views, latest-day limits, labels read once, accessibility audit with each panel open) |
 | FR-25/26 export and import | Integration "export → import round trip (replace and merge)", "invalid import changes nothing"; E2E "export downloads a valid file" |
 | FR-27 delete all | Integration "delete all clears stores" |
 | Validation | E2E "invalid task form shows errors"; unit validation tests |
@@ -56,7 +57,54 @@ Tests run in the browser with no installed tooling. Each test uses a throwaway I
 
 - Real iPad Safari and Android tablet hardware. Verified only through responsive emulation.
 - YouTube and Vimeo embeds. They depend on third-party sites and are verified by link parsing only.
-- Lint and type checking. No Node.js tooling is installed. JSDoc types support editors that read them.
+- Lint. Type checking runs by hand with `tsc --noEmit --allowJs --checkJs` (no build step); JSDoc types support editors that read them.
+
+## Results (2026-11-30, version 1.4.0: the Blue Star notes, Needs improvement, pickers, military time, 1:30 videos, text sizes, Progress per student)
+
+Headless Chromium through Playwright, Linux.
+
+| Suite | Result |
+|---|---|
+| Unit and integration, `tests/index.html` | 171 passed, 0 failed |
+| End-to-end, `tests/e2e.html` | 79 passed, 0 failed |
+| Upgrade check after combining with the notes work, one browser profile, the real `sdc` database and service worker (a Playwright script, not part of the repository) | 43 checks pass. Notes build to 1.4.0: Joe's password, the passwords Jessia and a new student chose, and an unused one-time PIN all work; a used PIN does not; levels, notes, text size and clock kept; no record lost; starts and signs in offline. Back to the notes build: everyone signs in, the newer note shows. `main` to 1.4.0: the teacher and student made on `main` sign in with the same PINs, no demo accounts added, no record lost; back to `main` they still sign in; a new PIN given there works when the device comes back to 1.4.0 and the PIN it replaced is refused; only the new offline copy is left |
+| Type check (`tsc --checkJs`) | The same warnings as the notes build, none new |
+| Upgrade from `main` and back before combining, one browser profile, the real `sdc` database (a Playwright script, not part of the repository) | Pass: every record and setting kept, all three accounts sign in, the stored video plays, offline start works; `main` opened again keeps the new values (Needs improvement, Extra small, video length) and 1.4.0 shows them again |
+| New tests against the code before their fix | Every new test failed before its fix and passes after it |
+
+| Requirement | Test(s) |
+|---|---|
+| Needs improvement level | Unit "Needs improvement is a level of its own, between Practicing and Mastered", "summaries list every level once", "badge colors: Needs improvement uses the danger color", "countProgress counts Needs improvement..."; integration "Needs improvement is saved like any level, and unknown levels are still refused"; E2E "a command marked Needs improvement shows on its card, in the Library filter, on Home and in Progress, and persists" |
+| Military (24-hour) time everywhere | Unit "military time (24-hour) formatting keeps two-digit hours and no AM or PM"; E2E "military time: the 24-hour setting changes the clock panel and every time shown" (calendar, date menu, task details, Done at, Progress, the clock panel) |
+| Videos up to 1:30 | `tests/video.test.js` (88-second and 95-second files, the exact message, saving refuses a longer file and keeps the old one, videos from before the limit keep working); E2E "a stored video can be up to 1:30 long, and a longer one is refused with a clear message" (also: a second tap saves once, a cancelled file dialog clears the message) |
+| Progress for each student | Integration "the date next to a training note moves only when the note text changes"; E2E "progress for each student" (4 tests: a student's own commands by level, notes and what they logged; another student's page stays closed; a teacher opens one student from the list and sees only that student; phone width in light and dark) and "Progress: student list, then student, then commands, then progress, with a suggested level" |
+
+Fixes from the final review of the whole branch (four reviewers: upgrade safety, progress and privacy, pickers on phones, code and content; each finding checked by a second reviewer):
+
+- A second tap on Save while a video's length was being read saved the command twice (E2E video test).
+- The date next to a training note moved on a star or a level change; it now moves only when the note changes, and notes from before 1.4.0 show no date (integration test).
+- "Everyone" on a student's Progress also changed the Training totals; now it changes only the history (E2E).
+- Arrow keys in the 24-hour clock moved four hours instead of one row of six; Up and Down now stay put on the top and bottom rows (E2E).
+- Shift+Tab out of a date or time panel left it open (E2E).
+- At Large and Extra large text on a 320 to 414 px phone, the Next month arrow could be pushed out of the calendar; the month and year now wrap instead (E2E at 320 px, Extra large).
+- A calendar opened from a button in the middle of a phone screen covered its own button; the page now scrolls just enough (E2E at 375 px).
+- "Needs improvement" broke mid-word on narrow phones; it now hyphenates (screenshots).
+- Smaller: a cancelled file dialog left the old message, a dialog check threw on browsers without popovers, two type-check warnings, an unused icon, and these docs.
+
+While combining with the notes work: an account from before one-time PINs lost its PIN fields at its first sign-in, so it could no longer sign in if the device went back to `main`. The PIN fields now stay until a new password or PIN replaces them (unit "accounts made before one-time PINs keep their PIN, which becomes their password", and the upgrade check). And on the command page, "Needs improvement" split inside the word on phones and, at Extra large text, on tablets too; the level buttons now stack into one column when the word would not fit (E2E "on a narrow phone or at large text the level buttons stack", which fails on the old styles).
+
+The upgrade reviewer found nothing to fix. The privacy reviewer found no leaks: a student sees only their own notes, homework and totals, and a teacher sees one student at a time.
+
+Fixes from a second review of the combined branch (five confirmed findings; every new test fails on the code before its fix):
+
+- Going back to `main`, getting a new PIN there, then coming back to 1.4.0 refused the new PIN and still took the old one. A PIN set by the older version now wins over the copied password (3 unit tests in "going back to the version before one-time PINs", and the upgrade check).
+- A dialog could be closed with Escape or a tap outside it while it was still saving, so the screen did not show the result. It now stays open until the save finishes (unit "a dialog that is still saving stays open...").
+- Marking a Training task done added "From the calendar: " followed by the task title to the dog's practice log, which every student of the dog can read, so a task meant for one student showed its title to the others. New entries say "From the calendar" only, and entries an older build saved keep their stored note but show without the title to anyone who can't see that task, in the practice log and in Progress (unit "a task for one student keeps its title out of the practice log" and "practice entries an older build saved with an assigned task title show it only to that student and teachers").
+- Words split inside on phones: "improvement" on the Home tiles, "Skipped" in a Training task's week, and at Extra large text the Needs improvement headings. Tiles now size with the text, headings wrap between words with the warning icon kept next to "Needs", and a Training task's week now shows one row per day, with "Goal met" written out, so it fits any width and text size without scrolling. E2E "on phones, tablets and at Extra large text, words wrap whole and no page scrolls sideways" checks Home, Progress, a student, a command and a task at 320, 375 and 768 px, Normal and Extra large. A single word wider than the whole line, such as "Troubleshooting" at Extra large on a 320 px phone, still breaks.
+- The E2E video test waits for the file's length check before saving, and uses the 2-second sample video in `tests/fixtures` instead of recording one: on one Windows PC the recording sometimes held so few frames that Chrome could not play it, and the test failed about half the time on every build tried there, the notes build included.
+- The unit test for a dialog that is still saving waited a fixed 30 ms for the dialog's close event, which Chrome on that PC sometimes fires up to about 90 ms later, so it failed in about half the runs there. It now waits for the event itself: 15 of 15 runs pass in the cloud, 12 of 12 on the PC, and it still fails every time on a copy where a dialog closes while saving.
+
+A third look, at those fixes themselves, found the older practice entries above, the week scrolling sideways on tablets, and the warning icon left alone on its own line; all three are part of the list above.
 
 ## Results (2026-11-24, version 1.3: Year view, welcome screen, plain-http network address)
 

@@ -16,7 +16,7 @@ export async function dogFormView(ctx) {
   if (!isNew && !dog) return missing('Dog not found', 'This profile no longer exists.', '#/settings', 'Go to Settings');
 
   const nameInput = textInput({ value: dog?.name || '', maxlength: 60, autocomplete: 'off' });
-  const birthInput = h('input', { type: 'date', class: 'input', value: dog?.birthDate || '', max: today() });
+  const birthInput = h('input', { type: 'date', class: 'input', value: dog?.birthDate || '', max: today(), 'data-empty-label': 'Not set' });
   const breedInput = textInput({ value: dog?.breed || '', maxlength: 60 });
   const notesInput = textArea({ value: dog?.notes || '', maxlength: 2000 });
   const photoInput = h('input', { type: 'file', class: 'input', accept: 'image/*' });

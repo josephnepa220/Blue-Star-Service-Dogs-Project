@@ -75,7 +75,7 @@ IDs (FR-x) are referenced by the test plan. **MVP** = must ship. **Opt** = ship 
 ### 4.5 Training Library
 - **FR-15 (MVP)** Commands grouped by category, with search, a Favorites filter, and a progress filter. *Accept:* search "sit" finds Sit; favorite persists.
 - **FR-16 (MVP)** Command detail: video player, name, description, steps, success criteria, troubleshooting, progress control, notes, last-practiced date, practice log.
-- **FR-17 (MVP)** Progress states: Not started, Learning, Practicing, Mastered. Only the user changes the state. *Accept:* logging practice never changes the state.
+- **FR-17 (MVP)** Progress states: Not started, Learning, Practicing, Mastered, Needs improvement. Only the user changes the state. Needs improvement shows in red on cards, is a Library filter, is counted on Home and Progress, and Home lists those commands first. *Accept:* logging practice never changes the state.
 - **FR-18 (MVP)** Log practice: date, optional minutes, result (Struggled, Okay, Good), note. Sessions can be deleted with confirmation.
 - **FR-19 (MVP)** Video sources: a video file from the device (stored in the app), a direct video link, or a YouTube or Vimeo link. Missing or failing videos show a friendly fallback with "Replace video". *Accept:* a broken link shows the fallback and the rest of the page works.
 - **FR-20 (MVP)** Add, edit, and delete commands and categories in the app, including videos. Sample content is labeled "Sample content" until the user marks it verified.
@@ -85,10 +85,11 @@ IDs (FR-x) are referenced by the test plan. **MVP** = must ship. **Opt** = ship 
 - **FR-22 (MVP)** Greeting with dog name, today's progress, overdue items, next upcoming items, recent training, command status counts, and a backup reminder.
 
 ### 4.7 Progress & History
-- **FR-23 (MVP, simple)** Filter by date range and type. Show completions, skips, training sessions, care completion rate per category, and command status counts. Renaming a task never rewrites past records.
+- **FR-23 (MVP, simple)** Filter by date range and type. Show completions, skips, training sessions, care completion rate per category, and command status counts. Teachers can pick one student to see the commands that student is working on (with levels), their notes and homework comments, and everything they logged. Students see the same for themselves. Renaming a task never rewrites past records.
 
 ### 4.8 Settings and data
-- **FR-24 (MVP)** Text size (Normal, Large, Extra large), theme (System, Light, Dark), first day of week, 12 or 24-hour time, show or hide sample content.
+- **FR-24 (MVP)** Text size (Extra small, Small, Normal, Large, Extra large; smaller sizes keep tap targets at 44 px and typing fields at 16 px), theme (System, Light, Dark), first day of week, time format (12-hour or military 24-hour, used by every time shown and every time picker), show or hide sample content.
+- **FR-24a** Drop-downs, date boxes and time boxes open app-drawn panels (a list, a month calendar, hour and minute grids) that match the theme, work by touch and keyboard, and open above the bottom bar. Browsers without the Popover API keep their own controls.
 - **FR-25 (MVP)** Export everything as one JSON file, including stored videos and photos when the total is under 100 MB.
 - **FR-26 (MVP)** Import with "Replace everything" or "Merge", after a summary and confirmation. Invalid files change nothing.
 - **FR-27 (MVP)** Delete all data after typing DELETE.
@@ -160,7 +161,7 @@ Full schema: [DATA_MODEL.md](DATA_MODEL.md). Entities: Dog, CareTask, TaskOverri
 
 ## 10. Video storage and playback
 
-- `file`: stored as a Blob in IndexedDB and played with a native `<video>` element. Limit 200 MB per file with a warning above 50 MB.
+- `file`: stored as a Blob in IndexedDB and played with a native `<video>` element. Up to 1:30 long (checked when chosen and again when saved) and 500 MB per file, with a warning above 150 MB. Videos stored before 1.4.0 are kept as they are.
 - `url`: a direct `https` video link played in `<video>`.
 - `embed`: YouTube (privacy-enhanced `youtube-nocookie.com`) or Vimeo. The iframe loads only after the user taps play.
 - Built-in sample commands ship with **no video**. The player shows "No video yet" with "Add a video". **The app never invents video links.**

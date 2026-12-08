@@ -14,7 +14,7 @@ export async function welcomeView(ctx) {
   const { app, navigate } = ctx;
   if (app.user.role !== 'teacher') {
     return h('section', { class: 'welcome', dataset: { title: 'Welcome' } },
-      h('div', { class: 'brand' }, icon('starFilled'), h('strong', null, 'Service Dog Companion')),
+      h('div', { class: 'brand' }, icon('brand'), h('strong', null, 'Blue Star')),
       h('h1', null, `Welcome, ${app.user.name}`),
       h('p', null, 'A teacher needs to add a dog profile on this device before you can see tasks and training. Ask your teacher, then sign in again.'),
       h('button', { type: 'button', class: 'btn btn-secondary', onClick: () => app.signOut() }, icon('logout'), 'Sign out'),
@@ -83,7 +83,7 @@ export async function welcomeView(ctx) {
   });
 
   return h('section', { class: 'welcome', dataset: { title: 'Welcome' } },
-    h('div', { class: 'brand' }, icon('starFilled'), h('strong', null, 'Service Dog Companion')),
+    h('div', { class: 'brand' }, icon('brand'), h('strong', null, 'Blue Star')),
     h('h1', null, "Let's start with the dog"),
     h('p', null, 'Track daily care, appointments, training, and homework in one place. Everything stays on this device.'),
     app.dog ? h('p', null, h('a', { href: '#/' }, 'Back to Home')) : null,

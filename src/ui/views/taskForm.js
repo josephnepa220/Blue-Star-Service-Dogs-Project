@@ -31,7 +31,7 @@ export async function taskFormView(ctx) {
     task = await repo.getTask(params.id);
     if (!task || task.archivedAt) return missing('Task not found', 'This task no longer exists.', '#/calendar', 'Go to Calendar');
     if (!(await repo.taskAbilities(task)).manage) {
-      return missing('Only a teacher can change this task', 'This task was set up by a teacher. You can still tick it off and leave feedback on it.', `#/task/${encodeURIComponent(task.id)}`, 'Back to task');
+      return missing('Only a teacher can change this task', 'This task was set up by a teacher. You can still tick it off and leave a comment on it.', `#/task/${encodeURIComponent(task.id)}`, 'Back to task');
     }
     if (isValidDate(query.d)) occ = await repo.getOccurrence(task.id, query.d);
     if (!task.recurrence) scope = 'all';
@@ -55,6 +55,9 @@ export async function taskFormView(ctx) {
         time: null, durationMinutes: null, location: '',
         notes: typeof query.notes === 'string' ? query.notes.slice(0, 2000) : '',
         recurrence: null,
+        // A command's "Add to calendar" makes a Training task for it.
+        commandId: typeof query.command === 'string' ? query.command : null,
+        targetReps: null, targetMinutes: null,
       }
     : single
       ? { ...task, title: occ.title, notes: occ.notes, location: occ.location, durationMinutes: occ.durationMinutes, startDate: occ.date, time: occ.time, recurrence: null }
@@ -64,6 +67,11 @@ export async function taskFormView(ctx) {
 
   const r = init.recurrence || null;
   const students = teacher ? await repo.listStudents() : [];
+  const commands = (await repo.listCommands()).filter((/** @type {any} */ c) => app.settings.showSampleContent || !c.isSample || c.id === init.commandId);
+  if (isNew && init.commandId && commands.some((/** @type {any} */ c) => c.id === init.commandId)) {
+    init.category = 'training';
+    if (!init.title) init.title = `Practice ${commands.find((/** @type {any} */ c) => c.id === init.commandId).name}`.slice(0, 80);
+  }
   const presetAssignee = isNew
     ? (students.some((/** @type {any} */ s) => s.id === query.assignee) ? query.assignee : '')
     : (task.assigneeId || '');
@@ -74,8 +82,36 @@ export async function taskFormView(ctx) {
   const categoryField = chipGroup({
     name: 'category', legend: 'Category', value: category,
     options: CATEGORIES.map((c) => ({ value: c.id, label: c.label })),
-    onChange: (v) => { category = v; },
+    onChange: (v) => { category = v; syncTraining(); },
   });
+
+  // Training: which command, and the daily goal (the weekly homework format:
+  // how many times and/or minutes each day).
+  const commandSelect = selectInput([{ value: '', label: 'Choose a command…' }, ...commands.map((/** @type {any} */ c) => ({ value: c.id, label: c.name }))], { value: init.commandId || '' });
+  commandSelect.value = init.commandId && commands.some((/** @type {any} */ c) => c.id === init.commandId) ? init.commandId : '';
+  commandSelect.addEventListener('change', () => {
+    const c = commands.find((/** @type {any} */ x) => x.id === commandSelect.value);
+    // Name an untitled task after the command.
+    if (c && !titleInput.value.trim()) titleInput.value = `Practice ${c.name}`.slice(0, 80);
+  });
+  const repsInput = h('input', { type: 'number', class: 'input', min: 1, max: 999, step: 1, inputmode: 'numeric', value: init.targetReps ? String(init.targetReps) : '' });
+  const goalMinutesInput = h('input', { type: 'number', class: 'input', min: 1, max: 600, step: 1, inputmode: 'numeric', value: init.targetMinutes ? String(init.targetMinutes) : '' });
+  const trainingFields = single
+    ? (task && task.category === 'training'
+        ? h('div', { class: 'field' }, h('p', { class: 'field-label' }, 'Command and daily goal'),
+            h('p', null, [commands.find((/** @type {any} */ c) => c.id === task.commandId)?.name || 'No command chosen',
+              task.targetReps ? `${task.targetReps} times a day` : null, task.targetMinutes ? `${task.targetMinutes} minutes a day` : null].filter(Boolean).join(' · ')))
+        : null)
+    : h('div', { class: 'training-fields', 'data-training-fields': '' },
+        field({ name: 'commandId', label: 'Command to practice', control: commandSelect, hint: 'From the Library. Marking a day done can add it to that command\'s practice log.' }),
+        h('div', { class: 'inline-fields' },
+          field({ name: 'targetReps', label: 'How many times each day', control: repsInput, optional: true, hint: 'Like the homework sheet: how many times to do it.' }),
+          field({ name: 'targetMinutes', label: 'Minutes each day', control: goalMinutesInput, optional: true }),
+        ),
+      );
+  function syncTraining() {
+    if (trainingFields && !single) trainingFields.hidden = category !== 'training';
+  }
   const dateInput = h('input', { type: 'date', class: 'input', value: init.startDate, required: true });
   const timeInput = h('input', { type: 'time', class: 'input', value: init.time || '', disabled: !init.time });
   const anyTime = h('input', {
@@ -102,7 +138,7 @@ export async function taskFormView(ctx) {
       h('span', null, weekdayName(d, 'short')),
     ));
   const domInput = h('input', { type: 'number', class: 'input', min: 1, max: 31, step: 1, inputmode: 'numeric', value: String(r?.dayOfMonth || (isValidDate(init.startDate) ? parts(init.startDate).d : 1)) });
-  const endInput = h('input', { type: 'date', class: 'input', value: r?.endDate || '' });
+  const endInput = h('input', { type: 'date', class: 'input', value: r?.endDate || '', 'data-empty-label': 'No end date' });
   const summary = h('p', { class: 'badge badge-accent', 'aria-live': 'polite', style: { display: 'inline-block', fontSize: '0.95rem' } });
 
   const weekdayField = h('fieldset', { class: 'field', 'data-field': 'weekdays' },
@@ -230,7 +266,15 @@ export async function taskFormView(ctx) {
         // Teachers choose what the task counts as. Students never change it;
         // the data layer keeps the saved value for them.
         ...(careSelect ? { careItem: careSelect.value || null } : {}),
+        ...(single ? {} : category === 'training'
+          ? { commandId: commandSelect.value || null, targetReps: repsInput.value, targetMinutes: goalMinutesInput.value }
+          : { commandId: null, targetReps: null, targetMinutes: null }),
       };
+      if (!single && category === 'training' && !commandSelect.value && commands.length) {
+        const { errors } = validateTask(input);
+        showErrors(form, formErrors({ ...errors, commandId: 'Choose which command to practice.' }));
+        return;
+      }
       if (!input.time && !anyTime.checked) {
         // Show every problem at once, not only the missing time.
         const { errors } = validateTask({ ...input, time: null });
@@ -269,6 +313,7 @@ export async function taskFormView(ctx) {
       field({ name: 'title', label: 'Title', control: titleInput, hint: 'For example: Practice Rise & Steady, Evening walk, Vet checkup.' }),
       field({ name: 'notes', label: 'Description', control: notesInput, optional: true, hint: 'What to do, and anything the student should know.' }),
       categoryShown,
+      trainingFields,
       careField,
       assigneeField,
       seriesNote,
@@ -278,7 +323,7 @@ export async function taskFormView(ctx) {
           h('label', { class: 'field-label', for: (timeInput.id = uid('time')) }, 'Time'),
           timeInput,
           h('label', { class: 'checkbox' }, anyTime, h('span', null, 'Any time of day')),
-          h('p', { class: 'field-error', 'data-error-for': 'time' }),
+          h('p', { class: 'field-error', 'data-error-for': 'time', id: `${timeInput.id}-err` }),
         ),
       ),
     ),
@@ -295,7 +340,9 @@ export async function taskFormView(ctx) {
     ),
   );
   timeInput.setAttribute('name', 'time');
+  timeInput.setAttribute('aria-describedby', `${timeInput.id}-err`);
   dateInput.setAttribute('name', 'date');
+  syncTraining();
   // The date field's label follows whether the task repeats.
   const dateLabelEl = form.querySelector('[data-field="date"] .field-label');
   if (dateLabelEl) { dateLabelEl.textContent = ''; dateLabelEl.appendChild(dateLabel); }

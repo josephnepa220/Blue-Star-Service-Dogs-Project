@@ -1,9 +1,9 @@
 // @ts-check
 // Add or edit a training command, including its video.
 import { h, uid } from '../../lib/dom.js';
-import { parseVideoInput, videoToInput, formatBytes, WARN_VIDEO_BYTES, MAX_VIDEO_BYTES, describeVideo } from '../../lib/video.js';
+import { parseVideoInput, videoToInput, formatBytes, formatDuration, WARN_VIDEO_BYTES, MAX_VIDEO_BYTES, MAX_VIDEO_SECONDS, describeVideo, readVideoDuration, videoLengthProblem } from '../../lib/video.js';
 import { icon } from '../icons.js';
-import { confirmDialog } from '../dialog.js';
+import { confirmDialog, openDialog } from '../dialog.js';
 import { field, chipGroup, textInput, textArea, showErrors } from '../forms.js';
 import { toast, toastError } from '../toast.js';
 import { backLink, missing } from '../common.js';
@@ -66,21 +66,13 @@ export async function commandFormView(ctx) {
       ? res.value.type === 'embed' ? `Recognized as a ${res.value.provider === 'youtube' ? 'YouTube' : 'Vimeo'} video.` : 'Recognized as a direct video link.'
       : res.error;
   });
-  const fileInput = h('input', { type: 'file', class: 'input', accept: 'video/*' });
-  const fileStatus = h('p', { class: 'field-hint', 'aria-live': 'polite' }, existing.type === 'file' ? `Current: ${describeVideo(existing)}` : '');
-  fileInput.addEventListener('change', () => {
-    const f = fileInput.files && fileInput.files[0];
-    if (!f) return;
-    if (f.size > MAX_VIDEO_BYTES) fileStatus.textContent = `${f.name} is ${formatBytes(f.size)}. The limit is 200 MB.`;
-    else if (f.size > WARN_VIDEO_BYTES) fileStatus.textContent = `${f.name} (${formatBytes(f.size)}). Large videos use a lot of storage on this device.`;
-    else fileStatus.textContent = `Selected: ${f.name} (${formatBytes(f.size)})`;
-  });
+  const { fileInput, fileStatus, readLength } = videoFilePicker(existing);
   const linkPane = h('div', { class: 'video-pane' },
-    field({ name: 'videoLink', label: 'Video link', control: linkInput, hint: 'Paste a YouTube or Vimeo link, or a direct link to an .mp4 or .webm file.' }),
+    field({ name: 'videoLink', label: 'Video link', control: linkInput, hint: 'Paste a YouTube or Vimeo link, or a direct link to an .mp4 or .webm file. The video plays from that website, so it needs internet.' }),
     linkStatus,
   );
   const filePane = h('div', { class: 'video-pane' },
-    field({ name: 'videoFile', label: 'Video file', control: fileInput, hint: 'Stored only on this device and plays offline. Up to 200 MB.' }),
+    field({ name: 'videoFile', label: 'Video file', control: fileInput, hint: `Picks a video from this tablet or computer (for example its Photos, Camera, or Downloads). It is copied into the app, stored only on this device, and plays offline. Up to ${formatDuration(MAX_VIDEO_SECONDS)} long (500 MB).` }),
     fileStatus,
   );
   const syncVideo = () => { linkPane.hidden = videoMode !== 'link'; filePane.hidden = videoMode !== 'file'; };
@@ -104,20 +96,25 @@ export async function commandFormView(ctx) {
     novalidate: true,
     onSubmit: async (/** @type {Event} */ e) => {
       e.preventDefault();
+      // Disable before any wait (reading a video's length can take a moment),
+      // so a second tap can't save the command twice.
+      const submit = /** @type {HTMLButtonElement} */ (form.querySelector('button[type=submit]'));
+      if (submit.disabled) return;
+      submit.disabled = true;
+      submit.textContent = 'Saving…';
       /** @type {any} */
       let video = { type: 'none' };
       if (videoMode === 'link') video = { type: 'link', raw: linkInput.value };
       if (videoMode === 'file') {
         const f = fileInput.files && fileInput.files[0];
-        video = f ? { type: 'file', pendingFile: f } : existing.type === 'file' ? existing : { type: 'file' };
+        video = f
+          ? { type: 'file', pendingFile: f, durationSeconds: await readLength() }
+          : existing.type === 'file' ? existing : { type: 'file' };
       }
       const troubleshooting = [...troubleRows.querySelectorAll('.troubleshoot-row')].map((row) => ({
         problem: /** @type {HTMLInputElement} */ (row.querySelector('[data-role="problem"]')).value,
         fix: /** @type {HTMLInputElement} */ (row.querySelector('[data-role="fix"]')).value,
       }));
-      const submit = /** @type {HTMLButtonElement} */ (form.querySelector('button[type=submit]'));
-      submit.disabled = true;
-      submit.textContent = 'Saving…';
       try {
         const saved = await repo.saveCommand({
           id: cmd?.id,
@@ -205,4 +202,116 @@ export async function commandFormView(ctx) {
     form,
     deleteSection,
   );
+}
+
+/**
+ * A video file box that checks the chosen file's size and length (up to
+ * 1:30) as soon as it is chosen, and says what it found.
+ * @param {any} existing the command's current video
+ * @returns {{fileInput: HTMLInputElement, fileStatus: HTMLElement, readLength: () => Promise<number|null>}}
+ */
+function videoFilePicker(existing) {
+  const fileInput = /** @type {HTMLInputElement} */ (h('input', { type: 'file', class: 'input', accept: 'video/*' }));
+  const fileStatus = h('p', { class: 'field-hint', 'aria-live': 'polite', 'data-video-status': '', 'data-file-size': '' }, existing.type === 'file' ? `Current: ${describeVideo(existing)}` : '');
+  /** Length of the chosen file in seconds (null when the browser can't tell). @type {Promise<number|null>|null} */
+  let durationRead = null;
+  fileInput.addEventListener('change', () => {
+    const f = fileInput.files && fileInput.files[0];
+    durationRead = null;
+    fileStatus.classList.remove('field-error');
+    // No file chosen now (the file dialog was cancelled): describe what will be kept.
+    if (!f) { fileStatus.textContent = existing.type === 'file' ? `Current: ${describeVideo(existing)}` : ''; return; }
+    if (f.size > MAX_VIDEO_BYTES) {
+      fileStatus.textContent = `${f.name} is ${formatBytes(f.size)}. The limit is 500 MB.`;
+      fileStatus.classList.add('field-error');
+      return;
+    }
+    fileStatus.textContent = `Checking the length of ${f.name} (${formatBytes(f.size)})…`;
+    const read = readVideoDuration(f);
+    durationRead = read;
+    read.then((secs) => {
+      if (durationRead !== read) return; // a newer file was chosen
+      const tooLong = videoLengthProblem(secs);
+      const len = secs ? `, ${formatDuration(secs)}` : '';
+      if (tooLong) {
+        fileStatus.textContent = tooLong;
+        fileStatus.classList.add('field-error');
+      } else if (f.size > WARN_VIDEO_BYTES) {
+        fileStatus.textContent = `${f.name} (${formatBytes(f.size)}${len}). Large videos use a lot of storage on this device.`;
+      } else {
+        fileStatus.textContent = secs === null
+          ? `Selected: ${f.name} (${formatBytes(f.size)}). This browser couldn't check its length, so make sure it is ${formatDuration(MAX_VIDEO_SECONDS)} or shorter.`
+          : `Selected: ${f.name} (${formatBytes(f.size)}${len})`;
+      }
+    });
+  });
+  return { fileInput, fileStatus, readLength: async () => (durationRead ? durationRead : null) };
+}
+
+/**
+ * Adds or changes a command's video without opening the whole edit form:
+ * paste a link, or pick a file from this device (its size shows before it is
+ * saved). Returns true when the command was saved.
+ * @param {any} app @param {any} cmd
+ */
+export async function quickVideoDialog(app, cmd) {
+  const existing = cmd.video || { type: 'none' };
+  let mode = existing.type === 'file' ? 'file' : 'link';
+  const linkInput = textInput({ type: 'url', inputmode: 'url', value: videoToInput(existing), placeholder: 'https://', autocomplete: 'off' });
+  const linkStatus = h('p', { class: 'field-hint', 'aria-live': 'polite' });
+  const checkLink = () => {
+    if (!linkInput.value.trim()) { linkStatus.textContent = ''; return; }
+    const res = parseVideoInput(linkInput.value);
+    linkStatus.textContent = res.ok
+      ? res.value.type === 'embed' ? `Recognized: ${res.value.provider === 'youtube' ? 'YouTube' : 'Vimeo'} video. It plays from that website (needs internet).` : 'Recognized: a direct video link (needs internet).'
+      : res.error;
+  };
+  linkInput.addEventListener('input', checkLink);
+  const { fileInput, fileStatus, readLength } = videoFilePicker(existing);
+  if (existing.type !== 'file') fileStatus.textContent = 'No file chosen yet.';
+  const linkPane = h('div', { class: 'video-pane' },
+    field({ name: 'videoLink', label: 'Video link', control: linkInput, hint: 'YouTube, Vimeo, or a direct .mp4 or .webm link.' }), linkStatus);
+  const filePane = h('div', { class: 'video-pane' },
+    field({ name: 'videoFile', label: 'Video file', control: fileInput, hint: `From this device (Photos, Camera, Downloads). Stored in the app and plays offline. Up to ${formatDuration(MAX_VIDEO_SECONDS)} long (500 MB).` }), fileStatus);
+  const sync = () => { linkPane.hidden = mode !== 'link'; filePane.hidden = mode !== 'file'; };
+  const body = h('div', { class: 'form', 'data-field': 'video' },
+    chipGroup({
+      name: 'videoMode', legend: 'Where the video comes from', value: mode,
+      options: [{ value: 'link', label: 'A link (YouTube or website)' }, { value: 'file', label: 'A file on this device' }],
+      onChange: (v) => { mode = v; sync(); },
+    }),
+    linkPane, filePane,
+    h('p', { class: 'field-error', 'data-error-for': 'video' }),
+  );
+  sync();
+  checkLink();
+  let saved = false;
+  await openDialog({
+    title: `${existing.type === 'none' ? 'Add a video' : 'Change the video'}: ${cmd.name}`,
+    body,
+    actions: [{ label: 'Cancel', value: null }, { label: 'Save video', value: 'save', variant: 'primary', submit: true }],
+    onAction: async (value) => {
+      if (value !== 'save') return true;
+      let video;
+      if (mode === 'link') video = { type: 'link', raw: linkInput.value };
+      else {
+        const f = fileInput.files && fileInput.files[0];
+        video = f ? { type: 'file', pendingFile: f, durationSeconds: await readLength() } : existing.type === 'file' ? existing : { type: 'file' };
+      }
+      try {
+        await app.repo.saveCommand({
+          id: cmd.id, name: cmd.name, categoryId: cmd.categoryId, summary: cmd.summary, steps: cmd.steps,
+          successCriteria: cmd.successCriteria, troubleshooting: cmd.troubleshooting || [], safetyNote: cmd.safetyNote || '', video,
+        });
+        saved = true;
+        return true;
+      } catch (err) {
+        if (err && err.errors) { showErrors(body, err.errors.video ? { video: err.errors.video } : err.errors); return false; }
+        toastError(err);
+        return false;
+      }
+    },
+  });
+  if (saved) toast('Video saved');
+  return saved;
 }

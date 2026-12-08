@@ -4,6 +4,7 @@
 import { h, clear } from '../lib/dom.js';
 import { icon } from './icons.js';
 import { roleLabel } from '../lib/validate.js';
+import { avatar } from './common.js';
 
 /** @typedef {{href:string, label:string, icon:string, match:(p:string)=>boolean, teacherOnly?:boolean}} NavItem */
 /** @type {NavItem[]} */
@@ -35,7 +36,7 @@ export function renderShell(app) {
   clear(nav);
   nav.style.setProperty('--nav-cols', String(items.length));
   nav.appendChild(
-    h('div', { class: 'nav-brand' }, icon('starFilled'), h('span', null, 'Service Dog Companion')),
+    h('div', { class: 'nav-brand' }, icon('brand'), h('span', null, 'Blue Star')),
   );
   nav.appendChild(
     h('ul', { class: 'nav-list' },
@@ -75,7 +76,10 @@ export function updateShell(app) {
               await app.repo.updateSettings({ activeDogId: id });
               await app.reload();
               const { render } = await import('./router.js');
-              render({ focus: false });
+              await render({ focus: false });
+              // The switcher was drawn again; keep focus on it rather than the page top.
+              const again = /** @type {HTMLElement|null} */ (document.querySelector('#dog-switcher .picker-trigger, #dog-switcher select'));
+              again?.focus({ preventScroll: true });
             },
           }, app.dogs.map((/** @type {any} */ d) => h('option', { value: d.id }, d.name))),
         ),
@@ -89,7 +93,9 @@ export function updateShell(app) {
       who.appendChild(
         h('div', { class: 'who' },
           h('span', { class: ['role-pill', `role-${app.user.role}`] }, icon(app.user.role === 'teacher' ? 'starFilled' : 'user'), roleLabel(app.user.role)),
-          h('span', { class: 'who-name' }, app.user.name),
+          app.user.needsPassword
+            ? h('span', { class: 'who-name' }, app.user.name)
+            : h('a', { class: 'who-name who-link', href: '#/profile', 'aria-label': `My profile: ${app.user.name}` }, avatar(app.user, { size: 32 }), h('span', null, app.user.name)),
           h('button', {
             type: 'button',
             class: 'btn btn-secondary btn-small',

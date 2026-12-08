@@ -3,16 +3,20 @@
 import { openDatabase } from './data/db.js';
 import { createRepo } from './data/repo.js';
 import { ensureSeed, ensureBlueStarContent, fetchBlueStarPack } from './data/seed.js';
-import { createAccounts } from './data/accounts.js';
+import { createAccounts, maskEmail, RESET_CODE_MINUTES } from './data/accounts.js';
+import { emailReady, sendResetCode } from './lib/email.js';
+import { seedDemoAccounts } from './data/demo.js';
 import { createGuardedRepo } from './data/guard.js';
 import { addRoute, startRouter } from './ui/router.js';
 import { renderShell, updateShell } from './ui/shell.js';
 import { applyDisplaySettings } from './ui/display.js';
+import { installPickers, refreshPickers } from './ui/pickers.js';
 import { h, clear } from './lib/dom.js';
 import { welcomeView } from './ui/views/welcome.js';
 import { dashboardView } from './ui/views/dashboard.js';
 import { calendarView } from './ui/views/calendar.js';
-import { loginView, setupView, recoverView } from './ui/views/login.js';
+import { loginView, setupView, recoverView, forgotView, setPasswordView } from './ui/views/login.js';
+import { profileView } from './ui/views/profile.js';
 import { peopleView } from './ui/views/people.js';
 import { standardTasksView, standardTaskFormView } from './ui/views/standardTasks.js';
 import { manualView, manualSectionView, manualSectionFormView } from './ui/views/manual.js';
@@ -22,22 +26,28 @@ import { taskDetailView } from './ui/views/taskDetail.js';
 import { trainingView } from './ui/views/training.js';
 import { commandDetailView } from './ui/views/commandDetail.js';
 import { commandFormView } from './ui/views/commandForm.js';
-import { progressView } from './ui/views/progress.js';
+import { progressView, studentProgressView, dogOverviewView } from './ui/views/progress.js';
 import { settingsView } from './ui/views/settings.js';
 import { dogFormView } from './ui/views/dogForm.js';
 
-export const APP_VERSION = '1.3.1';
+export const APP_VERSION = '1.4.1';
 
 const params = new URLSearchParams(location.search);
 // ?db=<name> uses a separate database. Automated tests rely on this.
 const dbName = params.get('db') || 'sdc';
 const testMode = params.has('db');
+// A new device gets the demo accounts (see data/demo.js). Tests ask for them with ?demo=1.
+const demoAccounts = !testMode || params.get('demo') === '1';
 
 function registerRoutes() {
   addRoute('/', dashboardView);
   addRoute('/login', loginView);
   addRoute('/setup', setupView);
   addRoute('/recover', recoverView);
+  addRoute('/forgot', forgotView);
+  addRoute('/set-password', setPasswordView);
+  addRoute('/profile', profileView);
+  addRoute('/profile/:id', profileView);
   addRoute('/welcome', welcomeView);
   addRoute('/calendar', calendarView);
   // The old Care Tracker address opens today in the calendar.
@@ -65,6 +75,8 @@ function registerRoutes() {
   addRoute('/library/homework', homeworkView);
   addRoute('/people', peopleView);
   addRoute('/progress', progressView);
+  addRoute('/progress/overview', dogOverviewView);
+  addRoute('/progress/student/:id', studentProgressView);
   addRoute('/settings', settingsView);
   addRoute('/dog/new', dogFormView);
   addRoute('/dog/:id', dogFormView);
@@ -110,7 +122,7 @@ async function boot() {
       updateShell(app);
       setTimeout(() => {
         import('./ui/router.js').then(({ navigate, loginPath }) => {
-          if (!/^#\/(login|setup|recover)\b/.test(location.hash)) navigate(loginPath(reason), { replace: true });
+          if (!/^#\/(login|setup|recover|forgot)\b/.test(location.hash)) navigate(loginPath(reason), { replace: true });
         }).catch(() => {});
       }, 0);
     },
@@ -120,6 +132,8 @@ async function boot() {
     repo,
     testMode,
     /** @type {any} */ user: null,
+    /** Set at sign-in, so the next full load shows one of the person's own dogs. */
+    pickOwnDog: false,
     /** @type {any} */ settings: null,
     /** @type {any[]} */ dogs: [],
     /** @type {any} */ dog: null,
@@ -127,20 +141,42 @@ async function boot() {
     userCount: 0,
     auth: {
       countUsers: () => accounts.countUsers(),
-      /** @param {'student'|'teacher'} role @param {string} username @param {string} pin */
-      async signIn(role, username, pin) {
-        await accounts.authenticate(role, username, pin);
+      /**
+       * Signs in with a password, or with a one-time PIN from a teacher (then
+       * app.user.needsPassword is true and the app asks for a password first).
+       * @param {'student'|'teacher'} role @param {string} username @param {string} secret
+       */
+      async signIn(role, username, secret) {
+        await accounts.authenticate(role, username, secret);
+        app.pickOwnDog = true;
         await app.reload();
       },
       /** First teacher account. Only allowed while the device has no accounts. @param {any} input */
       async setupFirstTeacher(input) {
         if ((await accounts.countUsers()) > 0) throw new Error('This device already has accounts. Sign in instead.');
-        const { recoveryCode } = await accounts.createUser({ ...input, role: 'teacher' }, { withRecoveryCode: true });
-        await accounts.authenticate('teacher', input.username, input.pin);
+        const { recoveryCode } = await accounts.createUser({ ...input, role: 'teacher' }, { withRecoveryCode: true, secret: 'password' });
+        await accounts.authenticate('teacher', input.username, input.password);
         return recoveryCode;
       },
-      /** @param {string} username @param {string} code @param {string} pin @param {string} pinConfirm */
-      recover: (username, code, pin, pinConfirm) => accounts.recoverWithCode(username, code, pin, pinConfirm),
+      /** @param {string} username @param {string} code @param {string} password @param {string} confirm */
+      recover: (username, code, password, confirm) => accounts.recoverWithCode(username, code, password, confirm),
+      /** Whether "Forgot your password?" can send email on this device. */
+      emailReady: () => emailReady(app.settings),
+      /**
+       * Emails a reset code to the account's address. Returns where it went
+       * (masked), or null when the account has no email address.
+       * @param {string} username
+       */
+      async startEmailReset(username) {
+        const settings = await rawRepo.getSettings();
+        if (!emailReady(settings)) throw new Error('Email is not set up on this device yet. Ask your teacher to reset your password.');
+        const target = await accounts.startEmailReset(username);
+        if (!target) return null;
+        await sendResetCode(settings, { ...target, minutes: RESET_CODE_MINUTES });
+        return maskEmail(target.to);
+      },
+      /** @param {string} username @param {string} code @param {string} password @param {string} confirm */
+      finishEmailReset: (username, code, password, confirm) => accounts.finishEmailReset(username, code, password, confirm),
       touch: () => accounts.touch(),
       session: () => accounts.currentSession(),
     },
@@ -149,10 +185,29 @@ async function boot() {
       const s = await accounts.currentSession();
       app.user = s.user;
       app.userCount = await accounts.countUsers();
-      if (app.user) {
+      if (app.user && app.user.needsPassword) {
+        // Signed in with a one-time PIN: nothing else loads until they choose a password.
+        app.settings = await rawRepo.getSettings();
+        app.dogs = [];
+        app.dog = null;
+        app.people = new Map();
+      } else if (app.user) {
         app.settings = await repo.getSettings();
         app.dogs = await repo.listDogs();
         app.dog = await repo.getActiveDog();
+        if (app.pickOwnDog) {
+          // Just signed in (or just chose a password after a one-time PIN): if
+          // the shared device was left on someone else's dog, show one of theirs,
+          // so Home puts their name with their own dog.
+          app.pickOwnDog = false;
+          const own = Array.isArray(app.user.dogIds) ? app.user.dogIds : [];
+          const mine = app.dogs.find((/** @type {any} */ d) => own.includes(d.id));
+          if (mine && app.dog && !own.includes(app.dog.id)) {
+            await repo.updateSettings({ activeDogId: mine.id });
+            app.settings = await repo.getSettings();
+            app.dog = mine;
+          }
+        }
         app.people = new Map((await repo.peopleNames()).map((p) => [p.id, p]));
       } else {
         // Display preferences still apply on the sign-in screen.
@@ -162,6 +217,7 @@ async function boot() {
         app.people = new Map();
       }
       applyDisplaySettings(app.settings);
+      refreshPickers();
       updateShell(app);
     },
     /**
@@ -204,7 +260,19 @@ async function boot() {
     /** @type {any} */ (app).db = db;
   }
 
+  // App-drawn drop-downs and date and time pickers, in the app's clock format.
+  installPickers({
+    getPrefs: () => ({ hour12: app.settings?.hour12 !== false, firstDayOfWeek: Number(app.settings?.firstDayOfWeek) || 0 }),
+  });
+
   await app.restoreBuiltInContent();
+  if (demoAccounts) {
+    try {
+      await seedDemoAccounts(accounts);
+    } catch (err) {
+      console.warn('Demo accounts were not added:', err);
+    }
+  }
   await app.reload();
   renderShell(app);
   registerRoutes();

@@ -8,16 +8,18 @@ import {
   buildOccurrences, makeOccurrence, isOccurrence, occurrenceDates,
 } from '../lib/recurrence.js';
 import {
-  validateTask, validateDog, validateCommand, validateSession, validateFeedback, validateStandardTask,
+  validateTask, validateTaskCount, validateDog, validateCommand, validateSession, validateFeedback, validateStandardTask,
   validateManualSection, validateHomework, PROGRESS_STATES, CATEGORY_IDS, CARE_ITEMS, CARE_ITEM_BOTH,
 } from '../lib/validate.js';
-import { MAX_VIDEO_BYTES } from '../lib/video.js';
+import { MAX_VIDEO_BYTES, videoLengthProblem } from '../lib/video.js';
 import { STORE_NAMES } from './db.js';
 
 export const DEFAULT_SETTINGS = Object.freeze({
   id: 'app',
   activeDogId: null,
   textSize: 'normal',
+  /** Text-size slider, 0 to 100 (50 is Normal). Null uses textSize. */
+  textScale: null,
   theme: 'system',
   firstDayOfWeek: 0,
   hour12: true,
@@ -27,6 +29,14 @@ export const DEFAULT_SETTINGS = Object.freeze({
   blueStarContentApplied: null,
   /** The handler manual's disclaimer and copyright line, from the manual file. */
   manualNotice: null,
+  /**
+   * EmailJS (emailjs.com) details for "Forgot your password?" emails. All
+   * three are needed; until a teacher fills them in, people ask a teacher for
+   * a new PIN instead. They are public IDs, not passwords.
+   */
+  emailServiceId: '',
+  emailTemplateId: '',
+  emailPublicKey: '',
   /** sample command and category IDs the user deleted, so a new sample pack does not bring them back */
   deletedSampleIds: /** @type {string[]} */ ([]),
 });
@@ -36,6 +46,9 @@ export const DEFAULT_SETTINGS = Object.freeze({
 const ALL_TASKS = () => true;
 
 export const OVERDUE_LOOKBACK_DAYS = 7;
+
+/** The note on a practice entry added by marking a Training task done. */
+export const CALENDAR_NOTE = 'From the calendar';
 
 /**
  * The monthly medication tasks the training-program release's presets made
@@ -97,6 +110,13 @@ export function createRepo(db) {
     const ids = Array.isArray(s.deletedSampleIds) ? s.deletedSampleIds : [];
     if (!ids.includes(id)) await repo.updateSettings({ deletedSampleIds: [...ids, id] });
   };
+  /** A Training task's command must exist. @param {any} value */
+  async function checkTaskCommand(value) {
+    if (value.commandId && !(await db.get('trainingCommands', value.commandId))) {
+      throw new ValidationError({ commandId: 'That command is no longer in the Library. Choose another.' });
+    }
+  }
+
   const repo = {
     db,
 
@@ -189,6 +209,7 @@ export function createRepo(db) {
       if (!(await db.get('dogs', dogId))) throw new Error('That dog profile no longer exists.');
       const { ok, errors, value } = validateTask(input);
       if (!ok) throw new ValidationError(errors);
+      await checkTaskCommand(value);
       const ts = nowIso();
       const task = { id: uuid(), dogId, ...value, createdBy, archivedAt: null, createdAt: ts, updatedAt: ts };
       await db.put('careTasks', task);
@@ -200,6 +221,7 @@ export function createRepo(db) {
       if (!existing) throw new Error('This task no longer exists.');
       const { ok, errors, value } = validateTask({ ...existing, ...input });
       if (!ok) throw new ValidationError(errors);
+      if (value.commandId !== (existing.commandId ?? null)) await checkTaskCommand(value);
       const task = { ...existing, ...value, updatedAt: nowIso() };
       if (!existing.recurrence && !isOccurrence(task, existing.startDate)) {
         // A one-off task whose day is no longer on the schedule (moved, or
@@ -274,10 +296,14 @@ export function createRepo(db) {
 
     /**
      * Mark an occurrence completed or skipped, keeping a snapshot for history.
+     * For a Training task, `counts` holds what was done that day (times,
+     * minutes) and how it went. With a result, the day is also added to the
+     * command's practice log, so it counts towards Progress; undoing the day
+     * removes that practice entry again.
      * @param {string} taskId @param {string} originalDate @param {'completed'|'skipped'} status @param {string} [note]
-     * @param {{completedBy?: string|null}} [opts]
+     * @param {{completedBy?: string|null, counts?: {reps?: any, minutes?: any, result?: any}|null}} [opts]
      */
-    async setStatus(taskId, originalDate, status, note = '', { completedBy = null } = {}) {
+    async setStatus(taskId, originalDate, status, note = '', { completedBy = null, counts = null } = {}) {
       const task = await db.get('careTasks', taskId);
       if (!task) throw new Error('This task no longer exists.');
       if (!isOccurrence(task, originalDate)) throw new Error('This task is not scheduled on that day.');
@@ -285,6 +311,15 @@ export function createRepo(db) {
       const ov = await db.get('taskOverrides', key);
       const occ = makeOccurrence(task, originalDate, ov, null);
       if (!occ) throw new Error('This day was removed from the schedule.');
+      /** @type {any} */
+      let c = { reps: null, minutes: null, result: null };
+      if (counts && status === 'completed') {
+        const v = validateTaskCount(counts);
+        if (!v.ok) throw new ValidationError(v.errors);
+        c = v.value;
+      }
+      const previous = await db.get('taskCompletions', key);
+      /** @type {any} */
       const record = {
         id: key,
         taskId,
@@ -297,13 +332,40 @@ export function createRepo(db) {
         categorySnapshot: task.category,
         scheduledDateSnapshot: occ.date,
         completedBy,
+        reps: c.reps,
+        minutes: c.minutes,
+        result: c.result,
+        sessionId: null,
       };
-      await db.put('taskCompletions', record);
+      /** @type {any} */
+      let session = null;
+      const cmd = task.commandId && status === 'completed' && c.result ? await db.get('trainingCommands', task.commandId) : null;
+      if (cmd) {
+        // Practice entries are seen by everyone who works with the dog, so a task
+        // meant for one student keeps its title out of the note.
+        const practicedOn = compare(occ.date, today()) > 0 ? today() : occ.date;
+        session = {
+          id: uuid(), dogId: task.dogId, commandId: cmd.id, practicedOn, result: c.result,
+          reps: c.reps || null, durationMinutes: c.minutes || null,
+          note: task.assigneeId ? CALENDAR_NOTE : `${CALENDAR_NOTE}: ${occ.title}`, loggedAt: nowIso(), commandNameSnapshot: cmd.name, loggedBy: completedBy, taskCompletionId: key,
+        };
+        record.sessionId = session.id;
+      }
+      await db.tx(['taskCompletions', 'trainingSessions'], 'readwrite', async (t) => {
+        if (previous && previous.sessionId) await t.delete('trainingSessions', previous.sessionId);
+        if (session) await t.put('trainingSessions', session);
+        await t.put('taskCompletions', record);
+      });
       return record;
     },
-    /** Undo complete/skip. @param {string} taskId @param {string} originalDate */
-    clearStatus(taskId, originalDate) {
-      return db.delete('taskCompletions', occurrenceKey(taskId, originalDate));
+    /** Undo complete/skip, and the practice entry it added. @param {string} taskId @param {string} originalDate */
+    async clearStatus(taskId, originalDate) {
+      const key = occurrenceKey(taskId, originalDate);
+      await db.tx(['taskCompletions', 'trainingSessions'], 'readwrite', async (t) => {
+        const c = await t.get('taskCompletions', key);
+        if (c && c.sessionId) await t.delete('trainingSessions', c.sessionId);
+        await t.delete('taskCompletions', key);
+      });
     },
     /** @param {string} taskId @param {string} originalDate @param {string} note */
     async setCompletionNote(taskId, originalDate, note) {
@@ -386,6 +448,7 @@ export function createRepo(db) {
       // scope === 'future': end the old series the day before and start a new one.
       const { ok, errors, value } = validateTask({ ...task, ...input, startDate: input.startDate || originalDate });
       if (!ok) throw new ValidationError(errors);
+      if (value.commandId !== (task.commandId ?? null)) await checkTaskCommand(value);
       if (compare(value.startDate, originalDate) < 0) {
         throw new ValidationError({ startDate: 'For "this and future days", the start date cannot be earlier than the day you are editing.' });
       }
@@ -496,7 +559,12 @@ export function createRepo(db) {
       const file = input.video && input.video.type === 'file' ? input.video.pendingFile : null;
       if (file) {
         if (!(file.type || '').startsWith('video/')) errors.video = 'Choose a video file (for example .mp4 or .webm).';
-        else if (file.size > MAX_VIDEO_BYTES) errors.video = 'This video is larger than 200 MB. Choose a shorter or smaller video.';
+        else if (file.size > MAX_VIDEO_BYTES) errors.video = 'This video is larger than 500 MB. Choose a shorter or smaller video.';
+        else {
+          // The screen reads the length before saving. Videos can be up to 1:30.
+          const tooLong = videoLengthProblem(input.video.durationSeconds);
+          if (tooLong) errors.video = tooLong;
+        }
       }
       if (!ok || Object.keys(errors).length) throw new ValidationError(errors);
       if (categoryId === '__pending__') categoryId = (await repo.createCategory(input.newCategoryName)).id;
@@ -520,6 +588,8 @@ export function createRepo(db) {
       if (file) {
         asset = { id: uuid(), blob: file, fileName: file.name || 'video', mimeType: file.type, sizeBytes: file.size, createdAt: ts };
         command.video = { type: 'file', assetId: asset.id, fileName: asset.fileName, mimeType: asset.mimeType, sizeBytes: asset.sizeBytes };
+        const secs = Number(input.video.durationSeconds);
+        if (Number.isFinite(secs) && secs > 0) command.video.durationSeconds = Math.round(secs * 10) / 10;
       } else if (value.video.type === 'file') {
         const v = existing && existing.video && existing.video.type === 'file' ? existing.video : null;
         if (!v) throw new ValidationError({ video: 'Choose a video file.' });
@@ -580,7 +650,12 @@ export function createRepo(db) {
       }
       const current = await repo.getProgress(dogId, commandId);
       const next = { ...current, ...patch, updatedAt: nowIso() };
-      if (patch.notes !== undefined) next.notes = String(patch.notes).trim();
+      if (patch.notes !== undefined) {
+        next.notes = String(patch.notes).trim();
+        // When the note text itself last changed, kept apart from updatedAt,
+        // which also moves on a star, a level change or a sign-off.
+        if (next.notes !== (current.notes || '')) next.notesUpdatedAt = next.updatedAt;
+      }
       await db.put('commandProgress', next);
       return next;
     },
@@ -656,6 +731,9 @@ export function createRepo(db) {
             kind: 'care', id: c.id, date: c.scheduledDateSnapshot || c.occurrenceDate, sortTime: c.completedAt,
             status: c.status, title: c.titleSnapshot, category: c.categorySnapshot, completedAt: c.completedAt,
             note: c.note, taskId: c.taskId, originalDate: c.occurrenceDate,
+            // Who marked the day. Marks saved before accounts existed have none.
+            completedBy: c.completedBy || null,
+            reps: c.reps ?? null, minutes: c.minutes ?? null,
           })),
         ...sessions
           .filter((s) => inRange(s.practicedOn))
@@ -665,6 +743,7 @@ export function createRepo(db) {
             // Practice saved by the training-program release named its handler.
             handlerName: s.handlerNameSnapshot || '',
             note: s.note, title: s.commandNameSnapshot, commandId: s.commandId,
+            taskCompletionId: s.taskCompletionId || null,
           })),
       ];
       return items.sort((a, b) => compare(b.date, a.date) || compare(b.sortTime, a.sortTime));

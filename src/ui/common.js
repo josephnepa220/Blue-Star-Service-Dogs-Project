@@ -2,6 +2,7 @@
 // Small shared pieces used by several screens.
 import { h } from '../lib/dom.js';
 import { icon } from './icons.js';
+import { PROGRESS_SUMMARY_ORDER, progressLabel } from '../lib/validate.js';
 
 /** @param {string} href @param {string} label */
 export function backLink(href, label) {
@@ -67,4 +68,70 @@ export function sampleBanner(message) {
     icon('alert'),
     h('p', null, message || "Sample content. Replace it with your trainer's video and instructions, then mark it as verified."),
   );
+}
+
+/**
+ * A person's round picture: their profile photo, or an icon for their role.
+ * @param {any} person @param {{size?: number}} [opts]
+ */
+export function avatar(person, { size = 40 } = {}) {
+  const style = { width: `${size}px`, height: `${size}px` };
+  if (person && typeof person.photo === 'string' && person.photo.startsWith('data:image/')) {
+    return h('span', { class: 'person-avatar has-photo', style, 'aria-hidden': 'true' },
+      h('img', { src: person.photo, alt: '', width: size, height: size }));
+  }
+  const initials = String(person?.name || '').trim().split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join('');
+  return h('span', { class: 'person-avatar', style: { ...style, fontSize: `${Math.max(12, Math.round(size * 0.38))}px` }, 'aria-hidden': 'true' },
+    initials ? h('span', { class: 'initials' }, initials) : icon(person && person.role === 'teacher' ? 'starFilled' : 'user'));
+}
+
+/**
+ * Shrinks a chosen photo to a small square JPEG (as a data: URL) so it fits in
+ * the account record and in backups.
+ * @param {File|Blob} file @param {number} [max] longest side in pixels
+ * @returns {Promise<string>}
+ */
+export async function photoToDataUrl(file, max = 256) {
+  if (!file || !/^image\//.test(file.type || '')) throw Object.assign(new Error('Choose a photo (JPEG or PNG).'), { errors: { photo: 'Choose a photo (JPEG or PNG).' } });
+  if (file.size > 15 * 1024 * 1024) throw Object.assign(new Error('Choose a photo smaller than 15 MB.'), { errors: { photo: 'Choose a photo smaller than 15 MB.' } });
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((resolve, reject) => {
+      const i = new Image();
+      i.onload = () => resolve(i);
+      i.onerror = () => reject(Object.assign(new Error('That photo could not be opened. Try a JPEG or PNG.'), { errors: { photo: 'That photo could not be opened. Try a JPEG or PNG.' } }));
+      i.src = url;
+    });
+    // Crop to the middle square, then scale down.
+    const side = Math.min(img.naturalWidth, img.naturalHeight);
+    const out = Math.min(max, side);
+    const canvas = document.createElement('canvas');
+    canvas.width = out;
+    canvas.height = out;
+    const ctx = /** @type {CanvasRenderingContext2D} */ (canvas.getContext('2d'));
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, out, out);
+    ctx.drawImage(img, (img.naturalWidth - side) / 2, (img.naturalHeight - side) / 2, side, side, 0, 0, out, out);
+    return canvas.toDataURL('image/jpeg', 0.85);
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+/**
+ * Commands counted by progress level, strongest first. Each count opens the
+ * Library filtered to that level. "Needs improvement" stands out when used.
+ * @param {Record<string, number>} counts from countProgress()
+ */
+export function progressStats(counts) {
+  return h('div', { class: 'stat-row progress-stats' },
+    PROGRESS_SUMMARY_ORDER.map((id) => {
+      const n = counts[id] || 0;
+      return h('a', {
+        class: ['stat', 'stat-link', id === 'needs_improvement' && n > 0 ? 'stat-attention' : null],
+        href: `#/training?show=${id}`,
+        'data-progress-count': id,
+        'aria-label': `${n} ${n === 1 ? 'command' : 'commands'} ${progressLabel(id).toLowerCase()}. Show them in the Library.`,
+      }, h('span', { class: 'stat-value' }, String(n)), h('span', { class: 'stat-label' }, progressLabel(id)));
+    }));
 }

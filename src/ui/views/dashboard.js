@@ -1,16 +1,16 @@
 // @ts-check
-// Home: today at a glance. Teachers also see their students' progress,
-// feedback from students, and homework waiting for review. Students see
-// feedback from their teacher and this week's homework.
+// Home: today at a glance, with Add a task and the latest comments for
+// everyone. Teachers also see their students' progress and homework waiting
+// for review. Students see this week's homework.
 import { h } from '../../lib/dom.js';
 import {
   today, addDays, nowTime, formatDateLong, relativeDay, formatTime, diffDays, isoToLocalDate, compare, startOfWeek, formatDate,
 } from '../../lib/dates.js';
-import { categoryLabel, PROGRESS_STATES, resultLabel, CARE_ITEMS, careItemCovers } from '../../lib/validate.js';
+import { categoryLabel, countProgress, resultLabel, CARE_ITEMS, careItemCovers } from '../../lib/validate.js';
 import { preventionStatus, doseDate, PREVENTION_LOOKAHEAD_DAYS, PREVENTION_MAX_LOOKBACK_DAYS } from '../../lib/prevention.js';
 import { icon } from '../icons.js';
 import { taskList } from '../taskRow.js';
-import { progressBar, objectUrl, emptyState } from '../common.js';
+import { progressBar, objectUrl, emptyState, progressStats } from '../common.js';
 
 function greeting() {
   const hr = new Date().getHours();
@@ -33,7 +33,7 @@ export async function dashboardView(ctx) {
     repo.listSessions(dog.id),
     repo.listCommands(),
     repo.progressMap(dog.id),
-    repo.recentFeedback(dog.id, { limit: 5, fromRole: teacher ? 'student' : 'teacher' }),
+    repo.recentFeedback(dog.id, { limit: 5 }),
     repo.listHomework(dog.id),
     teacher ? repo.listStudents() : Promise.resolve([]),
     // Prevention tasks this person can see, including deleted ones, whose
@@ -74,19 +74,24 @@ export async function dashboardView(ctx) {
     .slice(0, 5);
 
   const visibleCommands = commands.filter((/** @type {any} */ c) => settings.showSampleContent || !c.isSample);
-  /** @type {Record<string, number>} */
-  const counts = { not_started: 0, learning: 0, practicing: 0, mastered: 0 };
-  for (const c of visibleCommands) counts[progress.get(c.id)?.state || 'not_started'] += 1;
+  const counts = countProgress(visibleCommands, progress);
+  const needsWork = visibleCommands.filter((/** @type {any} */ c) => progress.get(c.id)?.state === 'needs_improvement');
+  /** @type {Map<string, string>} command id -> last day practiced */
+  const lastPracticed = new Map();
+  for (const s of sessions) {
+    const prev = lastPracticed.get(s.commandId);
+    if (!prev || s.practicedOn > prev) lastPracticed.set(s.commandId, s.practicedOn);
+  }
 
   const photo = dog.photo instanceof Blob
     ? h('img', { class: 'dog-photo', src: objectUrl(dog.photo, ctx.onCleanup), alt: `Photo of ${dog.name}` })
-    : h('span', { class: 'dog-avatar' }, icon('paw'));
+    : h('span', { class: 'dog-avatar' }, icon('starFilled'));
 
   // --- Today card
   let todayBody;
   if (!todayOcc.length) {
     todayBody = emptyState('Nothing is scheduled for today.',
-      h('a', { class: 'btn btn-primary', href: `#/task/new?date=${t}&back=${encodeURIComponent('/')}` }, icon('plus'), 'Add a task'));
+      h('a', { class: 'btn btn-primary', 'data-action': 'add-task', href: `#/task/new?date=${t}&back=${encodeURIComponent('/')}` }, icon('plus'), 'Add a task'));
   } else {
     todayBody = h('div', null,
       h('div', { class: 'progress-summary' },
@@ -102,7 +107,10 @@ export async function dashboardView(ctx) {
   const todayCard = h('section', { class: 'card', 'aria-labelledby': 'today-h' },
     h('div', { class: 'card-header' },
       h('h2', { id: 'today-h' }, 'Today'),
-      h('a', { class: 'btn btn-secondary btn-small', href: '#/calendar?view=day' }, 'Open today'),
+      h('div', { class: 'button-row' },
+        todayOcc.length ? h('a', { class: 'btn btn-secondary btn-small', 'data-action': 'add-task', href: `#/task/new?date=${t}&back=${encodeURIComponent('/')}` }, icon('plus'), 'Add a task') : null,
+        h('a', { class: 'btn btn-secondary btn-small', href: '#/calendar?view=day' }, 'Open today'),
+      ),
     ),
     todayBody,
   );
@@ -172,9 +180,24 @@ export async function dashboardView(ctx) {
       h('h2', { id: 'training-h' }, 'Training'),
       h('a', { class: 'btn btn-ghost btn-small', href: '#/training' }, 'Library'),
     ),
-    h('div', { class: 'stat-row', style: { marginBottom: '12px' } },
-      PROGRESS_STATES.slice().reverse().map((s) =>
-        h('div', { class: 'stat' }, h('span', { class: 'stat-value' }, String(counts[s.id])), h('span', { class: 'stat-label' }, s.label)))),
+    progressStats(counts),
+    needsWork.length
+      ? h('div', { class: 'needs-work', 'data-needs-work': '' },
+          h('h3', { class: 'section-title' }, icon('alert'), h('span', null, 'Needs improvement')),
+          h('p', { class: 'muted small' }, teacher
+            ? `Skills marked as needing more work for ${dog.name}. Students see this list too.`
+            : `Your trainer or you marked these for more work. Practice them first.`),
+          h('ul', { class: 'simple-list' }, needsWork.slice(0, 6).map((/** @type {any} */ c) => {
+              const last = lastPracticed.get(c.id);
+              return h('li', null,
+                h('a', { href: `#/training/${encodeURIComponent(c.id)}` }, c.name),
+                h('span', { class: 'muted' }, last ? `Last practiced ${relativeDay(last, t).toLowerCase()}` : 'Not practiced yet'),
+              );
+            })),
+          needsWork.length > 6
+            ? h('a', { class: 'btn btn-ghost btn-small', href: '#/training?show=needs_improvement' }, `See all ${needsWork.length}`)
+            : null)
+      : null,
     h('h3', { class: 'section-title' }, 'Recent practice'),
     recent.length
       ? h('ul', { class: 'simple-list' }, recent.map((/** @type {any} */ s) =>
@@ -200,17 +223,23 @@ export async function dashboardView(ctx) {
       )
     : null;
 
-  // --- Feedback card (from students for teachers, from teachers for students)
+  // --- Comments card: the latest comments on this dog's tasks, from teachers
+  // and students alike, each with a link to reply on its task.
   const feedbackCard = h('section', { class: 'card', 'aria-labelledby': 'fb-home-h' },
-    h('h2', { id: 'fb-home-h' }, teacher ? 'Latest from students' : 'Feedback from your teacher'),
+    h('h2', { id: 'fb-home-h' }, 'Comments'),
     feedback.length
-      ? h('ul', { class: 'simple-list' }, feedback.map((/** @type {any} */ f) =>
-          h('li', null,
-            h('a', { href: `#/task/${encodeURIComponent(f.taskId)}?d=${f.occurrenceDate}&back=${encodeURIComponent('/')}` }, f.taskTitleSnapshot),
-            h('span', { class: 'muted' }, `${teacher ? f.authorName : f.authorName} · ${relativeDay(isoToLocalDate(f.createdAt), t)}`),
+      ? h('ul', { class: 'simple-list', 'data-home-comments': '' }, feedback.map((/** @type {any} */ f) => {
+          const href = `#/task/${encodeURIComponent(f.taskId)}?d=${f.occurrenceDate}&back=${encodeURIComponent('/')}`;
+          return h('li', null,
+            h('a', { href }, f.taskTitleSnapshot),
+            h('span', { class: 'muted' }, `${f.authorId === user.id ? 'You' : f.authorName} · ${relativeDay(isoToLocalDate(f.createdAt), t)}`),
             h('span', { class: 'feedback-snippet' }, f.body.length > 140 ? `${f.body.slice(0, 140)}…` : f.body),
-          )))
-      : h('p', { class: 'muted' }, teacher ? 'Feedback students leave on tasks shows up here.' : 'When your teacher leaves feedback on one of your tasks, it shows up here.'),
+            h('a', { class: 'btn btn-ghost btn-small', 'data-action': 'reply', href }, icon('message'), 'Reply'),
+          );
+        }))
+      : h('p', { class: 'muted' }, teacher
+          ? 'No comments yet. Open any task to leave one for a student; what students write shows up here too.'
+          : 'No comments yet. Open any task to write one to your teacher; their comments show up here too.'),
   );
 
   // --- Homework card
@@ -264,8 +293,11 @@ export async function dashboardView(ctx) {
     h('div', { class: 'hello' },
       photo,
       h('div', null,
-        h('p', { class: 'eyebrow' }, `${greeting()}, ${user.name} · ${formatDateLong(t)}`),
-        h('h1', null, `${dog.name}'s day`),
+        h('p', { class: 'eyebrow' }, `${greeting()} · ${formatDateLong(t)}`),
+        // The person's own name, then the dog they are working with under it.
+        h('h1', null, user.name),
+        h('p', { 'data-home-dog': '', style: { display: 'flex', alignItems: 'center', gap: '6px', margin: '4px 0 0', fontWeight: '600' } },
+          icon('paw'), h('span', null, dog.name)),
       ),
     ),
     backupBanner,

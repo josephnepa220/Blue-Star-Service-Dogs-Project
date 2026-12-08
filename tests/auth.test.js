@@ -357,7 +357,7 @@ describe('guarded data layer: cross-role denial', () => {
     await assert.rejects(() => repo.clearStatus(everyone.id, TODAY), /Only the person who marked this day/);
     const own = await repo.addFeedback({ taskId: everyone.id, occurrenceDate: TODAY, studentId: 'someone-else', body: 'Question about this.' });
     assert.equal(own.studentId, a.id, 'student feedback is always about themselves');
-    await assert.rejects(() => repo.addFeedback({ taskId: everyone.id, occurrenceDate: TODAY, body: '' }), /Write your feedback/);
+    await assert.rejects(() => repo.addFeedback({ taskId: everyone.id, occurrenceDate: TODAY, body: '' }), /Write your comment/);
   }));
 
   test('students cannot manage people, the Library, dogs, or backups', () => withWorld(async ({ repo, dog, b, as }) => {
@@ -495,18 +495,18 @@ describe('review fixes', () => {
     assert.equal((await repo.peopleNames()).length, 5, 'teachers still get everyone');
   }));
 
-  test(`changing your own PIN locks after ${MAX_FAILED_SIGNINS} wrong current PINs`, () => withWorld(async ({ repo, as }) => {
+  test(`changing your own password locks after ${MAX_FAILED_SIGNINS} wrong current passwords`, () => withWorld(async ({ repo, as }) => {
     await as('a');
     for (let i = 1; i < MAX_FAILED_SIGNINS; i++) {
-      const e = await assert.rejects(() => repo.changeOwnPin('0000', '9137', '9137'));
-      assert.match(e.errors.currentPin, /not your current PIN/, `try ${i}`);
+      const e = await assert.rejects(() => repo.changeOwnPassword('0000', 'river-9137', 'river-9137'));
+      assert.match(e.errors.currentPassword, /not your current password/, `try ${i}`);
     }
-    const locked = await assert.rejects(() => repo.changeOwnPin('0000', '9137', '9137'));
+    const locked = await assert.rejects(() => repo.changeOwnPassword('0000', 'river-9137', 'river-9137'));
     assert.equal(locked.code, 'locked');
-    const still = await assert.rejects(() => repo.changeOwnPin(STUDENT_A.pin, '9137', '9137'));
-    assert.equal(still.code, 'locked', 'the right PIN is refused while locked');
+    const still = await assert.rejects(() => repo.changeOwnPassword(STUDENT_A.pin, 'river-9137', 'river-9137'));
+    assert.equal(still.code, 'locked', 'the right password is refused while locked');
     setNow(`${TODAY}T10:02:00`);
-    await repo.changeOwnPin(STUDENT_A.pin, '9137', '9137');
+    await repo.changeOwnPassword(STUDENT_A.pin, 'river-9137', 'river-9137');
   }));
 
   test('a recovery attempt hashes the code even for unknown and student names', () => withWorld(async ({ accounts }) => {
@@ -612,6 +612,20 @@ describe('review fixes', () => {
     assert.equal(b.theme, 'system');
     assert.equal(b.manualNotice, 'Test notice.', "but the manual's notice is filled in");
     assert.equal(mergeSettings({ ...mine, manualNotice: 'Test notice.', lastExportAt: '2026-11-02T10:00:00' }, backup), null, 'nothing to change');
+  });
+
+  test("merging settings: a backup's text slider never replaces the text size a set-up device chose", () => {
+    const backup = { id: 'app', activeDogId: 'dog-1', textSize: 'xsmall', textScale: 5, theme: 'dark' };
+    // Picked Extra large here (the slider is off), on this version or on one without the slider.
+    for (const mine of [{ id: 'app', activeDogId: 'dog-2', textSize: 'xlarge', textScale: null }, { id: 'app', activeDogId: 'dog-2', textSize: 'xlarge' }]) {
+      const merged = mergeSettings(mine, backup) || mine;
+      assert.equal(merged.textSize, 'xlarge');
+      assert.equal(merged.textScale ?? null, null, 'the slider stays off');
+    }
+    const fresh = { id: 'app', activeDogId: null, textSize: 'normal', textScale: null, theme: 'system', firstDayOfWeek: 0, hour12: true, showSampleContent: true, lastExportAt: null, manualNotice: null };
+    const a = mergeSettings(fresh, backup);
+    assert.equal(a.textSize, 'xsmall', 'a new device takes the backup\'s size');
+    assert.equal(a.textScale, 5, 'slider included');
   });
 
   test("a merge into a new device brings over the backup's settings, such as the manual's notice", () => withWorld(async ({ db }) => {

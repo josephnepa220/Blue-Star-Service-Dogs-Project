@@ -5,15 +5,18 @@ import { h } from '../../lib/dom.js';
 import { today, nowIso, isoToLocalDate, relativeDay } from '../../lib/dates.js';
 import { formatBytes } from '../../lib/video.js';
 import { icon } from '../icons.js';
-import { chipGroup, field, showErrors } from '../forms.js';
+import { chipGroup, field, showErrors, textInput } from '../forms.js';
 import { confirmDialog, openDialog } from '../dialog.js';
 import { toast, toastError } from '../toast.js';
-import { pageHeader } from '../common.js';
+import { pageHeader, avatar } from '../common.js';
 import { backupFileName } from '../../data/backup.js';
 import { restoreBackupFile, readJsonFile } from '../importFlow.js';
 import { fetchSeedPack } from '../../data/seed.js';
-import { roleLabel, MIN_PIN } from '../../lib/validate.js';
+import { roleLabel } from '../../lib/validate.js';
 import { showRecoveryCode } from './login.js';
+import { changePasswordDialog } from './profile.js';
+import { emailReady } from '../../lib/email.js';
+import { activeTextScale, applyDisplaySettings, nearestTextSize, TEXT_SCALE_PRESETS } from '../display.js';
 
 /** Saves a Blob as a file download. @param {Blob} blob @param {string} name */
 export function downloadBlob(blob, name) {
@@ -93,13 +96,61 @@ export async function settingsView(ctx) {
   );
 
   // --- Display
+  // Text size: the named sizes, plus a 0 to 100 slider for anything in between.
+  const presets = /** @type {Record<string, number>} */ (TEXT_SCALE_PRESETS);
+  const activeScale = activeTextScale(settings);
+  const scaleNow = activeScale ?? (presets[settings.textSize] ?? 50);
+  // A named size is ticked only when the text really is that size. Between two
+  // sizes no chip is ticked, so tapping any of them applies it.
+  const chipFor = (/** @type {number} */ v) => Object.keys(presets).find((k) => presets[k] === v) || '';
+  const scaleValue = h('output', { for: 'text-scale', 'data-text-scale-value': '' }, String(scaleNow));
+  /** @type {any} */ let scaleTimer = null;
+  const sizeChips = chipGroup({
+    name: 'textSize', legend: 'Text size', value: activeScale === null ? settings.textSize : chipFor(activeScale),
+    options: [
+      { value: 'xsmall', label: 'Extra small' }, { value: 'small', label: 'Small' }, { value: 'normal', label: 'Normal' },
+      { value: 'large', label: 'Large' }, { value: 'xlarge', label: 'Extra large' },
+    ],
+    onChange: (v) => {
+      clearTimeout(scaleTimer);
+      scaleInput.value = String(presets[v]);
+      scaleValue.textContent = scaleInput.value;
+      save({ textSize: v, textScale: null }, 'Text size updated');
+    },
+  });
+  const scaleInput = h('input', {
+    type: 'range', id: 'text-scale', name: 'textScale', min: '0', max: '100', step: '1', value: String(scaleNow),
+    style: { width: '100%', maxWidth: '320px' },
+    // Live preview while dragging; saved when let go.
+    onInput: () => {
+      const v = Number(scaleInput.value);
+      scaleValue.textContent = String(v);
+      applyDisplaySettings({ ...app.settings, textScale: v, textSize: nearestTextSize(v) });
+    },
+    // Saved once the slider stops moving, without a message: each arrow-key
+    // step would otherwise save, redraw the page and announce a message.
+    onChange: () => {
+      const v = Number(scaleInput.value);
+      for (const r of sizeChips.querySelectorAll('input')) r.checked = r.value === chipFor(v);
+      clearTimeout(scaleTimer);
+      scaleTimer = setTimeout(async () => {
+        try {
+          await repo.updateSettings({ textScale: v, textSize: nearestTextSize(v) });
+          app.settings = await repo.getSettings();
+          applyDisplaySettings(app.settings);
+        } catch (err) { toastError(err); }
+      }, 500);
+    },
+  });
+  const scaleField = h('div', { class: 'field', 'data-field': 'textScale' },
+    h('label', { class: 'field-label', for: 'text-scale' }, 'Fine-tune text size (0 to 100): ', scaleValue),
+    scaleInput,
+    h('p', { class: 'field-hint' }, '50 is Normal. Lower is smaller, higher is bigger.'),
+  );
   const displayCard = h('section', { class: 'card settings-section', 'aria-labelledby': 'display-h' },
     h('h2', { id: 'display-h' }, 'Display'),
-    chipGroup({
-      name: 'textSize', legend: 'Text size', value: settings.textSize,
-      options: [{ value: 'normal', label: 'Normal' }, { value: 'large', label: 'Large' }, { value: 'xlarge', label: 'Extra large' }],
-      onChange: (v) => save({ textSize: v }, 'Text size updated'),
-    }),
+    sizeChips,
+    scaleField,
     chipGroup({
       name: 'theme', legend: 'Colors', value: settings.theme,
       options: [{ value: 'system', label: 'Match this device' }, { value: 'light', label: 'Light' }, { value: 'dark', label: 'Dark' }],
@@ -111,9 +162,9 @@ export async function settingsView(ctx) {
       onChange: (v) => save({ firstDayOfWeek: Number(v) }, 'Week start updated'),
     }),
     chipGroup({
-      name: 'hour12', legend: 'Clock', value: settings.hour12 ? '12' : '24',
-      options: [{ value: '12', label: '12-hour (2:30 PM)' }, { value: '24', label: '24-hour (14:30)' }],
-      onChange: (v) => save({ hour12: v === '12' }, 'Clock format updated'),
+      name: 'hour12', legend: 'Time format', value: settings.hour12 ? '12' : '24',
+      options: [{ value: '12', label: '12-hour (2:30 PM)' }, { value: '24', label: 'Military time, 24-hour (14:30)' }],
+      onChange: (v) => save({ hour12: v === '12' }, v === '12' ? 'Times now show as 12-hour' : 'Times now show as military time'),
     }),
   );
 
@@ -209,7 +260,7 @@ export async function settingsView(ctx) {
   const backupCard = h('section', { class: 'card settings-section', 'aria-labelledby': 'backup-h' },
     h('h2', { id: 'backup-h' }, 'Backup and storage'),
     h('p', null, 'Your information is stored only in this browser on this device. Save a backup file regularly and keep it somewhere safe, such as cloud storage or email to yourself.'),
-    h('p', { class: 'muted small' }, 'Backups include student and teacher accounts (never their PINs in readable form), feedback, and homework. Keep backup files private.'),
+    h('p', { class: 'muted small' }, 'Backups include student and teacher accounts (never their PINs or passwords in readable form), feedback, and homework. Keep backup files private.'),
     h('p', null, h('strong', null, 'Last backup: '), lastExport),
     storageLine,
     h('div', { class: 'button-row' },
@@ -244,17 +295,19 @@ export async function settingsView(ctx) {
 
   const aboutCard = h('section', { class: 'card settings-section', 'aria-labelledby': 'about-h' },
     h('h2', { id: 'about-h' }, 'About'),
-    h('p', null, `Service Dog Companion, version ${app.version}.`),
+    h('p', null, `Blue Star, version ${app.version}.`),
     h('p', null, 'Privacy: accounts live only on this device. The app has no tracking and no server. Nothing leaves this device unless a teacher exports it. YouTube or Vimeo videos load from those sites only when you press play.'),
     h('p', { class: 'muted small' }, 'Sample training content is general guidance, not professional advice. Work with a qualified service dog trainer.'),
   );
 
   const accountCard = h('section', { class: 'card settings-section', 'aria-labelledby': 'account-h' },
     h('h2', { id: 'account-h' }, 'Your account'),
-    h('p', null, h('strong', null, user.name), ' ', h('span', { class: ['role-pill', `role-${user.role}`] }, roleLabel(user.role))),
+    h('div', { class: 'person-main', style: { marginBottom: '8px' } }, avatar(user, { size: 48 }),
+      h('p', { style: { margin: 0 } }, h('strong', null, user.name), ' ', h('span', { class: ['role-pill', `role-${user.role}`] }, roleLabel(user.role)))),
     h('p', { class: 'muted' }, `Sign-in name: ${user.username}`),
     h('div', { class: 'button-row' },
-      h('button', { type: 'button', class: 'btn btn-secondary', onClick: () => changePinDialog(app) }, icon('lock'), 'Change my PIN'),
+      h('a', { class: 'btn btn-secondary', href: '#/profile', 'data-action': 'my-profile' }, icon('user'), 'My profile and picture'),
+      h('button', { type: 'button', class: 'btn btn-secondary', onClick: () => changePasswordDialog(app) }, icon('lock'), 'Change my password'),
       teacher
         ? h('button', {
             type: 'button', class: 'btn btn-secondary',
@@ -267,7 +320,40 @@ export async function settingsView(ctx) {
         : null,
       h('button', { type: 'button', class: 'btn btn-secondary', onClick: () => app.signOut() }, icon('logout'), 'Sign out'),
     ),
-    teacher ? h('p', { class: 'muted small' }, h('a', { href: '#/people' }, 'Add students and teachers, or reset a PIN')) : h('p', { class: 'muted small' }, 'Other settings are managed by your teacher.'),
+    teacher ? h('p', { class: 'muted small' }, h('a', { href: '#/people' }, "Add students and teachers, or reset someone's password")) : h('p', { class: 'muted small' }, 'Other settings are managed by your teacher.'),
+  );
+
+  // --- Email for "Forgot your password?" (teachers)
+  const emailFields = {
+    emailServiceId: textInput({ value: settings.emailServiceId || '', maxlength: 100, autocomplete: 'off', spellcheck: 'false' }),
+    emailTemplateId: textInput({ value: settings.emailTemplateId || '', maxlength: 100, autocomplete: 'off', spellcheck: 'false' }),
+    emailPublicKey: textInput({ value: settings.emailPublicKey || '', maxlength: 100, autocomplete: 'off', spellcheck: 'false' }),
+  };
+  const emailForm = h('form', {
+    class: 'form', novalidate: true,
+    onSubmit: async (/** @type {Event} */ e) => {
+      e.preventDefault();
+      const patch = Object.fromEntries(Object.entries(emailFields).map(([k, el]) => [k, el.value.trim()]));
+      const filled = Object.values(patch).filter(Boolean).length;
+      if (filled > 0 && filled < 3) {
+        showErrors(emailForm, Object.fromEntries(Object.entries(patch).filter(([, v]) => !v).map(([k]) => [k, 'Fill in all three, or leave all three blank.'])));
+        return;
+      }
+      showErrors(emailForm, {});
+      await save(patch, filled ? 'Email details saved. "Forgot your password?" can now send codes.' : 'Email details cleared');
+      ctx.refresh();
+    },
+  },
+    h('p', { class: 'muted small' }, 'Lets people who forget their password get a code by email. Uses a free EmailJS account (emailjs.com); see the setup guide. Leave blank to have people ask a teacher to reset their password instead.'),
+    h('p', { 'data-email-status': emailReady(settings) ? 'on' : 'off' }, h('strong', null, 'Status: '), emailReady(settings) ? 'Set up' : 'Not set up'),
+    field({ name: 'emailServiceId', label: 'EmailJS Service ID', control: emailFields.emailServiceId, hint: 'Looks like service_abc123.' }),
+    field({ name: 'emailTemplateId', label: 'EmailJS Template ID', control: emailFields.emailTemplateId, hint: 'Looks like template_abc123.' }),
+    field({ name: 'emailPublicKey', label: 'EmailJS Public Key', control: emailFields.emailPublicKey, hint: 'From Account, General. It is meant to be public.' }),
+    h('button', { type: 'submit', class: 'btn btn-secondary' }, 'Save email details'),
+  );
+  const emailCard = h('section', { class: 'card settings-section', 'aria-labelledby': 'email-h' },
+    h('h2', { id: 'email-h' }, 'Password reset emails'),
+    emailForm,
   );
 
   if (!teacher) {
@@ -283,37 +369,7 @@ export async function settingsView(ctx) {
     pageHeader({ title: 'Settings' }),
     h('div', { class: 'grid-2' },
       h('div', { class: 'stack' }, dogsCard, displayCard, contentCard),
-      h('div', { class: 'stack' }, accountCard, backupCard, dangerCard, aboutCard),
+      h('div', { class: 'stack' }, accountCard, emailCard, backupCard, dangerCard, aboutCard),
     ),
   );
-}
-
-/** @param {any} app */
-async function changePinDialog(app) {
-  const make = (/** @type {string} */ ac) => h('input', { type: 'password', class: 'input', autocomplete: ac, maxlength: 64 });
-  const current = make('current-password');
-  const next = make('new-password');
-  const again = make('new-password');
-  const form = h('div', { class: 'form' },
-    field({ name: 'currentPin', label: 'Current PIN', control: current }),
-    field({ name: 'pin', label: 'New PIN', control: next, hint: `At least ${app.user.role === 'teacher' ? MIN_PIN.teacher : MIN_PIN.student} characters.` }),
-    field({ name: 'pinConfirm', label: 'Type the new PIN again', control: again }),
-  );
-  await openDialog({
-    title: 'Change my PIN',
-    body: form,
-    actions: [{ label: 'Cancel', value: null }, { label: 'Save new PIN', value: true, variant: 'primary', submit: true }],
-    onAction: async (value) => {
-      if (!value) return true;
-      try {
-        await app.repo.changeOwnPin(current.value, next.value, again.value);
-        toast('PIN changed');
-        return true;
-      } catch (err) {
-        if (err && err.errors) showErrors(form, err.errors);
-        else toastError(err);
-        return false;
-      }
-    },
-  });
 }
