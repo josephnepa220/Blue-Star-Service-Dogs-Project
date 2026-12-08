@@ -2,16 +2,30 @@
   "name": "Blue Star",
   "short_name": "Blue Star",
   "description": "Calendar, tasks, feedback, and training library for Blue Star service dog students and teachers. Your data stays on this device.",
+  "lang": "en-US",
+  "dir": "ltr",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "orientation": "any",
   "background_color": "#f4f6f9",
   "theme_color": "#1b5cb8",
+  "categories": ["education", "productivity"],
+  "prefer_related_applications": false,
   "icons": [
     { "src": "assets/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
     { "src": "assets/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
     { "src": "assets/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
     { "src": "assets/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ],
+  "shortcuts": [
+    { "name": "Calendar", "short_name": "Calendar", "description": "Today's tasks and the calendar", "url": "./#/calendar", "icons": [{ "src": "assets/icon-192.png", "sizes": "192x192", "type": "image/png" }] },
+    { "name": "Library", "short_name": "Library", "description": "Commands, Standard Tasks, Handler Manual, and Weekly Homework", "url": "./#/training", "icons": [{ "src": "assets/icon-192.png", "sizes": "192x192", "type": "image/png" }] },
+    { "name": "Weekly Homework", "short_name": "Homework", "description": "This week's practice sheet", "url": "./#/library/homework", "icons": [{ "src": "assets/icon-192.png", "sizes": "192x192", "type": "image/png" }] },
+    { "name": "Progress", "short_name": "Progress", "description": "Progress for each student", "url": "./#/progress", "icons": [{ "src": "assets/icon-192.png", "sizes": "192x192", "type": "image/png" }] }
+  ],
+  "screenshots": [
+    { "src": "assets/screenshot-wide.jpg", "sizes": "1280x800", "type": "image/jpeg", "form_factor": "wide", "label": "Blue Star's Home screen on a tablet or computer" },
+    { "src": "assets/screenshot-narrow.jpg", "sizes": "750x1334", "type": "image/jpeg", "form_factor": "narrow", "label": "Blue Star's calendar on a phone" }
   ]
 }

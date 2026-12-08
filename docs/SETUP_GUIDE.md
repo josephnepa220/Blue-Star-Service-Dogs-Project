@@ -56,16 +56,19 @@ Things to know about this mode:
 - Offline mode and "Add to Home Screen" as an app are not available this way. Browsers only allow them on secure `https` sites.
 - The tablet keeps its **own** data, separate from the computer. To copy data across, export a backup on one device and import it on the other.
 
-## 6. Use it on a tablet anywhere, with offline support
+## 6. Use it on a tablet anywhere, installed like an app
 
-For a home-screen icon that opens without the computer and works offline, the app needs to live on a secure (`https`) website. Free services such as GitHub Pages or Netlify can host it. Only the app's code is published; your dog's information stays on your tablet.
+Blue Star is published as a secure (`https`) website on GitHub Pages, for free. Only the app is published; your dog's and students' information stays on each tablet. Setting it up once, and who needs a GitHub account (only the people who look after it, not teachers or students), is in [HOSTING.md](HOSTING.md).
 
-This step was **not done**, because publishing anything needs your permission. Ask your helper or AI assistant to "deploy the app to GitHub Pages" when you are ready.
+Once it is published, open its address on the tablet. The first screen shows **Add Blue Star to this device**, and **Settings → Install the app** always has the steps:
 
-Once it is hosted:
+- **iPad:** in Safari, tap **Share** (in iOS 26, tap **•••** first), then **Add to Home Screen**, leave **Open as Web App** on, and tap **Add**. Then open Blue Star from its new star icon and sign in there. Use the icon, not a Safari tab: Safari can clear a website's information after about a week of not opening it.
+- **Android tablet or Chromebook:** tap **Install Blue Star**, or open Chrome's menu and tap **Install app**.
+- **Windows or Mac computer:** in Chrome or Edge, click **Install Blue Star**. In Safari on a Mac, choose **File → Add to Dock**.
 
-- **iPad:** open the address in Safari, tap the Share button, then **Add to Home Screen**.
-- **Android tablet:** open it in Chrome, tap the menu, then **Install app** or **Add to Home screen**.
+From then on it opens from the icon, full screen, even without internet. When a new version has been published, Blue Star says **A new version of Blue Star is ready**; tap **Reload** when you are not in the middle of something.
+
+Data you entered at another address (on the computer at `localhost`, or the Wi-Fi test address) does not move by itself: export a backup there and import it in the installed app.
 
 ## 7. Add your trainer's videos
 

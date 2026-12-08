@@ -1,7 +1,20 @@
 // Service worker: lets the app open without internet after the first visit.
-// Network first (so updates appear right away), cached copy when offline.
-// Bump CACHE when the file list changes.
-const CACHE = 'sdc-v9-2';
+// The published site (BUILD set by tools/build-site.mjs) opens from the whole
+// version saved on the device, and each publish arrives whole as a new worker,
+// after which open apps say "A new version is ready". A local copy (BUILD
+// 'dev') asks the network first, so edits show up at once, and keeps the
+// newest copy for offline use. Bump CACHE when the file list changes.
+const CACHE = 'sdc-v10';
+const BUILD = 'dev';
+// The address is part of the name, so two copies of Blue Star on one web
+// address (say, a test copy next to the real one) never clear each other's.
+const CACHE_NAME = `${CACHE}-${BUILD}:${self.registration.scope}`;
+// Filled in by tools/build-site.mjs for a published version: the fingerprint
+// of each file below. A file from another version (say, from a publish that
+// lands while this one downloads) then stops the download, so a device only
+// ever saves whole versions, and the browser tries again at its next check.
+/** @type {Record<string, string>} */
+const FILES = {};
 
 const SHELL = [
   './',
@@ -15,6 +28,7 @@ const SHELL = [
   'assets/icon-maskable-512.png',
   'assets/fonts/geist-latin.woff2',
   'assets/fonts/geist-latin-ext.woff2',
+  'src/boot.js',
   'src/main.js',
   'src/content/seed.json',
   'src/content/blue-star.json',
@@ -41,9 +55,11 @@ const SHELL = [
   'src/ui/countDialog.js',
   'src/ui/dialog.js',
   'src/ui/display.js',
+  'src/ui/embedded.js',
   'src/ui/forms.js',
   'src/ui/importFlow.js',
   'src/ui/icons.js',
+  'src/ui/install.js',
   'src/ui/library.js',
   'src/ui/levels.js',
   'src/ui/pickers.js',
@@ -73,16 +89,49 @@ const SHELL = [
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE).then((cache) => cache.addAll(SHELL)).then(() => self.skipWaiting()),
+    // cache: 'reload' skips the browser's own short-term cache, so an update
+    // never mixes new files with copies from a few minutes earlier, and the
+    // fingerprints keep out files from any other version.
+    caches.open(CACHE_NAME)
+      .then((cache) => cache.addAll(SHELL.map((url) => new Request(url, { cache: 'reload', integrity: FILES[url] || '' }))))
+      .then(() => self.skipWaiting()),
   );
 });
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+      // Only this copy's old versions (and copies from before 1.5, whose
+      // names have no address). Other sites on a shared address keep theirs.
+      .then((keys) => Promise.all(keys
+        .filter((k) => k !== CACHE_NAME && k.startsWith('sdc-') && (k.endsWith(`:${self.registration.scope}`) || !k.includes(':')))
+        .map((k) => caches.delete(k))))
       .then(() => self.clients.claim()),
   );
+});
+
+/**
+ * The same response, marked so the browser asks this worker again next time
+ * instead of reusing a copy it kept in memory (which could be an old version).
+ * @param {Response} res
+ */
+function reuseNever(res) {
+  const headers = new Headers(res.headers);
+  headers.set('Cache-Control', 'no-cache');
+  return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
+}
+
+/** The copy of a file saved on this device, if there is one. @param {Request} req */
+async function fromDevice(req) {
+  const cached = (await caches.match(req, { ignoreSearch: true }))
+    || (req.mode === 'navigate' ? await caches.match('index.html') : undefined);
+  return cached ? reuseNever(cached) : undefined;
+}
+
+// The page asks which version this worker serves, to tell whether an update
+// that just took over is newer than the page itself.
+self.addEventListener('message', (event) => {
+  if (event.data === 'blue-star-build' && event.ports[0]) event.ports[0].postMessage(BUILD);
 });
 
 self.addEventListener('fetch', (event) => {
@@ -93,21 +142,47 @@ self.addEventListener('fetch', (event) => {
   if (url.pathname.includes('/tests/') || url.pathname.includes('/docs/')) return;
 
   event.respondWith((async () => {
+    // Published: answer from this worker's own saved version, so the app never
+    // runs a mix of old and new files (say, on weak Wi-Fi right after a
+    // publish). The new version is downloaded whole in the background.
+    if (BUILD !== 'dev') {
+      const own = await caches.open(CACHE_NAME);
+      const saved = (await own.match(req, { ignoreSearch: true }))
+        || (req.mode === 'navigate' ? await own.match('index.html') : undefined);
+      if (saved) return reuseNever(saved);
+    }
+    let res;
     try {
-      const res = await fetch(req);
-      if (res.ok && res.type === 'basic') {
-        const cache = await caches.open(CACHE);
-        cache.put(req, res.clone());
-      }
-      return res;
+      // Ask the web host whether each file changed; that downloads nothing
+      // when it has not. Hosts such as GitHub Pages let browsers reuse files
+      // for ten minutes, which right after an update could mix old and new
+      // files and stop the app from starting.
+      res = await fetch(req, { cache: 'no-cache' });
     } catch (err) {
-      const cached = await caches.match(req, { ignoreSearch: true });
-      if (cached) return cached;
-      if (req.mode === 'navigate') {
-        const shell = await caches.match('index.html');
-        if (shell) return shell;
-      }
+      const saved = await fromDevice(req);
+      if (saved) return saved;
       throw err;
     }
+    if (res.status === 200 && res.type === 'basic') {
+      const cache = await caches.open(CACHE_NAME);
+      // A published version keeps exactly the files its worker installed, so
+      // the copy on the device is always one whole version, even after a
+      // load that lost its connection halfway. The next version arrives
+      // whole, with its own worker. A local copy (BUILD 'dev') keeps the
+      // newest of each file instead.
+      if (BUILD === 'dev' || !(await cache.match(req, { ignoreSearch: true }))) {
+        cache.put(req, res.clone()).catch(() => {});
+      }
+      return reuseNever(res);
+    }
+    // The host answered with an error (the site is down, turned off, or has
+    // moved): open the copy on this device, so its information can still be
+    // used and exported.
+    if (res.status === 404 || res.status >= 500) return (await fromDevice(req)) || res;
+    // A request to this site that came back redirected, or from another site,
+    // means the site has moved (say, to a new address): keep opening the copy
+    // on this device, where its information is.
+    if (res.type !== 'basic') return (await fromDevice(req)) || res;
+    return res;
   })());
 });

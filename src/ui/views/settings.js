@@ -17,6 +17,7 @@ import { showRecoveryCode } from './login.js';
 import { changePasswordDialog } from './profile.js';
 import { emailReady } from '../../lib/email.js';
 import { activeTextScale, applyDisplaySettings, nearestTextSize, TEXT_SCALE_PRESETS } from '../display.js';
+import { installCard, pageBuild } from '../install.js';
 
 /** Saves a Blob as a file download. @param {Blob} blob @param {string} name */
 export function downloadBlob(blob, name) {
@@ -336,8 +337,8 @@ export async function settingsView(ctx) {
 
   const aboutCard = h('section', { class: 'card settings-section', 'aria-labelledby': 'about-h' },
     h('h2', { id: 'about-h' }, 'About'),
-    h('p', null, `Blue Star, version ${app.version}.`),
-    h('p', null, 'Privacy: accounts live only on this device. The app has no tracking and no server. Nothing leaves this device unless a teacher exports it. YouTube or Vimeo videos load from those sites only when you press play.'),
+    h('p', null, `Blue Star, version ${app.version}${pageBuild() === 'dev' ? '' : ` (build ${pageBuild()})`}.`),
+    h('p', null, 'Privacy: accounts live only on this device. The app has no tracking and no server of its own: its web address only delivers the app, and nothing you enter is sent there. Nothing leaves this device unless a teacher exports it. YouTube or Vimeo videos load from those sites only when you press play.'),
     h('p', { class: 'muted small' }, 'Sample training content is general guidance, not professional advice. Work with a qualified service dog trainer.'),
   );
 
@@ -402,7 +403,7 @@ export async function settingsView(ctx) {
       pageHeader({ title: 'Settings' }),
       h('div', { class: 'grid-2' },
         h('div', { class: 'stack' }, displayCard),
-        h('div', { class: 'stack' }, accountCard, aboutCard),
+        h('div', { class: 'stack' }, accountCard, installCard(), aboutCard),
       ),
     );
   }
@@ -410,7 +411,7 @@ export async function settingsView(ctx) {
     pageHeader({ title: 'Settings' }),
     h('div', { class: 'grid-2' },
       h('div', { class: 'stack' }, dogsCard, displayCard, contentCard),
-      h('div', { class: 'stack' }, accountCard, emailCard, backupCard, dangerCard, aboutCard),
+      h('div', { class: 'stack' }, accountCard, installCard(), emailCard, backupCard, dangerCard, aboutCard),
     ),
   );
 }

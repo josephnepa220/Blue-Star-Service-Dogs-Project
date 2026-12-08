@@ -3011,11 +3011,171 @@ describe("Blue Star's notes", () => {
   });
 });
 
+describe('install the app', () => {
+  const DB4 = `sdc-e2e-install-${RUN}`;
+  const JOE = { role: 'teacher', name: 'Joe Blue', username: 'joe blue', pin: '124356', password: '124356' };
+  const JESSIA = { role: 'student', name: 'Jessia Blue', username: 'jessia blue', pin: '8569' };
+  const HIDE_KEY = 'bs-install-hidden-until';
+  const panel = () => $('main .install-slot');
+  const mode = () => $('main [data-install-mode]')?.dataset.installMode;
+  /** A stand-in for the event Chrome, Edge, and Android send when the app can be installed. */
+  function offerInstall(outcome = 'accepted') {
+    const ev = new (win().Event)('beforeinstallprompt', { cancelable: true });
+    ev.prompted = 0;
+    ev.prompt = async () => { ev.prompted++; };
+    ev.userChoice = Promise.resolve({ outcome, platform: 'web' });
+    win().dispatchEvent(ev);
+    return ev;
+  }
+  state.installDb = DB4;
+
+  test('the first sign-in screen offers to install, with steps for this browser', async () => {
+    await loadApp('/login', DB4, '&demo=1');
+    win().localStorage.removeItem(HIDE_KEY);
+    await go('/login');
+    assert.equal(h1(), 'Welcome to Blue Star Service Dogs');
+    assert.ok(panel() && !panel().hidden, 'the install panel shows');
+    assert.equal(text($('#install-panel-h')), 'Add Blue Star to this device');
+    assert.equal(mode(), 'other', 'this test browser has no install window, so it gets steps');
+    assert.deepEqual(audit(), [], 'labels, one heading, and touch targets');
+    byText('main button', 'Show me how').click();
+    const dialog = await waitFor(() => $('dialog.install-dialog[open]'), { message: 'the steps dialog' });
+    assert.match(text(dialog), /Install Blue Star.*Chrome, Edge, or Safari/);
+    byText('button', 'Done', dialog).click();
+    await waitFor(() => !$('dialog.install-dialog'), { message: 'the dialog to close' });
+    // The browser becomes ready to install while the steps are open: when they
+    // close, focus is on the new Install button, not the top of the page.
+    const how = byText('main button', 'Show me how');
+    how.focus();
+    how.click();
+    const again = await waitFor(() => $('dialog.install-dialog[open]'), { message: 'the steps dialog again' });
+    offerInstall('dismissed');
+    await waitFor(() => mode() === 'prompt', { message: 'the Install button behind the dialog' });
+    byText('button', 'Done', again).click();
+    await waitFor(() => !$('dialog.install-dialog'), { message: 'the dialog to close' });
+    await waitFor(() => doc().activeElement?.getAttribute('data-action') === 'install', { message: 'focus on the new Install button' });
+  });
+
+  test('Not now hides the panel on this device for 30 days', async () => {
+    const before = Date.now();
+    const notNow = byText('main button', 'Not now');
+    notNow.focus();
+    notNow.click();
+    await waitFor(() => panel().hidden, { message: 'the panel to hide' });
+    assert.ok(doc().activeElement?.matches('main h1'), 'keyboard focus moves to the page heading, not the top of the page');
+    const until = Number(win().localStorage.getItem(HIDE_KEY));
+    assert.ok(until >= before + 29.9 * 86400000 && until <= Date.now() + 30.1 * 86400000, 'about 30 days');
+    await go('/login?as=teacher');
+    await go('/login');
+    assert.ok(panel().hidden, 'still hidden on the next visit');
+    win().localStorage.removeItem(HIDE_KEY);
+    await go('/login');
+    assert.ok(!panel().hidden, 'back after the 30 days');
+  });
+
+  test("when the browser can install, the button opens the browser's own install window", async () => {
+    const ev = offerInstall('accepted');
+    assert.ok(ev.defaultPrevented, 'the browser keeps its prompt for the button');
+    await waitFor(() => mode() === 'prompt', { message: 'the Install button' });
+    const button = byText('main button', 'Install Blue Star');
+    button.focus();
+    button.click();
+    await waitFor(() => ev.prompted === 1, { message: 'the install window' });
+    await waitFor(() => mode() === 'other', { message: 'the button to go after one use' });
+    assert.equal(text(doc().activeElement), 'Show me how', 'keyboard focus stays in the panel');
+    win().dispatchEvent(new (win().Event)('appinstalled'));
+    await waitFor(() => text(doc().getElementById('toasts')).includes('Blue Star is installed'), { message: 'the installed message' });
+    await waitFor(() => panel().hidden, { message: 'the panel to go once installed' });
+  });
+
+  test('saying no in the install window leaves a way back', async () => {
+    offerInstall('dismissed');
+    await waitFor(() => mode() === 'prompt', { message: 'the Install button' });
+    byText('main button', 'Install Blue Star').click();
+    await waitFor(() => text(doc().getElementById('toasts')).includes('You can install it any time from Settings'), { message: 'the not-installed message' });
+  });
+
+  test('teachers and students find Install the app in Settings', async () => {
+    await signIn(JOE, { expectPath: '/welcome' });
+    setValue(control("Your dog's name"), 'Rex');
+    setChecked($('input[name="starter"]'), false);
+    await rendered(() => $('main form').requestSubmit(), '/');
+    await go('/settings');
+    let card = $('main [data-section="install"]');
+    assert.ok(card, 'teacher sees the card');
+    assert.equal(text($('h2', card)), 'Install the app');
+    assert.match(text(card), /opens full screen from its own star icon/);
+    assert.ok($('[data-install-steps="other"]', card), 'with the steps for this browser');
+    offerInstall('dismissed');
+    const settingsInstall = await waitFor(() => $('main [data-section="install"] [data-action="install"]'), { message: 'the Install button in Settings' });
+    settingsInstall.focus();
+    settingsInstall.click();
+    await waitFor(() => !$('main [data-section="install"] [data-action="install"]'), { message: 'the button to go after one use' });
+    assert.equal(doc().activeElement?.id, 'install-h', 'focus stays on the Install the app card');
+    await waitFor(() => text(doc().getElementById('toasts')).includes('You can install it any time from Settings'), { message: 'the not-installed message' });
+    await signOut();
+    await signIn(JESSIA);
+    await go('/settings');
+    card = $('main [data-section="install"]');
+    assert.ok(card, 'student sees the card');
+    assert.deepEqual(audit(), [], 'Settings still passes the accessibility checks');
+  });
+
+  test('the installed app says so, and the sign-in screen stops offering', async () => {
+    Object.defineProperty(win().navigator, 'standalone', { value: true, configurable: true });
+    try {
+      await go('/settings');
+      assert.equal(mode(), 'installed');
+      assert.match(text($('main [data-section="install"]')), /You are using the installed Blue Star app/);
+      await signOut();
+      assert.ok(!$('main [data-install-mode]') && panel().hidden, 'no install panel when already installed');
+    } finally {
+      delete win().navigator.standalone;
+    }
+  });
+});
+
+describe("inside another site's page", () => {
+  test('shows an Open Blue Star card instead of the app, and opens no storage', async () => {
+    const db = `sdc-e2e-embedded-${RUN}`;
+    await new Promise((resolve) => {
+      frame.onload = resolve;
+      frame.src = `../index.html?db=${db}&embedded=1&load=${++loads}#/calendar`;
+    });
+    const card = await waitFor(() => $('main .embedded-card'), { message: 'the Open Blue Star card' });
+    assert.equal(text($('h1', card)), 'Blue Star');
+    const open = /** @type {HTMLButtonElement} */ ($('[data-action="open-app"]', card));
+    assert.equal(text(open), 'Open Blue Star');
+    const address = new URL('../index.html', location.href).href;
+    assert.equal(text($('.embedded-url', card)), address, 'the address people install from, without test or screen parts');
+    assert.ok(doc().body.classList.contains('no-nav'), 'no menu');
+    assert.equal(win().__sdcApp, undefined, 'the app did not start');
+    const names = (await indexedDB.databases()).map((d) => d.name);
+    assert.ok(!names.includes(db), 'no storage was opened in the box');
+
+    const opened = [];
+    win().open = (url, target) => { opened.push([url, target]); return {}; };
+    open.click();
+    assert.deepEqual(opened, [[address, '_blank']], 'the button opens the app in a new tab');
+    assert.equal(text($('.embedded-status', card)), '', 'no warning when the tab opened');
+
+    for (const width of [320, 1024]) {
+      frame.style.width = `${width}px`;
+      await sleep(50);
+      const d = doc().documentElement;
+      assert.ok(d.scrollWidth <= d.clientWidth + 1, `nothing runs off the side at ${width}px`);
+      const r = open.getBoundingClientRect();
+      assert.ok(r.width > 0 && r.height >= 44, `the button is easy to tap at ${width}px (${Math.round(r.height)}px tall)`);
+    }
+    frame.style.width = '1024px';
+  });
+});
+
 // ---------------------------------------------------------------------------
 
 const results = await run(document.getElementById('out'), { title: 'End-to-end tests', timeoutMs: 60000 });
 // Clean up the temporary databases.
 frame.src = 'about:blank';
 await sleep(100);
-for (const name of [DB, DB2, DB3]) indexedDB.deleteDatabase(name);
+for (const name of [DB, DB2, DB3, state.installDb]) if (name) indexedDB.deleteDatabase(name);
 results.cleanedUp = true;

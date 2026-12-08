@@ -37,7 +37,7 @@ Tests run in the browser with no installed tooling. Each test uses a throwaway I
 | FR-25/26 export and import | Integration "export → import round trip (replace and merge)", "invalid import changes nothing"; E2E "export downloads a valid file" |
 | FR-27 delete all | Integration "delete all clears stores" |
 | Validation | E2E "invalid task form shows errors"; unit validation tests |
-| Responsive | E2E "no horizontal overflow at 375/768/1024/1280 px" on every main screen |
+| Responsive | E2E "no horizontal overflow at 375, 768, 1024, and 1280 px" on every main screen |
 | Accessibility | E2E "every control has an accessible name, one h1 per screen" |
 
 ## Required scenarios from the build brief

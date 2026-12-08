@@ -29,8 +29,10 @@ import { commandFormView } from './ui/views/commandForm.js';
 import { progressView, studentProgressView, dogOverviewView } from './ui/views/progress.js';
 import { settingsView } from './ui/views/settings.js';
 import { dogFormView } from './ui/views/dogForm.js';
+import { watchForUpdates } from './ui/install.js';
+import { isEmbedded, showEmbedded } from './ui/embedded.js';
 
-export const APP_VERSION = '1.4.3';
+export const APP_VERSION = '1.5.0';
 
 const params = new URLSearchParams(location.search);
 // ?db=<name> uses a separate database. Automated tests rely on this.
@@ -38,6 +40,10 @@ const dbName = params.get('db') || 'sdc';
 const testMode = params.has('db');
 // A new device gets the demo accounts (see data/demo.js). Tests ask for them with ?demo=1.
 const demoAccounts = !testMode || params.get('demo') === '1';
+// Inside another site's page (say, a box on Blue Star's Wix website) the app
+// does not start: it shows an "Open Blue Star" button (see ui/embedded.js).
+// ?embedded=1 shows that card anywhere; the tests use it.
+const embedded = params.get('embedded') === '1' || isEmbedded();
 
 function registerRoutes() {
   addRoute('/', dashboardView);
@@ -95,17 +101,39 @@ function showFatal(err) {
   if (!main) return;
   document.body.classList.add('no-nav');
   clear(main);
+  // On a first visit nothing is saved on the device yet: start saving now, so
+  // Reload (and the next start) can open a fix once it is published, instead
+  // of the browser's own copy of this version's scripts.
+  try { registerWorker()?.catch(() => {}); } catch { /* not allowed here */ }
   main.appendChild(
     h('section', { class: 'fatal card' },
       h('h1', null, 'The app could not start'),
       h('p', null, err && err.message ? err.message : String(err)),
       h('p', null, 'If you are in a private or incognito window, open the app in a normal window. Otherwise, try reloading.'),
-      h('button', { type: 'button', class: 'btn btn-primary', onClick: () => location.reload() }, 'Reload'),
+      // Asks the web host for a newer version first (for up to 4 seconds), so
+      // a fix that is already published is opened (src/boot.js reloads when
+      // it arrives).
+      h('button', {
+        type: 'button', class: 'btn btn-primary', 'data-action': 'reload-start',
+        onClick: () => {
+          let done = false;
+          const reload = () => { if (!done) { done = true; location.reload(); } };
+          setTimeout(reload, 4000);
+          Promise.resolve(navigator.serviceWorker?.getRegistration?.())
+            .then((r) => r?.update()).catch(() => {}).finally(reload);
+        },
+      }, 'Reload'),
     ),
   );
 }
 
 async function boot() {
+  if (embedded) {
+    // No storage and no offline support here: they would belong to the other
+    // site's page, apart from the app's own (see ui/embedded.js).
+    showEmbedded();
+    return;
+  }
   document.getElementById('skip-link')?.addEventListener('click', () => document.getElementById('main')?.focus());
 
   const db = await openDatabase(dbName);
@@ -304,11 +332,20 @@ async function boot() {
 
   if (!testMode) {
     try { await navigator.storage?.persist?.(); } catch { /* not supported */ }
-    const secure = location.protocol === 'https:' || ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
-    if ('serviceWorker' in navigator && secure) {
-      navigator.serviceWorker.register('sw.js').catch((e) => console.warn('Offline support unavailable:', e));
-    }
+    // Also shows "A new version is ready" after an update to the hosted site.
+    const registering = registerWorker();
+    if (registering) watchForUpdates(registering);
   }
+}
+
+/**
+ * Starts offline support, which browsers allow on https and on this computer
+ * (not in the tests). @returns {Promise<ServiceWorkerRegistration>|null}
+ */
+function registerWorker() {
+  const secure = location.protocol === 'https:' || ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
+  if (testMode || !secure || !('serviceWorker' in navigator)) return null;
+  return navigator.serviceWorker.register('sw.js');
 }
 
 boot().catch(showFatal);

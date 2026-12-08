@@ -1,0 +1,133 @@
+# Tests Blue Star and publishes it as a website that installs like an app.
+#
+# Every pull request and every change to main runs the tests. A change to main
+# is published to GitHub Pages only when every test passes, so a broken change
+# never reaches the tablets, and only while it is the newest change on main,
+# so the website never goes back to an older version. One-time setup (repository owner): Settings >
+# Pages > Build and deployment > Source: GitHub Actions. See docs/HOSTING.md.
+name: Test and publish
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Test
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          # The whole history, so the check below can read every commit this
+          # run adds, not only the last one.
+          fetch-depth: 0
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+      - name: Check the files and that nothing private would be published
+        env:
+          # The commit before the ones this run adds: the pull request's base,
+          # or main as it was before this push. The check reads every commit
+          # after it, so a private file added and deleted again is still found.
+          GUARD_SINCE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+        run: node tools/build-site.mjs --check
+      - name: Test the publish guard on made-up private files
+        run: node tools/test-guard.mjs
+      - name: Install the test browser
+        run: |
+          npm install --no-save --no-audit --no-fund playwright@1.63.0
+          npx playwright install --with-deps chromium
+      - name: Unit tests, end-to-end tests, and install checks
+        run: node tools/test-browser.mjs
+
+  # The tests of quick pushes run side by side, and an older one can finish
+  # last (or an old run can be re-run). It must not replace the newer version
+  # on the website, nor take the newer one's place in the publish queue
+  # (GitHub cancels a publish that waits behind a later one): only the newest
+  # commit on main goes on to publish, and a newer commit's own run publishes
+  # it once its tests pass. If GitHub cannot answer, nothing is published.
+  newest:
+    name: Check that this is still the newest commit on main
+    needs: test
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      publish: ${{ steps.newest.outputs.publish }}
+    steps:
+      - name: Ask GitHub for the newest commit on main
+        id: newest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tip="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)"
+          if [ -z "$tip" ]; then echo "::error::Could not read the newest commit on main."; exit 1; fi
+          if [ "$tip" = "$GITHUB_SHA" ]; then
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Not published: main has a newer commit (${tip:0:7}), and its own run publishes it once its tests pass."
+          fi
+
+  publish:
+    name: Publish
+    needs: [test, newest]
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && needs.newest.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # One publish at a time. Only here, not for the tests: every push's test
+    # run must check its own commits, and GitHub cancels a run that waits
+    # behind a newer one in the same group.
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      # Once more, now that it is this run's turn: publishes run one at a
+      # time, so nothing newer can slip in after this check.
+      - name: Check again that this is still the newest commit on main
+        id: newest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tip="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)"
+          if [ -z "$tip" ]; then echo "::error::Could not read the newest commit on main."; exit 1; fi
+          if [ "$tip" = "$GITHUB_SHA" ]; then
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Not published: main has a newer commit (${tip:0:7}), and its own run publishes it once its tests pass."
+          fi
+      - if: steps.newest.outputs.publish == 'true'
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - if: steps.newest.outputs.publish == 'true'
+        uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+      - name: Build the website (app files only)
+        if: steps.newest.outputs.publish == 'true'
+        run: node tools/build-site.mjs --out _site --build "$(git rev-parse --short HEAD)"
+      - if: steps.newest.outputs.publish == 'true'
+        uses: actions/configure-pages@v5
+      - if: steps.newest.outputs.publish == 'true'
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: _site
+      - id: deployment
+        if: steps.newest.outputs.publish == 'true'
+        uses: actions/deploy-pages@v5

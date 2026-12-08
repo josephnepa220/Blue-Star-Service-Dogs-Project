@@ -848,6 +848,24 @@ a.mini-day:hover { background: var(--surface-2); }
 .boot { padding: 40px 16px; text-align: center; color: var(--muted); }
 .fatal { max-width: 640px; margin: 10vh auto; padding: 24px; }
 
+/* ---------- Inside another site's page (src/ui/embedded.js) ---------- */
+
+body.embedded .content { margin: 0; padding: 0; }
+body.embedded main { min-height: 100vh; display: grid; place-items: center; padding: 12px; }
+.embedded-card { width: 100%; max-width: 440px; margin: 0; text-align: center; }
+.embedded-icon { display: block; width: 72px; height: 72px; margin: 0 auto 8px; }
+.embedded-card h1 { margin: 0 0 8px; }
+.embedded-lead { margin: 0 0 16px; }
+.embedded-open { width: 100%; justify-content: center; }
+.embedded-status { margin: 12px 0 0; color: var(--danger-text); font-weight: 600; }
+.embedded-status:empty { display: none; }
+.embedded-note, .embedded-address { margin: 12px 0 0; color: var(--muted); font-size: 0.95rem; }
+.embedded-url { color: var(--text); font-weight: 600; overflow-wrap: anywhere; user-select: all; }
+@media (max-height: 360px) {
+  .embedded-icon { width: 48px; height: 48px; }
+  .embedded-note { display: none; }
+}
+
 @media (prefers-reduced-motion: no-preference) {
   .btn, .chip span, .check, .filter-chip, .day-cell, .segmented a, .nav-link, .input { transition: background-color 0.15s, border-color 0.15s, color 0.15s; }
 }
@@ -1129,3 +1147,18 @@ details[open] > summary::before { transform: rotate(90deg); }
 .dog-switch .picker-compact { flex: 0 1 auto; min-width: 0; }
 .dog-switch .picker-trigger { min-width: 0; }
 .dog-switch select.input-compact { min-width: 0; max-width: 100%; text-overflow: ellipsis; }
+
+/* ---------- Install the app ---------- */
+
+.noscript { padding: 24px; font-family: sans-serif; }
+.install-slot[hidden] { display: none; }
+.install-panel {
+  margin-top: 20px; padding: 16px; border: 1px solid var(--border); border-radius: var(--radius);
+  background: var(--surface); box-shadow: var(--shadow);
+}
+.install-panel h2 { font-size: 1.1rem; margin: 0 0 4px; }
+.install-panel p { margin: 0 0 12px; }
+.install-steps { margin: 8px 0 12px; padding-left: 1.4em; }
+.install-steps li { margin-bottom: 8px; overflow-wrap: break-word; }
+.install-steps .icon { width: 1.2em; height: 1.2em; vertical-align: -0.2em; color: var(--accent); }
+[data-install-mode='installed'] p > .icon, [data-install-mode='just-installed'] p > .icon { width: 1.2em; height: 1.2em; vertical-align: -0.2em; color: var(--success); }

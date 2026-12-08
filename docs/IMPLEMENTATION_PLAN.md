@@ -30,5 +30,5 @@ Each milestone is small and verifiable. Status is updated as work lands.
 
 ## Not done in this build
 
-- Public hosting (needed for offline use and "Add to Home Screen" on a tablet). Needs the owner's permission. See DECISIONS.md, D1.
+- Public hosting: done in 1.5.0 (GitHub Pages, installs like an app). See DECISIONS.md, D24, and HOSTING.md.
 - The `-Lan` tablet mode was not run here, because it triggers a Windows Firewall prompt on this computer.

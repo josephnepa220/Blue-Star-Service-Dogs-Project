@@ -18,6 +18,7 @@ import { openDialog } from '../dialog.js';
 import { restoreBackupFile } from '../importFlow.js';
 import { safeNext } from '../router.js';
 import { MIN_PASSWORD } from '../../lib/validate.js';
+import { installPanel } from '../install.js';
 
 /** @param {string} title @param {any[]} children */
 function authPage(title, ...children) {
@@ -102,6 +103,7 @@ export async function loginView(ctx) {
       ),
       h('p', { class: 'muted small', style: { marginTop: '16px' } },
         'Accounts and everything you enter stay on this device. Sign out when you finish on a shared tablet.'),
+      installPanel(),
     );
   }
 
