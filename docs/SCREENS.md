@@ -144,8 +144,8 @@ Teachers get a Student drop-down (All students, then each active student; kept i
 - **Training totals and History** count only what that student logged: their practice and the care days they marked. A student can switch the history to Everyone to see everything they may see.
 
 ## S11 Settings
-- **Dogs:** list, add, edit, archive, restore.
-- **Display:** text size (Extra small, Small, Normal, Large, Extra large), theme, first day of week, time format (12-hour, or military 24-hour).
+- **Dogs:** list (each dog with its owners: the people with it on their profile), add, edit (shows the owners, each linked to their profile), archive, restore.
+- **Display:** text size as a 0% to 100% slider with A− and A+ buttons (5% steps; 50% is Normal), then quick sizes (Extra small, Small, Normal, Large, Extra large), theme, first day of week, time format (12-hour, or military 24-hour).
 - **Training content:** show sample content, import content pack, restore sample commands (also brings back samples deleted earlier, which otherwise stay deleted when the sample pack is updated).
 - **Backup:** last export date, storage used, Export my data, Import a backup.
 - **Danger zone:** Delete all data (type DELETE).

@@ -10,7 +10,7 @@ import { categoryLabel, countProgress, resultLabel, CARE_ITEMS, careItemCovers }
 import { preventionStatus, doseDate, PREVENTION_LOOKAHEAD_DAYS, PREVENTION_MAX_LOOKBACK_DAYS } from '../../lib/prevention.js';
 import { icon } from '../icons.js';
 import { taskList } from '../taskRow.js';
-import { progressBar, objectUrl, emptyState, progressStats } from '../common.js';
+import { progressBar, objectUrl, emptyState, progressStats, dogOwners, ownerText, joinNames as joinList } from '../common.js';
 
 function greeting() {
   const hr = new Date().getHours();
@@ -82,6 +82,17 @@ export async function dashboardView(ctx) {
     const prev = lastPracticed.get(s.commandId);
     if (!prev || s.practicedOn > prev) lastPracticed.set(s.commandId, s.practicedOn);
   }
+
+  const owners = dogOwners(app, dog.id);
+  const onlyMine = owners.length === 1 && owners[0].id === user.id;
+  const ownerLine = owners.length && !onlyMine
+    ? h('p', { class: 'muted', 'data-home-owner': '', style: { margin: '2px 0 0' } }, ownerText(app, dog.id))
+    : !owners.length && teacher
+      ? h('p', { class: 'muted small', 'data-home-owner': '', style: { margin: '2px 0 0' } }, `No owner chosen for ${dog.name} yet. `,
+          h('a', { href: '#/people' }, 'Choose on Students'))
+      : !teacher && !(Array.isArray(user.dogIds) && user.dogIds.some((/** @type {string} */ id) => app.dogs.some((/** @type {any} */ d) => d.id === id)))
+        ? h('p', { class: 'muted small', 'data-home-owner': '', style: { margin: '2px 0 0' } }, 'No dog is on your profile yet. Ask your teacher to add yours.')
+        : null;
 
   const photo = dog.photo instanceof Blob
     ? h('img', { class: 'dog-photo', src: objectUrl(dog.photo, ctx.onCleanup), alt: `Photo of ${dog.name}` })
@@ -280,8 +291,12 @@ export async function dashboardView(ctx) {
               // Same rule as their calendar: tasks for them plus tasks for everyone.
               const theirs = todayOcc.filter((/** @type {any} */ o) => !o.assigneeId || o.assigneeId === s.id);
               const theirDone = theirs.filter((/** @type {any} */ o) => o.status !== 'pending').length;
+              // The dogs on their profile, so the teacher sees whose dog is whose.
+              const theirDogs = app.dogs.filter((/** @type {any} */ d) => Array.isArray(s.dogIds) && s.dogIds.includes(d.id)).map((/** @type {any} */ d) => d.name);
               return h('li', null,
-                h('a', { href: `#/calendar?view=day&date=${t}&student=${encodeURIComponent(s.id)}` }, s.name),
+                h('span', { class: 'student-today' },
+                  h('a', { href: `#/calendar?view=day&date=${t}&student=${encodeURIComponent(s.id)}` }, s.name),
+                  theirDogs.length ? h('span', { class: 'muted', 'data-student-dogs': '' }, `with ${joinList(theirDogs)}`) : null),
                 h('span', { class: 'muted' }, theirs.length ? `${theirDone} of ${theirs.length} tasks done` : 'No tasks for them today'),
               );
             }))
@@ -294,10 +309,13 @@ export async function dashboardView(ctx) {
       photo,
       h('div', null,
         h('p', { class: 'eyebrow' }, `${greeting()} · ${formatDateLong(t)}`),
-        // The person's own name, then the dog they are working with under it.
+        // The person's own name, then the dog they are working with under it,
+        // then whose dog it is when that is not just the person signed in
+        // (a teacher looking at a student's dog, or a shared dog).
         h('h1', null, user.name),
         h('p', { 'data-home-dog': '', style: { display: 'flex', alignItems: 'center', gap: '6px', margin: '4px 0 0', fontWeight: '600' } },
           icon('paw'), h('span', null, dog.name)),
+        ownerLine,
       ),
     ),
     backupBanner,

@@ -4,7 +4,7 @@
 import { h, clear } from '../lib/dom.js';
 import { icon } from './icons.js';
 import { roleLabel } from '../lib/validate.js';
-import { avatar } from './common.js';
+import { avatar, dogLabel } from './common.js';
 
 /** @typedef {{href:string, label:string, icon:string, match:(p:string)=>boolean, teacherOnly?:boolean}} NavItem */
 /** @type {NavItem[]} */
@@ -81,7 +81,7 @@ export function updateShell(app) {
               const again = /** @type {HTMLElement|null} */ (document.querySelector('#dog-switcher .picker-trigger, #dog-switcher select'));
               again?.focus({ preventScroll: true });
             },
-          }, app.dogs.map((/** @type {any} */ d) => h('option', { value: d.id }, d.name))),
+          }, app.dogs.map((/** @type {any} */ d) => h('option', { value: d.id }, dogLabel(app, d)))),
         ),
       );
     }

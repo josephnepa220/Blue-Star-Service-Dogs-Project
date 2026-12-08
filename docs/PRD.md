@@ -88,7 +88,7 @@ IDs (FR-x) are referenced by the test plan. **MVP** = must ship. **Opt** = ship 
 - **FR-23 (MVP, simple)** Filter by date range and type. Show completions, skips, training sessions, care completion rate per category, and command status counts. Teachers can pick one student to see the commands that student is working on (with levels), their notes and homework comments, and everything they logged. Students see the same for themselves. Renaming a task never rewrites past records.
 
 ### 4.8 Settings and data
-- **FR-24 (MVP)** Text size (Extra small, Small, Normal, Large, Extra large; smaller sizes keep tap targets at 44 px and typing fields at 16 px), theme (System, Light, Dark), first day of week, time format (12-hour or military 24-hour, used by every time shown and every time picker), show or hide sample content.
+- **FR-24 (MVP)** Text size (a 0% to 100% slider, 50% Normal, and Extra small, Small, Normal, Large, Extra large; smaller sizes keep tap targets at 44 px and typing fields at 16 px), theme (System, Light, Dark), first day of week, time format (12-hour or military 24-hour, used by every time shown and every time picker), show or hide sample content.
 - **FR-24a** Drop-downs, date boxes and time boxes open app-drawn panels (a list, a month calendar, hour and minute grids) that match the theme, work by touch and keyboard, and open above the bottom bar. Browsers without the Popover API keep their own controls.
 - **FR-25 (MVP)** Export everything as one JSON file, including stored videos and photos when the total is under 100 MB.
 - **FR-26 (MVP)** Import with "Replace everything" or "Merge", after a summary and confirmation. Invalid files change nothing.

@@ -1205,8 +1205,8 @@ describe('backup and settings', () => {
     pickRadio('textSize', 'normal');
     await waitFor(() => doc().documentElement.dataset.textSize === 'normal', { message: 'text size reset' });
 
-    // The 0 to 100 slider: 0 is 12px, 50 is Normal, 100 is 26px, and it is saved.
-    const slider = control('Fine-tune text size');
+    // The 0% to 100% slider: 0% is 12px, 50% is Normal, 100% is 26px, and it is saved.
+    const slider = control('Text size (0% to 100%)');
     assert.equal(slider.value, '50', 'Normal sits at 50');
     setValue(slider, '0');
     await waitFor(() => px() === 12, { message: `slider 0 gives 12px, got ${px()}` });
@@ -1216,14 +1216,14 @@ describe('backup and settings', () => {
     await waitFor(async () => (await app().repo.getSettings()).textScale === 100, { message: 'slider saved' });
     await loadApp('/settings');
     assert.equal(px(), 26, 'slider size persists');
-    assert.equal(control('Fine-tune text size').value, '100');
+    assert.equal(control('Text size (0% to 100%)').value, '100');
     // 26px is not one of the named sizes, so none of them is ticked, and
     // tapping one applies that size and ends the slider size.
     assert.ok(![...doc().querySelectorAll('input[name="textSize"]')].some((r) => r.checked), 'no named size is ticked between sizes');
     pickRadio('textSize', 'xlarge');
     await waitFor(() => Math.abs(px() - 23.4) < 0.05, { message: `Extra large after the slider gives 23.4px, got ${px()}` });
     await waitFor(async () => (await app().repo.getSettings()).textScale === null, { message: 'the slider size is cleared' });
-    assert.equal(control('Fine-tune text size').value, '84', 'the slider moves to Extra large');
+    assert.equal(control('Text size (0% to 100%)').value, '84', 'the slider moves to Extra large');
     // A slider value left over from elsewhere (a backup, or a size picked on an
     // older version) never overrides the named size the device has.
     await app().repo.updateSettings({ textSize: 'large', textScale: 5 });
@@ -1232,7 +1232,32 @@ describe('backup and settings', () => {
     assert.ok($('input[name="textSize"][value="large"]').checked, 'Large is ticked and in effect');
     pickRadio('textSize', 'normal');
     await waitFor(() => px() === 18, { message: 'a named size replaces the slider size' });
-    assert.equal(control('Fine-tune text size').value, '50');
+    assert.equal(control('Text size (0% to 100%)').value, '50');
+
+    // It reads as a percentage, and A- and A+ move it 5% at a time.
+    assert.equal(text($('[data-text-scale-value]')), '50%');
+    assert.equal(control('Text size (0% to 100%)').getAttribute('aria-valuetext'), '50% (Normal)', 'screen readers hear the percent and the named size');
+    $('[data-text-scale-step="5"]').click();
+    await waitFor(() => text($('[data-text-scale-value]')) === '55%' && Math.abs(px() - 18.8) < 0.05, { message: `A+ gives 55%, 18.8px, got ${text($('[data-text-scale-value]'))} ${px()}` });
+    assert.equal(control('Text size (0% to 100%)').value, '55');
+    await waitFor(async () => (await app().repo.getSettings()).textScale === 55, { message: 'A+ saved' });
+    assert.ok(![...doc().querySelectorAll('input[name="textSize"]')].some((r) => r.checked), 'no quick size is ticked at 55%');
+    $('[data-text-scale-step="-5"]').click();
+    $('[data-text-scale-step="-5"]').click();
+    await waitFor(() => text($('[data-text-scale-value]')) === '45%' && Math.abs(px() - 17.4) < 0.05, { message: `A- twice gives 45%, 17.4px, got ${px()}` });
+    await waitFor(async () => (await app().repo.getSettings()).textScale === 45, { message: 'A- saved once it stops' });
+    setValue(control('Text size (0% to 100%)'), '0');
+    await waitFor(() => $('[data-text-scale-step="-5"]').getAttribute('aria-disabled') === 'true' && px() === 12, { message: 'A- is off at 0%' });
+    assert.equal($('[data-text-scale-step="5"]').getAttribute('aria-disabled'), 'false');
+    $('[data-text-scale-step="-5"]').click();
+    await sleep(50);
+    assert.equal(control('Text size (0% to 100%)').value, '0', 'A- at 0% does nothing');
+    for (const b of $$('[data-text-scale-step]')) {
+      const r = b.getBoundingClientRect();
+      assert.ok(r.width >= 44 && r.height >= 44, `A- and A+ are big enough to tap: ${Math.round(r.width)}x${Math.round(r.height)}`);
+    }
+    pickRadio('textSize', 'normal');
+    await waitFor(() => px() === 18 && text($('[data-text-scale-value]')) === '50%', { message: 'back to Normal, 50%' });
   });
 
   test('missing records show a recoverable screen instead of breaking', async () => {
@@ -2701,6 +2726,48 @@ describe("Blue Star's notes", () => {
       // A person with no dogs of their own keeps whichever dog the device shows.
       await signIn(JOE);
       assert.equal(app().dog.id, scout.id, 'Joe has no dogs set, so the device stays on Scout');
+    } finally {
+      if (!app().user || app().user.role !== 'teacher') { if (app().user) await signOut(); await signIn(JOE); }
+      await app().repo.updateSettings({ activeDogId: rex.id });
+      await app().repo.archiveDog(scout.id, true);
+      await app().repo.deleteDogPermanently(scout.id);
+      await signOut();
+    }
+  });
+
+  test("a teacher sees whose dog each dog is: Home, the Showing picker, Settings, the dog's page, Students today", async () => {
+    await signIn(JOE);
+    const rex = app().dog;
+    const scout = await app().repo.saveDog({ name: 'Scout' });
+    await app().reload();
+    try {
+      await go('/');
+      // Jessia has Rex on her profile (set above).
+      assert.equal(text($('main [data-home-dog]')), 'Rex');
+      assert.equal(text($('main [data-home-owner]')), 'Owner: Jessia Blue', "Joe's Home says whose dog Rex is");
+      assert.ok(text($('main [data-student-dogs]')).includes('with Rex'), 'Students today puts Jessia with Rex');
+      assert.deepEqual($$('#dog-switcher select option').map((o) => text(o)).sort(), ['Rex (Jessia Blue)', 'Scout'], 'the Showing picker names the owners');
+      assert.deepEqual(audit(), []);
+      await go('/settings');
+      const rows = $$('main .dog-list li').map((li) => text(li));
+      assert.ok(rows.some((r) => r.includes('Rex') && r.includes('Owner: Jessia Blue')), `Settings > Dogs: ${rows.join(' | ')}`);
+      assert.ok(rows.some((r) => r.includes('Scout') && r.includes('No owner chosen yet')));
+      await go(`/dog/${rex.id}`);
+      assert.ok(text($('[data-dog-owners]')).includes('Jessia Blue'), "the dog's page lists the owner");
+      assert.equal($('[data-dog-owners] a').getAttribute('href'), `#/profile/${ids.jessia}`, 'linked to her profile');
+      // A dog with no owner: Home says so and points to Students.
+      await app().repo.updateSettings({ activeDogId: scout.id });
+      await app().reload();
+      await go('/');
+      assert.ok(text($('main [data-home-owner]')).startsWith('No owner chosen for Scout yet'));
+      await signOut();
+      // Jessia on her own dog: her name, Rex, and no "Owner: you" line.
+      await signIn(JESSIA);
+      assert.equal(app().dog.id, rex.id);
+      assert.equal(h1(), 'Jessia Blue');
+      assert.ok(!$('main [data-home-owner]'), 'she is the owner, so no owner line');
+      assert.ok($$('#dog-switcher select option').some((o) => text(o) === 'Rex (you)'), 'her dog is marked as hers in the picker');
+      await signOut();
     } finally {
       if (!app().user || app().user.role !== 'teacher') { if (app().user) await signOut(); await signIn(JOE); }
       await app().repo.updateSettings({ activeDogId: rex.id });

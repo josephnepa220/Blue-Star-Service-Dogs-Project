@@ -1084,3 +1084,27 @@ details > summary::before { content: '▸'; display: inline-block; transition: t
 details[open] > summary::before { transform: rotate(90deg); }
 .levels-help > summary strong { color: var(--accent); }
 .person-avatar .initials { font-weight: 700; font-size: 0.95em; letter-spacing: 0.02em; }
+
+/* Home, Students today: the student's name with the dogs on their profile. */
+.student-today { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0 8px; min-width: 0; overflow-wrap: break-word; }
+/* Settings, Dogs: the dog's name with its owners under it. */
+.dog-list-name { display: flex; flex-direction: column; gap: 2px; min-width: 0; overflow-wrap: break-word; }
+/* Settings, Display: the 0% to 100% text-size slider. */
+.text-scale-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; }
+.text-scale-head .field-label { margin-bottom: 0; }
+.text-scale-value { font-weight: 700; font-size: 1.25rem; font-variant-numeric: tabular-nums; color: var(--accent); }
+.text-scale-row { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+.text-scale-range { flex: 1 1 auto; min-width: 0; height: 44px; margin: 0; accent-color: var(--accent); cursor: pointer; }
+.text-scale-step { flex: none; min-width: 48px; padding-left: 10px; padding-right: 10px; font-size: 1rem; }
+.text-scale-ends { display: grid; grid-template-columns: 1fr auto 1fr; gap: 8px; margin: 2px 56px 0; color: var(--muted); font-size: 0.8rem; }
+.text-scale-ends span:nth-child(2) { text-align: center; }
+.text-scale-ends span:last-child { text-align: right; }
+@media (max-width: 380px) { .text-scale-ends { margin-left: 0; margin-right: 0; } }
+/* Header, "Showing": a long dog name with its owners stays on the screen and
+   ends in "…" instead of pushing the page sideways; "Showing" never splits. */
+#dog-switcher { min-width: 0; max-width: 100%; }
+.dog-switch { min-width: 0; max-width: 100%; }
+.dog-switch > span:first-child { flex: none; white-space: nowrap; }
+.dog-switch .picker-compact { flex: 0 1 auto; min-width: 0; }
+.dog-switch .picker-trigger { min-width: 0; }
+.dog-switch select.input-compact { min-width: 0; max-width: 100%; text-overflow: ellipsis; }

@@ -9,7 +9,7 @@ import {
   validateTask, validateSession, validateCommand, validateDog, lines, CARE_ITEM_IDS, MANUAL_PREVENTION_RULE,
   PROGRESS_STATES, PROGRESS_SUMMARY_ORDER, progressLabel, progressBadgeClass, countProgress,
 } from '../src/lib/validate.js';
-import { progressStats } from '../src/ui/common.js';
+import { progressStats, dogOwners, ownerText, dogLabel, joinNames } from '../src/ui/common.js';
 import { openDialog } from '../src/ui/dialog.js';
 import { preventionTask, starterRoutine } from '../src/data/seed.js';
 import { parseVideoInput, mediaErrorMessage, formatBytes, embedUrl } from '../src/lib/video.js';
@@ -563,5 +563,46 @@ describe('text size slider', () => {
     assert.equal(activeTextScale({ textSize: 'normal', textScale: '50' }), null, 'not a number');
     assert.equal(activeTextScale({ textSize: 'xsmall', textScale: Number.NaN }), null);
     assert.equal(activeTextScale(null), null);
+  });
+});
+
+describe('dog owners', () => {
+  // Made-up people. A dog's owners are the active people with it on their profile.
+  const people = [
+    { id: 't1', name: 'Tess Teacher', role: 'teacher', active: true, dogIds: ['rex'] },
+    { id: 's2', name: 'Bo Student', role: 'student', active: true, dogIds: ['rex', 'max'] },
+    { id: 's1', name: 'Ann Student', role: 'student', active: true, dogIds: ['rex'] },
+    { id: 's3', name: 'Cy Former', role: 'student', active: false, dogIds: ['rex', 'max'] },
+    { id: 's4', name: 'Di Older', role: 'student', active: true },
+  ];
+  const app = (userId = 't1') => ({ user: { id: userId }, people: new Map(people.map((p) => [p.id, p])) });
+
+  test('owners are active people with the dog on their profile, students first, then by name', () => {
+    assert.deepEqual(dogOwners(app(), 'rex').map((p) => p.name), ['Ann Student', 'Bo Student', 'Tess Teacher']);
+    assert.deepEqual(dogOwners(app(), 'max').map((p) => p.name), ['Bo Student'], 'a turned-off account is left out');
+    assert.deepEqual(dogOwners(app(), 'bella'), [], 'nobody chose this dog');
+    assert.deepEqual(dogOwners({ people: undefined }, 'rex'), [], 'nobody known yet, such as on the sign-in screen');
+  });
+
+  test('names join in plain words', () => {
+    assert.equal(joinNames([]), '');
+    assert.equal(joinNames(['Ann']), 'Ann');
+    assert.equal(joinNames(['Ann', 'Bo']), 'Ann and Bo');
+    assert.equal(joinNames(['Ann', 'Bo', 'Cy']), 'Ann, Bo and Cy');
+    assert.equal(joinNames(['Ann', 'Bo', 'Cy', 'Di']), 'Ann, Bo and 2 more');
+  });
+
+  test('the owner line says "you" for the person signed in, first', () => {
+    assert.equal(ownerText(app('t9'), 'max'), 'Owner: Bo Student');
+    assert.equal(ownerText(app('s2'), 'max'), 'Owner: you');
+    assert.equal(ownerText(app('s2'), 'rex'), 'Owners: you, Ann Student and Tess Teacher');
+    assert.equal(ownerText(app('t9'), 'bella'), '', 'no owner known');
+  });
+
+  test('a dog picker names the dog with up to two owners', () => {
+    assert.equal(dogLabel(app('t9'), { id: 'bella', name: 'Bella' }), 'Bella');
+    assert.equal(dogLabel(app('t9'), { id: 'max', name: 'Max' }), 'Max (Bo Student)');
+    assert.equal(dogLabel(app('s2'), { id: 'max', name: 'Max' }), 'Max (you)');
+    assert.equal(dogLabel(app('t9'), { id: 'rex', name: 'Rex' }), 'Rex (Ann Student, Bo Student +1)');
   });
 });

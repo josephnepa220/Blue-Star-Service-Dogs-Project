@@ -153,7 +153,7 @@ Last practiced is computed from sessions.
   id: 'app',
   activeDogId: string | null,
   textSize: 'xsmall' | 'small' | 'normal' | 'large' | 'xlarge',
-  textScale: number | null,  // 0 to 100 text-size slider (1.4.1); 50 is Normal. Used only while it matches textSize; null means textSize alone applies
+  textScale: number | null,  // 0 to 100 text-size slider (1.4.1), shown as 0% to 100% (1.4.2); 50 is Normal. 0 is 12px, 50 is 18px, 100 is 26px. Used only while it matches textSize; null means textSize alone applies
   theme: 'system' | 'light' | 'dark',
   firstDayOfWeek: 0 | 1,
   hour12: boolean,
@@ -177,7 +177,7 @@ Last practiced is computed from sessions.
 | passwordHash, passwordSalt, passwordIterations | string, string, number, optional | added in 1.4.0. The password the person chose, hashed like the PIN. An older account's PIN is copied here at its first sign-in and its PIN fields stay, so the device can still go back to the version before 1.4.0. If that version later sets a different PIN, the PIN wins at sign-in and is copied here again. A new password or a new PIN in 1.4.0 replaces both |
 | email | string, optional | added in 1.4.0, for "Forgot your password?" codes |
 | photo | data: URL \| null, optional | added in 1.4.0, a small square JPEG or PNG |
-| dogIds | string[], optional | added in 1.4.0, the dogs on the person's profile |
+| dogIds | string[], optional | added in 1.4.0, the dogs on the person's profile. These people are the dog's owners: since 1.4.2 Home, the Showing picker, Settings > Dogs, the dog's page, Students today and the whole-dog Progress name them (active accounts only; a student sees only names the app already shows them) |
 | demo | boolean, optional | added in 1.4.0, the demo accounts a new device gets (decision D18) |
 | recoveryHash, recoverySalt | string | teachers only; hash of the one-time recovery code |
 | active | boolean | turned-off accounts cannot sign in; at least one active teacher is kept |

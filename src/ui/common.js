@@ -22,6 +22,62 @@ export function pageHeader({ title, eyebrow, actions }) {
   );
 }
 
+/**
+ * The people whose profile lists this dog (Students or a profile, "Dogs they
+ * work with"): its owners. Active accounts only, students first, then
+ * teachers, each by name. Only people this account may see are known
+ * (app.people), so a student never learns another student's name this way.
+ * @param {any} app @param {string} dogId
+ * @returns {{id:string, name:string, role:string}[]}
+ */
+export function dogOwners(app, dogId) {
+  /** @type {any[]} */
+  const list = [];
+  const people = app && app.people instanceof Map ? app.people : new Map();
+  for (const p of people.values()) {
+    if (p && p.active !== false && Array.isArray(p.dogIds) && p.dogIds.includes(dogId)) list.push(p);
+  }
+  return list.sort((a, b) => (a.role === b.role ? 0 : a.role === 'student' ? -1 : 1) || String(a.name).localeCompare(String(b.name)));
+}
+
+/**
+ * "Ann", "Ann and Bo", "Ann, Bo and Cy", "Ann, Bo and 2 more".
+ * @param {string[]} names @param {number} [max]
+ */
+export function joinNames(names, max = 3) {
+  if (names.length <= 1) return names[0] || '';
+  if (names.length > max) return `${names.slice(0, max - 1).join(', ')} and ${names.length - (max - 1)} more`;
+  return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+}
+
+/**
+ * Whose dog it is, in words: "Owner: Sam Rivera", "Owners: you and Sam
+ * Rivera". Empty when no owner is known.
+ * @param {any} app @param {string} dogId
+ */
+export function ownerText(app, dogId) {
+  const owners = dogOwners(app, dogId);
+  if (!owners.length) return '';
+  const meId = app && app.user ? app.user.id : null;
+  const names = [...owners.filter((o) => o.id === meId).map(() => 'you'), ...owners.filter((o) => o.id !== meId).map((o) => o.name)];
+  return `${owners.length === 1 ? 'Owner' : 'Owners'}: ${joinNames(names)}`;
+}
+
+/**
+ * The dog's name with its owners, for lists that pick a dog:
+ * "Rex (Jessia Blue)", "Rex (you)", "Rex (Jessia Blue, Sam Rivera +1)", or
+ * just "Rex".
+ * @param {any} app @param {{id:string, name:string}} dog
+ */
+export function dogLabel(app, dog) {
+  const owners = dogOwners(app, dog.id);
+  if (!owners.length) return dog.name;
+  const meId = app && app.user ? app.user.id : null;
+  const names = [...owners.filter((o) => o.id === meId).map(() => 'you'), ...owners.filter((o) => o.id !== meId).map((o) => o.name)];
+  const shown = names.slice(0, 2).join(', ');
+  return `${dog.name} (${shown}${owners.length > 2 ? ` +${owners.length - 2}` : ''})`;
+}
+
 /** @param {string} message @param {any} [action] */
 export function emptyState(message, action) {
   return h('div', { class: 'empty' }, h('p', null, message), action || null);
