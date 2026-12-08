@@ -23,6 +23,19 @@ export function validatePack(pack) {
 }
 
 /**
+ * The Handler Manual pages a pack command comes from ("71-72"), as the
+ * fields a stored command keeps, or null for a command that is not from the
+ * manual. Such commands are Blue Star's own instructions, not samples.
+ * @param {any} c a pack command
+ * @returns {{manualPages: string, source: 'blue-star'}|null}
+ */
+export function manualFields(c) {
+  const pages = c && (typeof c.manualPages === 'string' || typeof c.manualPages === 'number')
+    ? String(c.manualPages).replace(/[^0-9-]/g, '').slice(0, 12) : '';
+  return /\d/.test(pages) ? { manualPages: pages, source: 'blue-star' } : null;
+}
+
+/**
  * Inserts categories and commands that are not already present. Never
  * overwrites existing records or anyone's progress.
  * @param {import('./repo.js').Repo} repo @param {any} pack @param {{markSample?: boolean, skipIds?: string[]}} [opts] skipIds: sample IDs the user deleted
@@ -63,7 +76,12 @@ export async function applyContentPack(repo, pack, { markSample = true, skipIds 
       continue;
     }
     if (value.video.type === 'file') value.video = { type: 'none' };
-    newCmds.push({ id: c.id, ...value, categoryId, sortOrder: Number(c.sortOrder) || i + 1, isSample: markSample, createdAt: ts, updatedAt: ts });
+    const fromManual = manualFields(c);
+    newCmds.push({
+      id: c.id, ...value, categoryId, sortOrder: Number(c.sortOrder) || i + 1,
+      // Commands from Blue Star's Handler Manual are Blue Star's own, not samples.
+      isSample: markSample && !fromManual, ...(fromManual || {}), createdAt: ts, updatedAt: ts,
+    });
   }
 
   await db.tx(['trainingCategories', 'trainingCommands'], 'readwrite', async (t) => {
@@ -140,11 +158,13 @@ export function sampleFingerprint(cmd) {
 }
 
 /**
- * Brings unedited sample commands up to the pack's current text. A stored
- * command is refreshed only when it is a sample (isSample), nobody has saved
+ * Brings unedited built-in commands up to the pack's current text. A stored
+ * command is refreshed only when it is built in (a sample, or one of Blue
+ * Star's Handler Manual commands), nobody has saved
  * it since it was added (updatedAt === createdAt), and its content matches a
  * fingerprint the pack's command lists under `replaces`. Only the content
- * fields change: id, category, order, sample flag and createdAt stay, and
+ * fields change: id, category, order and createdAt stay (a sample whose new
+ * text is from the Handler Manual stops being a sample), and
  * updatedAt is set back to createdAt so it still counts as unedited. Nothing
  * is added or deleted, so a sample the user deleted stays deleted.
  * @param {import('./repo.js').Repo} repo @param {any} pack
@@ -159,13 +179,17 @@ export async function refreshUneditedSamples(repo, pack) {
   await repo.db.tx(['trainingCommands'], 'readwrite', async (t) => {
     for (const cmd of await t.getAll('trainingCommands')) {
       const next = byId.get(cmd.id);
-      if (!next || cmd.isSample !== true || !cmd.createdAt || cmd.updatedAt !== cmd.createdAt) continue;
+      const builtIn = cmd.isSample === true || cmd.source === 'blue-star';
+      if (!next || !builtIn || !cmd.createdAt || cmd.updatedAt !== cmd.createdAt) continue;
       if (!next.replaces.includes(sampleFingerprint(cmd))) continue;
       const { ok, value } = validateCommand({ ...next, categoryId: cmd.categoryId });
       if (!ok) continue;
       const { categoryId, ...content } = value;
       if (content.video.type === 'file') content.video = { type: 'none' };
-      await t.put('trainingCommands', { ...cmd, ...content, updatedAt: cmd.createdAt });
+      // A sample whose new text comes from the Handler Manual becomes Blue Star's own.
+      const fromManual = manualFields(next);
+      const kind = fromManual ? { isSample: false, ...fromManual } : {};
+      await t.put('trainingCommands', { ...cmd, ...content, ...kind, updatedAt: cmd.createdAt });
       refreshed++;
     }
   });

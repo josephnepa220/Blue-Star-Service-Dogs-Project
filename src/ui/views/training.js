@@ -90,6 +90,7 @@ export async function trainingView(ctx) {
       h('div', { class: 'badges' },
         h('span', { class: progressBadgeClass(p.state), 'data-progress': p.state }, progressLabel(p.state)),
         c.isSample ? h('span', { class: 'badge badge-warn' }, 'Sample') : null,
+        !c.isSample && c.manualPages ? h('span', { class: 'badge badge-info', 'data-manual': c.manualPages }, 'Handler Manual') : null,
         h('span', { class: !c.video || c.video.type === 'none' ? 'badge' : 'badge badge-accent', 'data-video-badge': c.video?.type || 'none' }, videoBadge(c.video)),
       ),
     );

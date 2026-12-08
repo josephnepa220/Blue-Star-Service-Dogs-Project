@@ -3,7 +3,7 @@
 import { describe, test, assert } from './runner.js';
 import { openDatabase, deleteDatabase, STORE_NAMES, BACKUP_STORE_NAMES } from '../src/data/db.js';
 import { createRepo } from '../src/data/repo.js';
-import { applyContentPack, fetchSeedPack, ensureSeed, compareVersions, sampleFingerprint, refreshUneditedSamples } from '../src/data/seed.js';
+import { applyContentPack, fetchSeedPack, ensureSeed, compareVersions, sampleFingerprint, refreshUneditedSamples, manualFields } from '../src/data/seed.js';
 import { buildExport, importBackup, validateBackup, previewImport } from '../src/data/backup.js';
 import { setNow } from '../src/lib/clock.js';
 import { addDays } from '../src/lib/dates.js';
@@ -70,7 +70,7 @@ describe('repository: settings and dogs', () => {
     for (const store of ['dogs', 'careTasks', 'taskOverrides', 'taskCompletions', 'commandProgress', 'trainingSessions']) {
       assert.equal((await db.getAll(store)).length, 0, store);
     }
-    assert.equal((await db.getAll('trainingCommands')).length, 32, 'shared commands stay');
+    assert.equal((await db.getAll('trainingCommands')).length, 64, 'shared commands stay');
   }));
 });
 
@@ -227,15 +227,19 @@ describe('repository: care tasks', () => {
 describe('repository: training', () => {
   test('sample content pack loads once and never duplicates', () => withRepo(async (repo, db) => {
     const first = await ensureSeed(repo);
-    assert.equal(first.categoriesAdded, 8);
-    assert.equal(first.commandsAdded, 32);
+    assert.equal(first.categoriesAdded, 9);
+    assert.equal(first.commandsAdded, 64);
     assert.equal(first.skipped.length, 0);
     assert.equal(first.commandsRefreshed, 0, 'a fresh device has nothing to refresh');
     assert.equal(await ensureSeed(repo), null, 'same version is not reapplied');
     const again = await applyContentPack(repo, await fetchSeedPack());
     assert.equal(again.commandsAdded, 0);
     const cmds = await db.getAll('trainingCommands');
-    assert.ok(cmds.every((c) => c.isSample && c.video.type === 'none'), 'samples are labeled and have no invented videos');
+    assert.ok(cmds.every((c) => c.video.type === 'none'), 'no invented videos');
+    const manual = cmds.filter((c) => c.manualPages);
+    assert.equal(manual.length, 51, "the Handler Manual's commands");
+    assert.ok(manual.every((c) => !c.isSample && c.source === 'blue-star'), "they are Blue Star's own, not samples");
+    assert.ok(cmds.filter((c) => !c.manualPages).every((c) => c.isSample), 'the rest are labeled as samples');
   }));
 
   test('progress is only changed by the user, never by logging practice', () => withRepo(async (repo) => {
@@ -790,7 +794,7 @@ describe('training program: review fixes', () => {
     // A device on the version before this one: it never had the newer samples,
     // and deleting a sample did not record it.
     const newer = pack.commands.filter((c) => c.since).map((c) => c.id);
-    assert.ok(newer.includes('wait') && newer.length === 16, 'the newer samples are marked');
+    assert.ok(newer.includes('wait') && newer.length === 16 + 32, 'the newer samples are marked');
     for (const id of newer) await db.delete('trainingCommands', id);
     await db.delete('trainingCategories', 'calming-medical');
     await db.delete('trainingCommands', 'sit');
@@ -805,7 +809,7 @@ describe('training program: review fixes', () => {
     // A fresh device gets everything.
     await repo.deleteAllData();
     await ensureSeed(repo);
-    assert.equal((await repo.listCommands()).length, 32);
+    assert.equal((await repo.listCommands()).length, 64);
     assert.ok(compareVersions('2026.11.1', '2026.11.2') < 0 && compareVersions('2026.11.10', '2026.11.2') > 0);
     assert.equal(compareVersions('2026.11.2', '2026.11.2'), 0);
     assert.equal(compareVersions('older-pack', '2026.11.2'), null);
@@ -832,7 +836,7 @@ describe('training program: review fixes', () => {
     for (const k of ['id', 'categoryId', 'sortOrder', 'isSample', 'createdAt']) assert.deepEqual(brace[k], before[k], `${k} is kept`);
     assert.equal(brace.updatedAt, brace.createdAt, 'still counts as unedited');
     assert.equal((await db.get('trainingCommands', 'block')).name, 'Stand');
-    assert.equal((await repo.listCommands()).length, 32);
+    assert.equal((await repo.listCommands()).length, 64);
   }));
 
   test('the sample refresh never touches edited samples or teachers\' own commands', () => withRepo(async (repo, db) => {
@@ -900,5 +904,108 @@ describe('training program: review fixes', () => {
     assert.deepEqual((await repo.getSettings()).deletedSampleIds, []);
     await importBackup(db, data, 'merge');
     assert.equal((await repo.getSettings()).theme, 'dark');
+  }));
+});
+
+// Sit as the 2026.11.3 pack shipped it, before the Handler Manual's text.
+const SIT_2026_11_3 = {
+  name: 'Sit',
+  summary: 'The dog lowers its hindquarters to the ground on one cue and stays seated until released.',
+  steps: [
+    "Hold a small treat at the dog's nose while it is standing.",
+    'Slowly move the treat up and slightly back over its head so its rear lowers.',
+    'The moment its rear touches the ground, mark with "Yes" and give the treat.',
+    'Repeat until the dog sits easily, then say the dog\'s name and "Sit" in your command tone, just before the hand motion. Always say the dog\'s name before the cue.',
+    'Gradually make the hand motion smaller until the word alone works.',
+    'Use the release word "okay" so the dog learns when the sit is over.',
+  ],
+  successCriteria: ['Sits within 2 seconds of a single verbal cue.', 'Holds the sit until released in at least 4 of 5 tries.', 'Works in three different rooms or places.'],
+  troubleshooting: [
+    { problem: 'The dog jumps up for the treat.', fix: 'Hold the treat lower, closer to the nose, and move it more slowly.' },
+    { problem: 'The dog backs up instead of sitting.', fix: "Practice with the dog's rear near a wall or in a corner." },
+  ],
+  safetyNote: '',
+  video: { type: 'none' },
+};
+
+describe("Library: the Handler Manual's training commands", () => {
+  test('the pack has the manual\'s commands from page 67 on, each valid, with its pages', async () => {
+    const pack = await fetchSeedPack();
+    const ids = pack.commands.map((/** @type {any} */ c) => c.id);
+    assert.equal(new Set(ids).size, ids.length, 'every id is used once');
+    const manual = pack.commands.filter((/** @type {any} */ c) => c.manualPages);
+    assert.equal(manual.length, 51);
+    for (const id of ['name-recall', 'luring', 'sit', 'down', 'push-ups', 'stay', 'step-over', 'place', 'come', 'heel', 'turns', 'take-it', 'leave-it', 'settle', 'enough', 'lets-play', 'under', 'touch', 'back-up', 'take-hold', 'fetch', 'pull',
+      'cover', 'find-exit', 'excuse-to-leave', 'retrieve-dropped', 'hugs', 'kisses', 'post', 'back-up-stairs', 'close-door', 'open-door', 'lights', 'brace', 'dpt', 'visit', 'alert-scent', 'alert-visual', 'pull-chair', 'block', 'stay-close']) {
+      assert.ok(manual.some((/** @type {any} */ c) => c.id === id), id);
+    }
+    for (let n = 1; n <= 10; n++) assert.ok(manual.some((/** @type {any} */ c) => c.id === `cgc-${n}` && c.categoryId === 'cgc' && c.name.startsWith(`CGC ${n}:`)), `Canine Good Citizen item ${n}`);
+    assert.ok(pack.categories.some((/** @type {any} */ c) => c.id === 'cgc' && c.since === pack.version));
+    for (const c of manual) {
+      assert.match(c.manualPages, /^\d{2,3}(-\d{2,3})?$/, `${c.id}: pages`);
+      const [from, to = from] = c.manualPages.split('-').map(Number);
+      assert.ok(from >= 67 && to <= 117 && from <= to, `${c.id}: pages ${c.manualPages} are in the commands part of the manual`);
+      assert.deepEqual(manualFields(c), { manualPages: c.manualPages, source: 'blue-star' });
+      assert.ok(!/Sarge|Cadet/.test(JSON.stringify(c)), `${c.id}: says "the dog", not the manual's example name`);
+      assert.ok(!c.since || c.since === pack.version || c.replaces, `${c.id}: new, or replaces the text it had`);
+    }
+    // Nothing private: no phone numbers or e-mail addresses anywhere in the pack.
+    const all = JSON.stringify(pack);
+    assert.ok(!/\(?\b\d{3}\)?[-. ]\d{3}[-. ]\d{4}\b/.test(all), 'no phone numbers');
+    assert.ok(!/@[a-z0-9-]+\./i.test(all), 'no e-mail addresses');
+    assert.equal(manualFields({ manualPages: 'x' }), null);
+    assert.equal(manualFields({}), null);
+    assert.deepEqual(manualFields({ manualPages: '<b>71</b>-72' }), { manualPages: '71-72', source: 'blue-star' }, 'only digits and a dash are kept');
+  });
+
+  test('a device with the earlier, unedited Sit gets the manual\'s text and keeps its progress', () => withRepo(async (repo, db) => {
+    await ensureSeed(repo);
+    const fresh = await db.get('trainingCommands', 'sit');
+    // A device on the 2026.11.3 pack: Sit is a sample with the old text.
+    const { manualPages, source, ...rest } = fresh;
+    await db.put('trainingCommands', { ...rest, ...SIT_2026_11_3, isSample: true, sortOrder: 7, updatedAt: fresh.createdAt });
+    const dog = await repo.saveDog({ name: 'Rex' });
+    await repo.updateProgress(dog.id, 'sit', { state: 'learning', notes: 'Holds 5 seconds' });
+    await repo.logSession(dog.id, 'sit', { practicedOn: TODAY, result: 'good' });
+    // And it never had the commands this pack adds.
+    const pack = await fetchSeedPack();
+    for (const c of pack.commands.filter((/** @type {any} */ x) => x.since === pack.version)) await db.delete('trainingCommands', c.id);
+    await db.delete('trainingCategories', 'cgc');
+    await repo.updateSettings({ seedVersionApplied: '2026.11.3' });
+
+    const res = await ensureSeed(repo);
+    assert.ok(res.commandsRefreshed >= 1);
+    assert.equal(res.commandsAdded, 32, 'the new commands arrive');
+    assert.equal(res.categoriesAdded, 1, 'with the Canine Good Citizen category');
+    const sit = await db.get('trainingCommands', 'sit');
+    const shipped = pack.commands.find((/** @type {any} */ c) => c.id === 'sit');
+    assert.deepEqual(sit.steps, shipped.steps, "the manual's steps");
+    assert.equal(sit.isSample, false, "it is Blue Star's own now");
+    assert.equal(sit.source, 'blue-star');
+    assert.equal(sit.manualPages, '69-70');
+    assert.equal(sit.sortOrder, 7, 'its place in the list is kept');
+    assert.equal(sit.updatedAt, sit.createdAt, 'still counts as unedited');
+    const p = await repo.getProgress(dog.id, 'sit');
+    assert.equal(p.state, 'learning', 'progress is kept');
+    assert.equal(p.notes, 'Holds 5 seconds');
+    assert.equal((await repo.listSessions(dog.id, { commandId: 'sit' })).length, 1, 'the practice log is kept');
+    assert.equal((await repo.listCommands()).length, 64);
+  }));
+
+  test('an edited Sit keeps its text; a deleted manual command stays deleted', () => withRepo(async (repo, db) => {
+    await ensureSeed(repo);
+    const sit = await db.get('trainingCommands', 'sit');
+    await db.put('trainingCommands', { ...sit, ...SIT_2026_11_3, summary: 'Our own words.', isSample: true, updatedAt: '2026-11-02T11:00:00' });
+    await repo.deleteCommand('touch');
+    assert.ok((await repo.getSettings()).deletedSampleIds.includes('touch'), 'a deleted manual command is remembered');
+    await repo.updateSettings({ seedVersionApplied: '2026.11.3' });
+    await ensureSeed(repo);
+    assert.equal((await db.get('trainingCommands', 'sit')).summary, 'Our own words.', 'an edited command is never changed');
+    assert.ok(!(await repo.getCommand('touch')), 'not brought back by a pack update');
+    await applyContentPack(repo, await fetchSeedPack(), { markSample: true });
+    const touch = await repo.getCommand('touch');
+    assert.ok(touch, 'Restore sample commands brings it back');
+    assert.equal(touch.isSample, false, "as Blue Star's own command");
+    assert.equal(touch.manualPages, '80-81');
   }));
 });

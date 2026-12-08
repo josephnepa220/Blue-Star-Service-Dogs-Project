@@ -35,21 +35,27 @@ export async function commandDetailView(ctx) {
 
   // --- Lesson
   const quickVideo = async () => { if (await quickVideoDialog(app, cmd)) ctx.refresh(); };
+  const hasTips = !!(cmd.troubleshooting && cmd.troubleshooting.length);
   const lesson = h('article', { class: 'card lesson' },
     videoPlayer(cmd, { app, onReplace: teacher ? quickVideo : null, onCleanup: ctx.onCleanup }),
     h('p', { class: 'video-source small', 'data-video-source': cmd.video?.type || 'none' }, h('strong', null, 'Video source: '), describeVideo(cmd.video),
       teacher ? h('button', { type: 'button', class: 'btn btn-ghost btn-small', 'data-action': 'quick-video', onClick: quickVideo }, icon(cmd.video && cmd.video.type !== 'none' ? 'edit' : 'plus'), cmd.video && cmd.video.type !== 'none' ? 'Change video' : 'Add video') : null),
     h('h2', null, 'What it is'),
     h('p', null, cmd.summary),
+    cmd.manualPages
+      ? h('p', { class: 'muted small', 'data-manual-pages': cmd.manualPages },
+        `From Blue Star's Handler Manual, ${/-/.test(cmd.manualPages) ? 'pages' : 'page'} ${cmd.manualPages.replace('-', ' to ')}.`)
+      : null,
     h('h2', null, 'Steps'),
     h('ol', null, cmd.steps.map((/** @type {string} */ s) => h('li', null, s))),
     h('h2', null, 'What success looks like'),
     h('ul', null, cmd.successCriteria.map((/** @type {string} */ s) => h('li', null, s))),
-    h('h2', null, 'Troubleshooting'),
-    cmd.troubleshooting && cmd.troubleshooting.length
+    // Students see Troubleshooting only when there are tips; teachers can add some.
+    hasTips || teacher ? h('h2', null, 'Troubleshooting') : null,
+    hasTips
       ? h('ul', { class: 'trouble-list' }, cmd.troubleshooting.map((/** @type {any} */ x) =>
           h('li', null, h('strong', null, x.problem), h('span', null, `Try this: ${x.fix}`))))
-      : h('p', { class: 'muted' }, 'No troubleshooting tips yet. Add some with Edit.'),
+      : teacher ? h('p', { class: 'muted' }, 'No troubleshooting tips yet. Add some with Edit.') : null,
     cmd.safetyNote
       ? h('div', { class: 'banner', role: 'note', style: { marginTop: '16px' } }, icon('alert'), h('p', null, h('strong', null, 'Safety: '), cmd.safetyNote))
       : null,

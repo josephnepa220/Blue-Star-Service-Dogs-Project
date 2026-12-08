@@ -941,11 +941,14 @@ describe('library', () => {
 describe('training library', () => {
   test('search, favorites, video playback, notes, progress, and practice log all persist', async () => {
     await go('/training');
-    assert.equal($$('.command-card').length, 32, 'sample commands are listed');
+    assert.equal($$('.command-card').length, 64, 'built-in commands are listed');
     assert.ok(text(main()).includes('Sample'), 'samples are clearly labeled');
+    assert.equal($$('.command-card [data-manual]').length, 51, "the Handler Manual's commands are labeled");
+    assert.equal(text($('.command-card[data-command="sit"] [data-manual]')), 'Handler Manual');
+    assert.ok(!$('.command-card[data-command="wait"] [data-manual]'), 'a sample is not');
     setValue($('main input[type=search]'), 'sit');
     // Search also looks inside steps, so "sit" finds Sit plus commands whose steps mention a sit.
-    await waitFor(() => $('.command-card[data-command="sit"]') && $$('.command-card').length < 32, { message: 'search results' });
+    await waitFor(() => $('.command-card[data-command="sit"]') && $$('.command-card').length < 64, { message: 'search results' });
     assert.ok(!$('.command-card[data-command="open-door"]'), 'unrelated commands are filtered out');
     assert.match(text($('main [role="status"]')), /^Showing \d+ commands?$/);
     $('[data-fav="sit"]').click();
@@ -955,6 +958,7 @@ describe('training library', () => {
 
     await rendered(() => $('.command-card[data-command="sit"] h3 a').click(), '/training/sit');
     assert.equal(h1(), 'Sit');
+    assert.equal(text($('[data-manual-pages]')), "From Blue Star's Handler Manual, pages 69 to 70.");
     await waitFor(() => text($('.video-panel')).includes('No video yet'), { message: 'no-video panel' });
     assert.ok(text($('[data-video-source]')).includes('No video yet'), 'the page says where the video comes from');
     // Adding a video is quick: a dialog on the command's page, no full edit form.
@@ -1550,7 +1554,7 @@ describe('danger zone', () => {
     assert.equal((await app().db.getAll('dogs')).length, 0);
     assert.equal((await app().db.getAll('users')).length, 0);
     assert.equal((await app().db.getAll('standardTasks')).length, 21, "Blue Star's standard tasks are back without a reload");
-    assert.equal((await app().db.getAll('trainingCommands')).length, 32, 'and the sample commands');
+    assert.equal((await app().db.getAll('trainingCommands')).length, 64, 'and the built-in commands');
   });
 
   test('first-run setup can add monthly heartworm and flea/tick prevention', async () => {
