@@ -1,8 +1,8 @@
 {
   "format": "sdc-content-pack",
-  "version": "2026.11.3",
-  "title": "Sample service dog commands",
-  "notice": "General positive-reinforcement guidance for illustration only. Have a qualified service dog trainer review every command and replace this content with their instructions and videos.",
+  "version": "2026.12.1",
+  "title": "Blue Star training commands",
+  "notice": "Commands marked Handler Manual follow Blue Star's Handler Manual. The others are general sample guidance: have a qualified service dog trainer review them and replace them with their instructions and videos.",
   "categories": [
     { "id": "basic-obedience", "name": "Basic obedience", "sortOrder": 1 },
     { "id": "positioning", "name": "Positioning", "sortOrder": 2 },
@@ -11,281 +11,287 @@
     { "id": "interruption", "name": "Interruption and alerts", "sortOrder": 5 },
     { "id": "mobility", "name": "Mobility assistance", "sortOrder": 6 },
     { "id": "public-access", "name": "Public access", "sortOrder": 7 },
-    { "id": "calming-medical", "name": "Calming and medical response", "sortOrder": 8, "since": "2026.11.2" }
+    { "id": "calming-medical", "name": "Calming and medical response", "sortOrder": 8, "since": "2026.11.2" },
+    { "id": "cgc", "name": "Canine Good Citizen (CGC)", "sortOrder": 9, "since": "2026.12.1" }
   ],
   "commands": [
     {
       "id": "sit",
-      "replaces": ["19db8fa66ac06d"],
+      "replaces": ["19db8fa66ac06d", "06131ad9867946"],
       "categoryId": "basic-obedience",
       "sortOrder": 1,
+      "manualPages": "69-70",
       "name": "Sit",
-      "summary": "The dog lowers its hindquarters to the ground on one cue and stays seated until released.",
+      "summary": "The dog sits on one cue and stays seated until released. Hand signal: palm up above the dog's head, moving upward as if hitting a balloon into the air.",
       "steps": [
-        "Hold a small treat at the dog's nose while it is standing.",
-        "Slowly move the treat up and slightly back over its head so its rear lowers.",
-        "The moment its rear touches the ground, mark with \"Yes\" and give the treat.",
-        "Repeat until the dog sits easily, then say the dog's name and \"Sit\" in your command tone, just before the hand motion. Always say the dog's name before the cue.",
-        "Gradually make the hand motion smaller until the word alone works.",
+        "Hold a treat in front of the dog's nose. Say the dog's name and \"Sit\" in a commanding voice. Always say the dog's name before the cue.",
+        "Move the treat upward and backward just above the dog's muzzle. As the dog looks up to follow the treat, it sits down.",
+        "When it sits, say \"Yes\" and give the treat as a reward.",
+        "Hand signal: hold your hand palm up above the dog's head, as if holding a plate of food over it. Then move your palm upward like you are hitting a balloon into the air. When the dog sits, give it a treat and praise it.",
         "Use the release word \"okay\" so the dog learns when the sit is over."
       ],
       "successCriteria": [
         "Sits within 2 seconds of a single verbal cue.",
-        "Holds the sit until released in at least 4 of 5 tries.",
-        "Works in three different rooms or places."
+        "Sits to the hand signal alone.",
+        "Holds the sit until released in at least 4 of 5 tries."
       ],
       "troubleshooting": [
-        { "problem": "The dog jumps up for the treat.", "fix": "Hold the treat lower, closer to the nose, and move it more slowly." },
-        { "problem": "The dog backs up instead of sitting.", "fix": "Practice with the dog's rear near a wall or in a corner." }
+        { "problem": "The dog jumps up.", "fix": "You are holding the treat too high. Hold it just above the muzzle." },
+        { "problem": "The dog backs up instead of sitting.", "fix": "Work with the dog in a corner." }
       ],
       "video": { "type": "none" }
     },
     {
       "id": "down",
+      "replaces": ["0695a00cdf6595"],
       "categoryId": "basic-obedience",
       "sortOrder": 2,
+      "manualPages": "70",
       "name": "Down",
-      "summary": "The dog lies down with elbows and belly on the ground and stays there until released.",
+      "summary": "The dog lies down on one cue. Hand signal: the opposite of sit, palm facing out, from your chest down to your leg.",
       "steps": [
-        "Start with the dog in a sit.",
-        "Hold a treat at its nose and lower it slowly straight down between its front paws.",
-        "Slide the treat slowly along the floor away from the dog until its elbows touch the ground.",
-        "Mark with \"Yes\" and reward while the dog is lying down.",
-        "Add the word \"Down\" just before the lure once the motion works reliably.",
-        "Fade the lure into a hand signal, then the word alone, and use your release word."
+        "It is easier to start with the dog sitting, since its hindquarters are already down.",
+        "Say the dog's name and \"Down\", and quickly lower the treat from the dog's nose to a point between its front paws.",
+        "When it lies down, say \"Yes\" in a praising voice and give the treat.",
+        "From a stand: hold the treat between finger and thumb and lower your hand, palm down, to rest on the floor. As the dog looks at it, it will likely put the side of its muzzle on the floor (say \"Yes\"), then go into a play bow with elbows and chest on the ground (\"Yes\"). Gently move the treat toward its chest, between its front paws, and its rear will lie down (\"Yes\").",
+        "Hand signal: start at your chest (the last motion of sit) and move your hand down to your leg, palm down. Give the cue \"Down\", then a treat and praise."
       ],
       "successCriteria": [
         "Lies down within 3 seconds of one cue.",
-        "Stays down for 1 minute with you nearby.",
-        "Works on different floor surfaces."
+        "Lies down from a sit and from a stand.",
+        "Lies down to the hand signal alone."
       ],
       "troubleshooting": [
-        { "problem": "The dog stands up to follow the treat.", "fix": "Move the treat more slowly and closer to the floor, or lure under your bent knee." },
-        { "problem": "The dog will not lie on a cold or hard floor.", "fix": "Start on a mat or rug, then move to other surfaces." }
+        { "problem": "The dog will not lie down from a stand.", "fix": "Reward each small step: muzzle to the floor, then the play bow, then the full down." }
       ],
       "video": { "type": "none" }
     },
     {
       "id": "stay",
+      "replaces": ["07994b99fcf635"],
       "categoryId": "basic-obedience",
       "sortOrder": 3,
+      "manualPages": "71-72",
       "name": "Stay",
-      "summary": "The dog holds its current position while you add time, distance, and distractions, until released.",
+      "summary": "The dog stays in the exact same position, such as a sit, until you release it, while you build up time, distance, and distractions one at a time.",
       "steps": [
-        "Ask for a sit or down.",
-        "Say \"Stay\" with a flat palm signal, wait 2 seconds, then reward while the dog is still in position.",
-        "Release with your release word and let the dog move.",
-        "Build one thing at a time: first duration, then distance, then distractions.",
-        "If the dog breaks, calmly reset and make the next try easier."
+        "Ask the dog to sit. Show your palm, the universal stop sign. Reward it every half second to one second while it stays in place. After 1 to 2 seconds, release it with \"okay\". Do not mark this with \"Yes\", because many dogs take the mark to mean the work is finished.",
+        "Add the cue: \"Sit\", then the hand signal, then \"Stay\". Reward every second or so for 2 to 5 seconds, then release with \"okay\" and a large sweeping hand gesture. Clap a little if needed to get the dog up.",
+        "Increase the time slowly and vary it: 2 seconds, 5, 6, 3, 3, 8, and so on. Otherwise the dog learns to guess and breaks the stay before you release it.",
+        "When the dog can stay for 30 seconds, start on distance. Ask for Sit, then Stay, take one step away while still facing the dog, return right away, reward, and release. Do not add time to these. If a full step is too much, start with a partial step.",
+        "Build distance without adding time: 2 steps, 2, 3, 1, 2, 4, and so on, until you can walk 6 to 10 feet away. Always return to the dog to reward and release it. Never release it from the end of the leash.",
+        "When it stays at 6 feet every time, add time to the distance, starting with less of both. For example, if it can stay 1 minute and, separately, 10 feet, still start with 5 seconds at 3 steps. Slowly build to a 30-second stay at 20 feet.",
+        "Separately, practice distracted stays on leash, with a helper if you can. Stand next to the dog, ask for Stay, and have someone toss a toy or treat at a distance. If it stays, reward it well and release it, but do not let it get the distraction. Make it harder in only one way at a time.",
+        "When it can stay through time, distance, and distractions separately, combine them, for example a stay at 6 feet while treats are dropped a couple of feet away. Return to its side and reward heavily before releasing it.",
+        "If you only want the dog to stay in the same spot, not the same position, use a different cue, such as \"Wait\"."
       ],
       "successCriteria": [
-        "Holds a stay for 2 minutes with you 6 feet away.",
-        "Holds while you walk a full circle around the dog.",
-        "Stays when a person walks past at a normal distance."
+        "Holds a 30-second stay with you 20 feet away.",
+        "Stays while a toy or treat is tossed nearby.",
+        "Does not get up until you return and release it."
       ],
       "troubleshooting": [
-        { "problem": "The dog gets up as you step away.", "fix": "Go back to shorter distances and reward more often before building up again." },
-        { "problem": "The dog gets up when you return.", "fix": "Reward in position when you return, and only then give the release word." }
+        { "problem": "The dog keeps breaking the stay.", "fix": "Decrease the distance, time, or distraction until it succeeds every time, then build up again." },
+        { "problem": "The dog cannot stay in place even for 1 second.", "fix": "Reward for split seconds first, then work your way up." }
       ],
       "video": { "type": "none" }
     },
     {
       "id": "come",
-      "replaces": ["0fd19e63b32edf"],
+      "replaces": ["0fd19e63b32edf", "12939bc2f5d145"],
       "categoryId": "basic-obedience",
       "sortOrder": 4,
+      "manualPages": "74",
       "name": "Come (recall)",
-      "summary": "The dog returns directly to you on one cue and stays close until released.",
+      "summary": "The dog comes straight to you on one cue. Hand signal: one arm out parallel to the floor, thumb up, then bring your hand to your chest.",
       "steps": [
-        "Start indoors with few distractions and the dog a few feet away.",
-        "Say the dog's name and \"Come\" in your command tone. Step backward or squat down to encourage it.",
-        "As the dog comes toward you, praise it with \"Yes\" in a fun, happy voice to keep its attention.",
-        "Reward generously when it arrives, and gently touch its collar before rewarding.",
-        "Increase distance slowly, then practice in a fenced yard or on a long line.",
-        "Never call the dog to something it dislikes, and never punish it for arriving."
+        "Before you start, the dog needs to know Stay.",
+        "Say the dog's name and \"Come\" in your command tone.",
+        "As the dog comes, say \"Yes\" in a fun, praising voice to keep its attention as it runs to you.",
+        "Give a treat as soon as the dog reaches you. You can also squat down and wiggle a food lure in front of you.",
+        "Hand signal: hold one arm out parallel to the floor, thumb up, and bring your hand to your chest."
       ],
       "successCriteria": [
-        "Comes on the first cue from 20 feet indoors.",
-        "Comes on a long line outdoors with mild distractions.",
-        "Allows a collar touch on arrival."
+        "Comes straight to you on one cue.",
+        "Comes to the hand signal alone.",
+        "Comes from across the room or yard."
       ],
-      "troubleshooting": [
-        { "problem": "The dog comes close but then runs off.", "fix": "Reward right at your body and practice the collar touch every time." },
-        { "problem": "The dog ignores the cue outdoors.", "fix": "Use a long line, better rewards, and fewer distractions for now." }
-      ],
-      "safetyNote": "Practice off leash only in safe, enclosed areas.",
       "video": { "type": "none" }
     },
     {
       "id": "leave-it",
+      "replaces": ["0b103a3e57a77f"],
       "categoryId": "basic-obedience",
       "sortOrder": 5,
+      "manualPages": "76-77",
       "name": "Leave it",
-      "summary": "The dog turns away from an item, food, or distraction on cue and looks back to you.",
+      "summary": "The dog leaves food and other things on the ground alone, at home and out on walks, and looks to you for something better. Dropped medication must never be up for grabs.",
       "steps": [
-        "Hold a treat in a closed fist and let the dog sniff or lick it.",
-        "Wait. The moment the dog moves its nose away, mark with \"Yes\" and reward from your other hand.",
-        "Add the cue \"Leave it\" just before presenting the fist.",
-        "Progress to an open palm, then a treat on the floor that you can cover with your hand or foot.",
-        "Practice walking past items on the floor while on leash."
+        "Before you start, the dog needs to know Stay and should ignore food in your open palm until you say \"okay\" (see Take it).",
+        "Place a treat on the floor with your hand over it. As soon as the dog stops trying to get it, mark and reward with a different, better treat from your pocket or other hand, never the treat on the floor.",
+        "When it readily leaves the covered treat alone, start removing your hand, ready to cover the treat again. Mark and reward with a better treat when the dog looks away, leans back, or shows no interest.",
+        "Put the dog on leash and do the same standing up, covering the food with your foot. The leash keeps it from getting any food you miss or kick away.",
+        "When the dog leaves dropped food alone by itself, add the cue: say \"Leave it\" before you drop the food, then mark and reward with the better treat from your other hand.",
+        "Real world: with the dog out of the room, place low-value treats in a row several feet apart. Bring the leashed dog in, say \"Leave it\", and walk past, rewarding each treat it ignores with a high-value treat. If it tries to eat one, cover it with your foot and use the leash.",
+        "When it ignores each treat one at a time, walk past the whole row after one cue and reward with something extra special, like a ball or a chew bone. Then practice outside, and with chew toys and tennis balls instead of food."
       ],
       "successCriteria": [
-        "Leaves a treat on the floor on one cue.",
-        "Walks past dropped food on leash without grabbing it.",
-        "Looks back to you after turning away."
+        "Leaves dropped food alone on one cue.",
+        "Walks past a row of treats without trying to eat them.",
+        "Leaves toys and other objects alone too."
       ],
       "troubleshooting": [
-        { "problem": "The dog paws or mouths your hand.", "fix": "Keep your hand still and wait. Reward only when it backs off." },
-        { "problem": "The dog grabs items faster than you can react.", "fix": "Make the setup easier with a covered treat and keep the dog on a short leash." }
+        { "problem": "The dog tries to eat the floor treat.", "fix": "Quickly cover it with your hand or foot, and use the leash so the dog cannot reach it before you." }
       ],
       "video": { "type": "none" }
     },
     {
       "id": "heel",
-      "replaces": ["0289ca2817804d"],
+      "replaces": ["0289ca2817804d", "0c0e29d4787cbd"],
       "categoryId": "positioning",
       "sortOrder": 1,
+      "manualPages": "74-75",
       "name": "Heel",
-      "summary": "The dog walks close at your left or right side with its shoulder near your knee, matching your pace and turns.",
+      "summary": "The dog walks right next to you, not in front, pulling, or behind, with its shoulders or collar by your knee. Hand signal: tap the side of your leg.",
       "steps": [
-        "Start on your left side. Lure the dog into heel position at your left leg, mark with \"Yes\", and reward it there.",
-        "Say the dog's name and \"Heel\", tap the side of your leg with your hand, take one step, and reward as the dog keeps up.",
-        "Build to two, then three or four steps before each reward.",
-        "When the left side is going well, teach heel on your right side the same way, tapping your right leg. The leg you tap tells the dog which side to heel on.",
-        "Practice turns, stops, and pace changes, then add mild distractions."
+        "Hold a treat in each hand, with the dog sitting in front of you. Put the right-hand treat in front of its nose (do not let it have it) and lure it around behind you until it can see the treat in your left hand.",
+        "Say \"Yes\" as it moves into heel position on your left and give it the treat from your left hand. Do this only two or three times.",
+        "Repeat without a treat in your right hand: show the dog your empty palm, then make the same movement. This hand becomes the hand signal, a tap on the leg you want it to heel to. If it will not follow the empty hand, use a lure once more, then try again without.",
+        "Hold a handful of treats near its nose with the dog sitting next to you. Say its name and \"Heel\", tap the side of your leg, take a step forward, and treat as it keeps up. Then two steps, then three or four, adding distance very gradually. Treat in the correct position.",
+        "Teach both sides, heel on your left and on your right side, and practice both on and off leash.",
+        "Each time you stop, ask for a sit and treat it in the sit. If you practice walking ten paces and stopping, you will soon drop the sit cue, and the dog will sit by itself each time you stop.",
+        "Against a wall: walk in a heel with the dog between you and a wall. Every few steps, ask it to sit, then heel again. This teaches it to stay close and get used to small spaces."
       ],
       "successCriteria": [
-        "Holds position for 30 steps on a loose leash.",
-        "Heels on both the left and the right side.",
-        "Follows left turns, right turns, and stops.",
-        "Stays in position past a mild distraction."
+        "Walks at your side with its shoulders by your knee on a loose leash.",
+        "Sits by itself when you stop.",
+        "Heels on both sides, on and off leash.",
+        "Does not leave the heel position when you change direction or stop to talk to someone."
       ],
       "troubleshooting": [
-        { "problem": "The dog forges ahead.", "fix": "Stop or turn away when the leash tightens, and reward more often at your leg." },
-        { "problem": "The dog lags behind.", "fix": "Use a more upbeat voice, faster pace, and rewards slightly ahead of your leg." }
+        { "problem": "The dog will not follow your empty hand.", "fix": "Repeat one time with a food lure, then try again without." }
       ],
       "video": { "type": "none" }
     },
     {
       "id": "under",
+      "replaces": ["166475e398c59a"],
       "categoryId": "positioning",
       "sortOrder": 2,
+      "manualPages": "79",
       "name": "Under",
-      "summary": "The dog goes under a table or chair and lies down there, staying out of the way in public.",
+      "summary": "The dog goes under a chair and comes through to you on the cue \"Under\", staying out of the way.",
       "steps": [
-        "Sit at a table with plenty of space underneath.",
-        "Lure the dog under the table with a treat and reward when it is fully underneath.",
-        "Ask for a down while it is underneath and reward again.",
-        "Add the cue \"Under\" just before the lure.",
-        "Build duration, then practice under different tables and chairs."
+        "Before you start, the dog needs to know Stay. You will need a chair the dog can get under.",
+        "Put the dog in a sit behind the chair and tell it to stay.",
+        "Toss your leash under the chair along with some treats.",
+        "Walk around to the front of the chair and sit down.",
+        "Pick up the leash and say \"Under\". As you take the leash, guide the dog toward you under the chair. Praise and reward when it is under.",
+        "Do the same from the side of the chair. After many repetitions, you will not need to toss the leash or treats under the chair."
       ],
       "successCriteria": [
-        "Goes under and lies down on one cue.",
-        "Stays tucked in for 10 minutes.",
-        "Keeps its tail and paws out of walkways."
-      ],
-      "troubleshooting": [
-        { "problem": "The dog will not go under.", "fix": "Start with a table that has more clearance and reward any step toward it." },
-        { "problem": "The dog pops out to greet people.", "fix": "Shorten sessions, reward calmness often, and practice where it is quieter." }
+        "Goes under the chair on one cue.",
+        "Goes under from behind or from the side of the chair."
       ],
       "video": { "type": "none" }
     },
     {
       "id": "take-hold",
-      "replaces": ["1d4db4bec38ec1"],
+      "replaces": ["1d4db4bec38ec1", "1fd224aa3f5ff3"],
       "categoryId": "retrieving",
       "sortOrder": 1,
+      "manualPages": "82",
       "name": "Take it and hold",
-      "summary": "The dog takes an object into its mouth on cue and holds it gently until asked to release.",
+      "summary": "The dog takes a toy or object in its mouth and holds it until you take it. Hold is the first step of Fetch.",
       "steps": [
-        "Offer a soft, easy-to-grip item such as a rolled towel.",
-        "Mark and reward any touch of the mouth to the item.",
-        "Gradually require the dog to open its mouth and take the item.",
-        "Add \"Take it\" as the dog reliably grabs it, and \"Give\" as you trade it for a treat.",
-        "When the dog keeps its mouth on the item for a couple of seconds, add the cue \"Hold\". Build hold time very slowly, a half-second at a time, before the trade."
+        "Sit on the floor with the dog facing you, hold a toy, and show it to the dog. Reward any interest in the toy.",
+        "Raise the criteria a little: praise and treat when it sniffs the toy, then only when it puts its mouth on the toy.",
+        "When it regularly puts its mouth on the toy, wait a moment, and praise and treat while its mouth is still on the toy. Build up very slowly, half a second and then a second. Going slowly here pays off later.",
+        "When it keeps its mouth on the toy for a couple of seconds, add the cue \"Hold\".",
+        "Keep adding time in fractions of a second. Start moving your hands off the toy, then quickly put your hand back before it drops it. Praise, take the toy, and give a treat.",
+        "Work at the dog's pace: many short holds are better than one very long hold."
       ],
       "successCriteria": [
-        "Takes the item on one cue.",
-        "Holds it gently for 5 seconds on \"Hold\".",
-        "Releases into your hand on \"Give\"."
+        "Holds a toy on the cue \"Hold\" until you take it.",
+        "Holds while your hands are off the toy."
       ],
       "troubleshooting": [
-        { "problem": "The dog chews or shakes the item.", "fix": "Shorten the hold time and reward calm, still holds." },
-        { "problem": "The dog drops the item early.", "fix": "Reward shorter holds and build time in very small steps." }
+        { "problem": "The dog is not interested in toys.", "fix": "Try a toy with a Velcro pocket for food, or a fun fur pouch filled with smelly treats." }
       ],
       "video": { "type": "none" }
     },
     {
       "id": "retrieve-dropped",
+      "replaces": ["038e09df3a74a3"],
       "categoryId": "retrieving",
       "sortOrder": 2,
-      "name": "Pick up dropped item",
-      "summary": "The dog picks up an item you dropped and delivers it to your hand.",
+      "manualPages": "92-93",
+      "name": "Pick up items (Help)",
+      "summary": "The dog picks up an item from the floor and brings it to your hand on \"Bring it\". It tires the dog mentally and physically, while it thinks you are playing.",
       "steps": [
-        "Make sure \"Take it\" and \"Give\" are reliable first.",
-        "Place the item on the floor right next to you and cue \"Take it\".",
-        "Reward when the dog brings it up to your hand.",
-        "Increase the distance and practice with keys, a phone case, or a wallet.",
-        "Add a cue such as \"Bring\" for items that fall out of reach."
+        "Start small and slow, with items like a chew toy or a T-shirt, and carry lots of treats. Do not rush this one. Teach \"Drop it\" so the dog lets go when asked.",
+        "Place the item on the floor and wait with treats.",
+        "When the dog comes close and touches the item, reward it with its favorite treat.",
+        "Wait for the dog to mouth the item, and reward that. If it gets distracted or leaves the item, do not get frustrated: start again from the first step in another place.",
+        "While it is mouthing the item, praise it a lot and give its favorite treats. This leads to the dog picking the item up. This big step takes time, so be patient.",
+        "Move the item to different places and repeat. Say \"Bring it\" so the dog brings the item closer to you. Even if it brings it only partway, give lots of treats.",
+        "Hold out your arm and say \"Bring it\". When it drops the item in your hand, give lots of praise and treats. Make sure it enjoys the game."
       ],
       "successCriteria": [
-        "Retrieves 5 different everyday items.",
-        "Delivers to your hand, not the floor.",
-        "Works when you are seated."
+        "Picks up an item from the floor and brings it to your hand.",
+        "Works with different items in different places."
       ],
       "troubleshooting": [
-        { "problem": "The dog runs off with the item.", "fix": "Practice in a small room or on leash and reward generously for the delivery." },
-        { "problem": "The dog will not pick up hard or metal items.", "fix": "Wrap the item in tape or fabric at first, then fade the wrapping." }
+        { "problem": "The dog gets distracted or leaves the item.", "fix": "Do not get frustrated. Start again from the first step, in another place." }
       ],
       "video": { "type": "none" }
     },
     {
       "id": "open-door",
-      "replaces": ["15b5f8c196758e"],
+      "replaces": ["15b5f8c196758e", "120de2264f99e3"],
       "categoryId": "doors",
       "sortOrder": 1,
+      "manualPages": "99-100",
       "name": "Open door",
-      "summary": "The dog pulls a strap tied to a door handle to open the door.",
+      "summary": "The dog opens a door by pulling a cloth or rope tied to the latch. Dogs cannot twist a doorknob.",
       "steps": [
-        "Tie a sturdy strap or tug to a door handle that opens toward the dog.",
-        "Play a short tug game with the strap and reward pulling.",
-        "Mark and reward any pull that moves the door.",
-        "Add the cue \"Open\" when the dog pulls reliably.",
-        "Build up to fully opening the door."
+        "Before you start, the dog needs to know Touch.",
+        "Tie a bandana or cloth to the door. Tell the dog to tug it. When it tugs the door open, treat.",
+        "Keep doing this, saying \"Open\" whenever it tugs the door open, and treat every time.",
+        "After your training sessions, the dog should open the door on your command. The same task can open other doors, such as a refrigerator door."
       ],
       "successCriteria": [
-        "Opens the door on one cue.",
-        "Releases the strap when the door is open.",
-        "Works on two different doors."
+        "Opens the door on the cue \"Open\"."
       ],
-      "troubleshooting": [
-        { "problem": "The dog chews the strap.", "fix": "Use a sturdier strap and reward quick pulls rather than holding." },
-        { "problem": "The door is too heavy.", "fix": "Start with a lighter door or leave it slightly open." }
-      ],
-      "safetyNote": "Only teach this when Blue Star's trainers advise it. Not every dog should learn to open doors. Never practice on doors that open onto roads or unsafe areas.",
+      "safetyNote": "Only teach this when Blue Star's trainers advise it. We do not want every dog to know how to open a door. It can lead to the dog letting itself out, so only teach it if you have a fenced-in yard.",
       "video": { "type": "none" }
     },
     {
       "id": "close-door",
+      "replaces": ["0842e7da88b828"],
       "categoryId": "doors",
       "sortOrder": 2,
-      "name": "Close door",
-      "summary": "The dog pushes a door or drawer closed with its nose or paws.",
+      "manualPages": "98-100",
+      "name": "Close door (bump a door)",
+      "summary": "The dog nose-bumps a door closed on cue, using a sticky note target near the door's edge.",
       "steps": [
-        "Teach a nose or paw touch to a sticky note or target.",
-        "Place the target on a door that is almost closed.",
-        "Reward touches that push the door, then only pushes that close it.",
-        "Add the cue \"Close\" and fade the target gradually."
+        "Before you start, the dog needs to know Touch.",
+        "Stick a sticky note or other target to the door, close to the edge, at the dog's nose height. Stand next to the door and show the dog the note, tapping it if needed. When it nose-bumps the note, praise it warmly and give a treat.",
+        "Practice touching the note stuck to the bottom of the door, where you would push it open with your foot. Reward every success. If the dog is not getting it, go back to basic Touch practice for a while.",
+        "Add your cue, such as \"Door\", \"Close\", or \"Push\". Stand next to the door and wait. As the dog touches the note, say your cue and treat. Repeat 10 times in a row, two or three times a day, for three to five days.",
+        "Open the door 2 to 3 inches and give your cue. If the door moves at all, give a jackpot (several treats in a row). Practice until the dog noses the door closed from 2 or 3 inches.",
+        "Open the door wider little by little, and reward only when the door clicks shut.",
+        "Step back from the door a few inches and ask the dog to close it, then add one step at a time. Then practice during everyday life, such as carrying groceries, sitting in the office, or watching a movie."
       ],
       "successCriteria": [
-        "Closes the door fully on one cue.",
-        "Works on cabinet doors and drawers.",
-        "Uses a gentle push without scratching."
+        "Closes a door until it clicks shut on one cue.",
+        "Closes the door while you stand a few steps away."
       ],
       "troubleshooting": [
-        { "problem": "The dog scratches the door.", "fix": "Reward nose pushes only, and protect the door with a plastic panel while learning." },
-        { "problem": "The dog stops after a light touch.", "fix": "Reward only firmer pushes, one small step at a time." }
+        { "problem": "The dog stops closing the door.", "fix": "Go back to the last point where it did it reliably and work at that level for a couple of days before making it harder again." },
+        { "problem": "The dog stops when you stand farther away.", "fix": "You increased the distance too quickly. Work a little closer to the door, then add distance again." }
       ],
+      "safetyNote": "If the door is glass, teach a nose target only. Pawing can break glass doors and cause injury.",
       "video": { "type": "none" }
     },
     {
@@ -315,77 +321,81 @@
     },
     {
       "id": "visit",
-      "replaces": ["01fd069e95ea44"],
+      "replaces": ["01fd069e95ea44", "1992b023650e85"],
       "categoryId": "interruption",
       "sortOrder": 2,
-      "name": "Chin (head rest)",
-      "summary": "The dog rests its chin on your leg, lap, foot, or arm and holds it there calmly.",
+      "manualPages": "111-112",
+      "name": "Deep pressure therapy (DPT): Chin",
+      "summary": "The dog rests its chin on your leg, foot, or arm and holds it there. This grounding helps bring you back from an anxiety attack or a dissociative episode.",
       "steps": [
-        "Sit in a chair and lure the dog's nose over your leg (or foot or arm) with a treat.",
-        "Reward the moment you feel pressure from its chin.",
+        "Lure the dog's nose over your leg (or foot or arm) with a treat. When you feel any pressure from its chin, reward.",
         "Add the cue \"Chin\" by saying the word first, then luring the dog's nose into position.",
-        "Make the same luring motion without a treat in your hand, and still mark and reward when you feel pressure.",
-        "Reward for length of time, starting with a couple of seconds. Vary the time, for example 2 seconds, then 3, then 2, then 5, then 1.",
-        "Practice from different chairs and on the floor."
+        "Wean it off the treats by making the same luring motion without a treat in your hand. Still mark and reward when you feel pressure.",
+        "Start rewarding for length of time, starting with only a couple of seconds and slowly increasing.",
+        "Vary the time: reward after 2 seconds, then 3, then 2, then 5, then 1, and so on.",
+        "Mark with \"Yes\" and reward correct responses, and only move on when each step is consistent and reliable."
       ],
       "successCriteria": [
         "Holds the chin rest for 30 seconds.",
         "Responds to one cue.",
         "Stays calm and relaxed."
       ],
-      "troubleshooting": [
-        { "problem": "The dog paws at you instead.", "fix": "Reward only the chin touch and ignore pawing." },
-        { "problem": "The dog lifts its head quickly.", "fix": "Reward with the chin still in place and build time slowly." }
-      ],
       "video": { "type": "none" }
     },
     {
       "id": "brace",
-      "replaces": ["1c92e945d1b3a6"],
+      "replaces": ["1c92e945d1b3a6", "14defc8fb19ec6"],
       "categoryId": "mobility",
       "sortOrder": 1,
+      "manualPages": "101-109",
       "name": "Brace",
-      "summary": "The dog stands square and steady so the handler can brace on the top of its shoulders for balance. Pressure goes on the shoulders only, never on a harness handle.",
+      "summary": "The dog stands with even weight on all four feet, tightens its muscles, and leans back slightly so you can steady yourself. Pressure goes on the shoulders only, never on a harness handle.",
       "steps": [
         "Ask your Blue Star trainer before starting. The dog must meet Blue Star's size, weight, and age criteria (see the safety note) before any bracing pressure.",
-        "Teach a solid, square stand-stay with even weight on all four feet, in the same quiet place each time.",
-        "Place your hand directly on the top of the dog's shoulders, never on a harness handle, its neck, back, or hips, and reward calm acceptance.",
-        "Apply gentle downward pressure on the shoulders and reward stillness. The dog should tighten its muscles and lean back slightly.",
-        "Increase pressure very gradually under your trainer's guidance."
+        "Practice in a quiet place, in the same room and spot every time. When it is reliable there, add distractions, then new rooms, outside, and public places. Proof it in at least 5 different places.",
+        "Stand: with the leash, move it in a straight line out in front of the dog. Slide your other hand, in an open claw shape, under its belly and press gently below the rib cage. When it stands, remove your hand and give a gentle but firm tug forward. If it steps forward, give a vocal correction and a light tap on the belly. When it resists the tug, praise it.",
+        "Practice the stand a bit each day for a week. Then add the command by overlay: praise with \"Yes\" each time it stands. After another week, say the command first. Slowly add distance and duration.",
+        "Push back: with the leash on the dead ring (not the ring that tightens), face the standing dog, pull the leash gently out in front, and give a firm but gentle tug. Correct it if it moves forward. When you feel it resist, say \"Yes\" and relax the leash. If it turns its head, turn it back and tap the leash clip under its chin.",
+        "Fur rub, best taught on a table or box: with gentle leash pressure out in front, hold your other hand upright on its back and slowly rub the fur along the spine toward the neck, pushing down slightly. Do not push too hard. Praise with \"Yes\" as it pushes back, then give the release command.",
+        "The emergency brace at heel, to stop a fall, needs a perfect heel: 6 to 8 inches from your left leg, with its shoulders lined up with your hips. Never try it without a Blue Star trainer. For now, build a reliable brace and heel."
       ],
       "successCriteria": [
-        "Holds a square stand under light pressure on the shoulders for 10 seconds.",
-        "Does not shift or step.",
-        "Shows no signs of discomfort."
+        "Holds a square stand with even weight on all four feet.",
+        "Pushes back against a gentle leash tug and a fur rub without stepping forward.",
+        "Holds steady under light pressure on the top of the shoulders."
       ],
       "troubleshooting": [
-        { "problem": "The dog shifts its weight or steps away.", "fix": "Reduce pressure and reward stillness at the earlier level." },
+        { "problem": "The dog steps forward when you tug the leash.", "fix": "Give a vocal correction and a light tap on the belly with your claw hand, then try the tug again." },
+        { "problem": "The dog turns its head or shoulders.", "fix": "Turn its head back toward you and tap the leash clip under its chin. Never brace on it or praise it for turning its shoulders." },
         { "problem": "The dog seems uncomfortable.", "fix": "Stop and report it to Blue Star staff before continuing." }
       ],
-      "safetyNote": "Brace only on the top of the shoulders, never on a harness handle, the neck, back, or hips. Blue Star's criteria for a bracing dog: at least 25\" at the shoulder, a large breed dog, and at least 1/3 of your body weight (safer if more). You can begin teaching the stand at 1 to 1.5 years, but wait until the dog is 2 years old to apply bracing pressure. Only train this with your Blue Star trainer.",
+      "safetyNote": "Brace only on the top of the shoulders, never on a harness handle, the neck, back, or hips. Blue Star's criteria for a bracing dog: at least 25\" at the shoulder, a large breed dog, and at least 1/3 of your body weight (safer if more). You can begin teaching the stand at 1 to 1.5 years, but wait until the dog is 2 years old to apply bracing pressure. Do not put all your weight on its shoulders. Only train this with your Blue Star trainer.",
       "video": { "type": "none" }
     },
     {
       "id": "settle",
+      "replaces": ["12f3c9c88fbc90"],
       "categoryId": "public-access",
       "sortOrder": 1,
+      "manualPages": "77-78",
       "name": "Settle",
-      "summary": "The dog lies down and relaxes on a mat or at your feet, staying calm for long periods.",
+      "summary": "The dog relaxes lying down on one hip at your side for several minutes while you are busy with something else.",
       "steps": [
-        "Put a mat down and reward the dog for stepping onto it.",
-        "Reward lying down on the mat.",
-        "Reward relaxed signs such as a hip roll or resting its head.",
-        "Add the cue \"Settle\" and build duration.",
-        "Bring the mat to new places, starting with quiet ones."
+        "Before you start, the dog needs to know Stay.",
+        "Sit in a chair with the dog next to you and invite it to lie down. Lure it down if needed.",
+        "When it is down, say \"Yes!\" and treat, then quickly treat again before it has time to get up. If you can get it to rock onto one hip by moving the treat to the side toward its ribs, even better. It should be relaxed, not ready to leap into action.",
+        "Keep saying \"Yes!\" and treating several times while it is down, then say \"okay\" and invite it up.",
+        "Slowly increase the time between rewards. When it stays down for 20 seconds or more with a few rewards, say its name and \"Settle\" before asking for \"Down\". Later, drop \"Down\" and just say \"Settle\".",
+        "Keep reducing the treats until it lies quietly at your feet for a long time with very little reward. This is a great one to practice while watching television."
       ],
       "successCriteria": [
-        "Settles for 20 minutes at home.",
-        "Settles for 10 minutes in a quiet public place.",
-        "Recovers calmly after a noise."
+        "Lies quietly at your feet for several minutes with very little reward.",
+        "Settles with other people in the room."
       ],
       "troubleshooting": [
-        { "problem": "The dog will not relax.", "fix": "Practice after exercise and reward any small sign of calm." },
-        { "problem": "The dog gets up to sniff around.", "fix": "Use a shorter leash length and reward calm more often." }
+        { "problem": "The dog will not lie still for very long.", "fix": "Practice shorter settles. Release it before it releases itself, then slowly increase the time." },
+        { "problem": "The dog will not lie still at all.", "fix": "It probably has too much energy. Practice after a good, hard exercise session when you know it is tired." },
+        { "problem": "The dog settles nicely with you alone, but not when anyone else is there.", "fix": "Exercise it first, then start with one helper sitting quietly and ignoring the dog. Very slowly add activity, talking, or more people." }
       ],
       "video": { "type": "none" }
     },
@@ -516,56 +526,50 @@
     {
       "id": "block",
       "since": "2026.11.2",
-      "replaces": ["1d7b81d7bb90a1"],
+      "replaces": ["1d7b81d7bb90a1", "0fb41967b76eab"],
       "categoryId": "positioning",
       "sortOrder": 4,
+      "manualPages": "114-115",
       "name": "Stand",
-      "summary": "The dog positions itself in front of the handler, sitting and facing them, to create space around the handler in public situations.",
+      "summary": "The dog positions itself in front of you, sitting and facing you, to create space between you and other people in public.",
       "steps": [
-        "Start with the dog in the heel position next to you.",
-        "Use a treat to lure the dog in a half-circle in front of you so it is sitting and facing you, with its hindquarters between 10 and 2 on a clock.",
-        "Mark with \"Yes\" and reward when it steps into position. Repeat many times.",
-        "Say \"Stand\" as you lure it into place, and reward right away.",
-        "Practice somewhere quiet first, then slowly add distractions and different people approaching you.",
-        "Teach the dog to gently bump into people to move them out of the way, and to back up into people who do not move."
+        "Before you start, the dog needs to know Heel, Luring, and basic commands like Sit, Stay, and Come.",
+        "Start with the dog in heel position next to you.",
+        "Use a treat to lure the dog in a half-circle in front of you so it ends up sitting and facing you, with its hindquarters between 10 and 2 on a clock.",
+        "When it steps into position, say \"Yes\" and treat. Repeat many times. Dogs used to giving space may need several repetitions.",
+        "Lure it into position and say \"Stand\" as it moves into place. Reward right away.",
+        "Practice first in a quiet place, then slowly add distractions and different people walking up to you.",
+        "When it stands reliably on cue, practice in different places and situations without the lure, with different people.",
+        "Teach it to gently bump into people to move them out of the way if needed, and to back into people who do not move (see Back up). Keep sessions short, about 5 to 10 minutes, and positive."
       ],
       "successCriteria": [
-        "Moves into position in front of the handler, sitting and facing them, on one cue.",
-        "Holds the position for 10 seconds.",
-        "Stays calm and does not bark when people approach."
+        "Moves in front of you, sitting and facing you, on the cue \"Stand\".",
+        "Holds the position as people walk up.",
+        "Works in different places without a lure."
       ],
-      "troubleshooting": [
-        { "problem": "The dog does not end up facing you.", "fix": "Lure it in a slow half-circle in front of you and repeat. Many dogs need several repetitions to learn the position." },
-        { "problem": "The dog reacts to the helper.", "fix": "Ask the helper to stay farther away and come closer only as the dog stays calm." }
-      ],
-      "safetyNote": "Stand is about space, not protection. It must never be taught as guarding or aggression.",
       "video": { "type": "none" }
     },
     {
       "id": "cover",
       "since": "2026.11.2",
-      "replaces": ["032eac4e1cd544"],
+      "replaces": ["032eac4e1cd544", "118759696da6ba"],
       "categoryId": "positioning",
       "sortOrder": 5,
+      "manualPages": "91",
       "name": "Near (watch my back)",
-      "summary": "The dog sits or stands behind the handler, facing the other way, and touches the handler to let them know when someone comes up from behind.",
+      "summary": "Used when you are standing and talking to someone: the dog sits or stands watching behind you and touches, paws, or bumps your hand to tell you when someone comes up from behind.",
       "steps": [
-        "Make sure the dog already knows \"Touch\" (a nose bump to your hand).",
-        "With the dog on leash, stand still and lure it behind you so it faces away from you or sits at a 45-degree angle.",
-        "Say \"Near\", mark and reward in position, and build time in position.",
-        "Ask a helper to walk up calmly behind you and make a noise, such as a clap or a snap.",
-        "When you hear the noise, say \"Touch\". When the helper sees the dog touch you, they walk away and reset.",
-        "Repeat until the dog touches you when someone approaches, without the \"Touch\" cue."
+        "Before you start, the dog must know Touch and be body aware.",
+        "Step 1 (one person): with the dog on leash, stand still and lure it to face behind you, or at a 45-degree angle, and say \"Near\". Repeat until it understands that \"Near\" means to position its body this way.",
+        "Step 2 (two or three people): with the dog on leash, stand still and give the \"Near\" command.",
+        "A second person walks up from behind you (not in a threatening way) and makes a noise, such as a clap, a snap, or stomping feet, so the dog knows they are coming up behind you.",
+        "When you hear the noise, say \"Touch\". When the helper sees the dog touch you, they walk away and reset to repeat.",
+        "Repeat until you no longer need the \"Touch\" cue and the dog lets you know by itself when someone comes up from behind."
       ],
       "successCriteria": [
-        "Moves behind the handler and faces away on one cue.",
-        "Touches the handler when someone comes up from behind, without being told.",
-        "Holds the position for 30 seconds.",
+        "Moves behind you and faces away on the cue \"Near\".",
+        "Touches you when someone comes up from behind, without being told.",
         "Stays calm when people pass nearby."
-      ],
-      "troubleshooting": [
-        { "problem": "The dog keeps turning to face you.", "fix": "Reward while it faces away, and toss rewards behind it." },
-        { "problem": "The dog wanders off.", "fix": "Practice with your back near a wall to limit space." }
       ],
       "video": { "type": "none" }
     },
@@ -597,28 +601,26 @@
     {
       "id": "lights",
       "since": "2026.11.2",
-      "replaces": ["11076f8231503d"],
+      "replaces": ["11076f8231503d", "06221ae63f5811"],
       "categoryId": "doors",
       "sortOrder": 3,
+      "manualPages": "100-101",
       "name": "Turn on lights",
-      "summary": "The dog uses its nose or paw to push a light switch on or off.",
+      "summary": "The dog bumps or paws a wall light switch on or off on the cue \"Light\". Only for wall switches with a toggle or flip, never a lamp on a table.",
       "steps": [
-        "Use a large rocker or paddle switch, or a switch extender.",
-        "Put a sticky note target on the switch and reward any touch.",
-        "Reward only touches that move the switch.",
-        "Add the cue \"Lights\".",
-        "Remove the sticky note and practice at other switches."
+        "Before you start, the dog needs to know Touch and Name recall.",
+        "Stand next to a light switch the dog can reach. Call the dog over and ask it to sit.",
+        "Hold a treat on the wall just an inch above the switch and tap it against the wall, encouraging the dog to jump up with its front paws near the treat. Give the treat and praise. Repeat a few times.",
+        "Tap the light switch with one hand while you hold the treat in your closed hand just above it. Say \"Light!\" when its nose or paw touches the switch. Praise and treat.",
+        "When it bumps or paws the switch reliably, put your treat hand down at your side. Tap the switch, say \"Light!\", and reward only when it bumps or paws the switch and then sits down.",
+        "Gradually move farther from the switch, motion the dog toward it, and say \"Light!\"."
       ],
       "successCriteria": [
-        "Turns the light on or off on one cue.",
-        "Does not scratch the wall.",
-        "Works at two different switches."
+        "Turns the light on or off on the cue \"Light\".",
+        "Sits after bumping the switch.",
+        "Works from a few steps away."
       ],
-      "troubleshooting": [
-        { "problem": "The dog scratches the wall.", "fix": "Teach a nose push instead, or protect the wall with a clear guard." },
-        { "problem": "The dog jumps on the handler instead.", "fix": "Practice the switch with the handler standing farther away." }
-      ],
-      "safetyNote": "Make sure the dog can reach the switch without jumping hard on its back legs. Ask your Blue Star trainer if unsure.",
+      "safetyNote": "Never teach this with a lamp on a table: the lamp can break, and pieces of the bulb can cut the dog's paws. This task suits medium to large dogs that are comfortable jumping up and balancing on their back legs. A small dog can jump onto a solid box or ottoman placed against the wall under the switch. Ask your Blue Star trainer if unsure.",
       "video": { "type": "none" }
     },
     {
@@ -702,55 +704,48 @@
     {
       "id": "dpt",
       "since": "2026.11.2",
-      "replaces": ["1cdb98b0af3736"],
+      "replaces": ["1cdb98b0af3736", "12b78d40927929"],
       "categoryId": "calming-medical",
       "sortOrder": 1,
-      "name": "Deep pressure therapy (DPT)",
-      "summary": "The dog lies across the handler's lap or chest and applies calm, steady weight on cue.",
+      "manualPages": "110-111",
+      "name": "Deep pressure therapy (DPT): Lap",
+      "summary": "The dog jumps up and lies across your lap. Its weight calms the nervous system and helps bring you back from anxiety. Lap and Chin are the two main deep pressure behaviors.",
       "steps": [
-        "Sit on a couch or the floor and invite the dog up with a treat.",
-        "Reward it for placing its front legs and chest across your lap.",
-        "Build to the dog relaxing its weight onto you.",
-        "Add the cue \"Lap\" and the release word \"okay\".",
-        "Build up to 1 to 5 minutes of calm pressure."
+        "Sit on a couch or chair with the dog beside you. Pat your leg eagerly and use high-pitched sounds to encourage it to jump into your lap. Reward it when it does.",
+        "If it will not jump, hold a treat near its nose. If it still will not, put it on furniture next to you and encourage it onto your lap, then try again from the ground.",
+        "When it jumps up reliably, encourage it to lie down across your lap, and choose a word for this, such as \"Lap\".",
+        "Wean it off treats: give the cue, wait a few seconds, and reward only when it does the task well and quickly. Keep sessions short, and keep the dog motivated even when it is not perfect.",
+        "Slowly build how long it stays on your lap, varying the time before the reward: 3 seconds, 4, then 2, then 5 or 6. Be patient and go step by step."
       ],
       "successCriteria": [
-        "Moves into position on one cue.",
-        "Stays calm and still for 2 minutes.",
-        "Leaves the position on the release word."
-      ],
-      "troubleshooting": [
-        { "problem": "The dog will not stay still.", "fix": "Reward calm breathing and keep the first sessions very short." },
-        { "problem": "The dog is too heavy for the position.", "fix": "Use only the chest or head, or ask your trainer for a different position." }
+        "Jumps up and lies across your lap on the cue \"Lap\".",
+        "Stays calmly on your lap for different lengths of time."
       ],
       "video": { "type": "none" }
     },
     {
       "id": "find-exit",
       "since": "2026.11.2",
-      "replaces": ["1bfe0555e148e3"],
+      "replaces": ["1bfe0555e148e3", "02d7481112c354"],
       "categoryId": "calming-medical",
       "sortOrder": 2,
+      "manualPages": "91-92",
       "name": "Find an Exit",
-      "summary": "The dog leads the handler to the nearest exit in public or unfamiliar places by recognizing the exit sign.",
+      "summary": "When the handler's stress is very high and a panic attack is coming, the dog leads them to the nearest exit by recognizing the exit sign.",
       "steps": [
-        "Make sure the dog already knows \"Touch\" (a nose bump).",
-        "Hold an exit sign behind your back, then show it in different places: arm out at your side, down at your side, above your head. Say \"Find Exit\" and reward when the dog bumps the sign.",
-        "Point to an exit sign above a doorway, say \"Find Exit\", and walk through the doorway together.",
+        "Before you start, the dog must know Touch and be body aware. Teach it to recognize a sign you hold before you ask it to find exit signs above doorways.",
+        "Holding the sign: hold an exit sign behind your back, then show it in different places (arm out to the side, down at your side, up above your head) and say \"Find Exit\". When the dog bumps the sign, reward and praise.",
+        "Above a doorway: point to the exit sign so the dog's eyes go to it, say \"Find Exit\", and walk through the doorway. Many dogs do not look up, so you may need to coach looking around and up first.",
         "Come back in through another doorway and repeat.",
-        "Teach the dog to wait at the door until you catch up.",
-        "Once the dog knows the sign and where to find it, move the sign to different doorways and ask for \"Find Exit\" at least once a day. Then practice going to the nearest exit in quiet public places with your trainer."
+        "When the dog knows what the sign is and where it usually is (above doorways), move the exit sign to different doorways and ask the dog to find the exit at least once a day. Reward it for leading you to the nearest exit."
       ],
       "successCriteria": [
-        "Bumps the exit sign on \"Find Exit\".",
-        "Leads to the nearest exit on one cue.",
-        "Waits at the door for the handler.",
-        "Works in at least three places."
+        "Bumps a held exit sign on cue, wherever you hold it.",
+        "Leads you to the nearest exit on the cue \"Find Exit\".",
+        "Finds exit signs above doorways in different places."
       ],
       "troubleshooting": [
-        { "problem": "The dog does not look up for the sign.", "fix": "Dogs tend to look at their own eye level and below. Point to the sign to guide its eyes up, and practice looking around and up first." },
-        { "problem": "The dog goes to the wrong door.", "fix": "Go back to pointing out the exit sign above the doorway, then add choices slowly." },
-        { "problem": "The dog pulls hard.", "fix": "Walk slowly and reward a loose leash on the way." }
+        { "problem": "The dog does not look up at the sign.", "fix": "Coach looking around and up first, pointing to where you want its eyes to go." }
       ],
       "video": { "type": "none" }
     },
@@ -828,6 +823,719 @@
       "troubleshooting": [
         { "problem": "The dog jumps up.", "fix": "Keep the helper farther away and reward sooner." },
         { "problem": "The dog stares at the person.", "fix": "Reward eye contact with you when the person is nearby." }
+      ],
+      "video": { "type": "none" }
+    },
+    {
+      "id": "name-recall",
+      "since": "2026.12.1",
+      "categoryId": "basic-obedience",
+      "sortOrder": 0.1,
+      "manualPages": "67-68",
+      "name": "Name recall",
+      "summary": "The dog looks at you right away when you say its name. It is the most important thing a dog can know, so practice it at least 100 times a day.",
+      "steps": [
+        "You will need a training pouch, dog treats, a 6-foot or shorter leash, and good praise, command, and correction tones. Train for 10 to 15 minutes at a time.",
+        "Start in a spot with few or no distractions. Say the dog's name clearly in a fun command voice. When it looks at you, say \"Yes!\" and give a treat right away.",
+        "If the dog does not look at you, put a treat in front of its nose and bring it up to your eye. When it looks into your eyes, say \"Yes!\" and give the treat right away.",
+        "Practice for three to five minutes a session, never more than 15 minutes at a time. Carry your treat pouch all day and say the dog's name often. Be fun with it, and always end on a positive note.",
+        "When the dog looks at you faster, practice in other spots and slowly add distractions. In a new place, gain its attention with the treat at your eye again. Use a high-value treat it loves where there are more distractions.",
+        "Build distance: take one step back, say the dog's name, and reward it when it looks at you. Slowly add steps, rewarding each time it comes to you, then call it from another room. This can take weeks, so be patient.",
+        "As the dog gets good at this, replace some treats with praise and affection, so it answers to its name whether or not you have food."
+      ],
+      "successCriteria": [
+        "Looks at you within a second of hearing its name in a quiet room.",
+        "Answers to its name in other rooms and with distractions.",
+        "Comes to you when called by name from another room."
+      ],
+      "troubleshooting": [
+        { "problem": "The dog only looks at you out of curiosity at first.", "fix": "That is normal. Say its name and reward quickly every time, so its name always means something good." },
+        { "problem": "The dog is distracted in a new place.", "fix": "Use a high-value treat it loves and lure it up to your eye again." }
+      ],
+      "video": { "type": "none" }
+    },
+    {
+      "id": "luring",
+      "since": "2026.12.1",
+      "categoryId": "basic-obedience",
+      "sortOrder": 0.2,
+      "manualPages": "68-69",
+      "name": "Luring and losing the lure",
+      "summary": "The dog follows a treat in your hand with its nose, then follows your empty hand as a hand signal. Most later commands are taught by luring.",
+      "steps": [
+        "Have your hand signal ready (a point) and treats in your treat bag. Sit on the floor in front of the dog and hold a treat between your thumb and forefinger.",
+        "Bring the treat toward the dog's nose. If it grabs with an open mouth, close the treat in your fist, move your hand away, and try again not quite so close. Mark and reward when it looks at the lure with a closed mouth.",
+        "Now move the treat a short distance to one side. Mark and reward when the dog moves its nose toward the lure.",
+        "When it follows the lure from side to side with a closed mouth and no lunging, move your hand smoothly away as soon as it moves toward the lure, so it takes a step or two to follow. Mark, reward, and step in the direction of the lure. Build up to three or four steps.",
+        "Practice in different directions: lure the dog backward toward you, around behind you, and along next to you.",
+        "Lose the lure: lure the dog across your body from your left to your right, remove the lure hand, and reward from your other hand. Then make a lure-shaped hand with no treat, repeat, show the dog your hand is empty by opening it flat, and reward from the other hand.",
+        "Repeat this from time to time, with the treat in your hand less often and an empty hand more often, until a simple hand signal is enough."
+      ],
+      "successCriteria": [
+        "Follows the lure three or four steps with a closed mouth and no lunging.",
+        "Follows the lure backward, around behind you, and along your side.",
+        "Follows your empty hand signal."
+      ],
+      "troubleshooting": [
+        { "problem": "The dog tries to grab the food.", "fix": "You are moving your hand too slowly. Move it a little faster." },
+        { "problem": "The dog loses interest and gives up.", "fix": "You are moving your hand too quickly. Slow down. This takes a bit of practice." }
+      ],
+      "video": { "type": "none" }
+    },
+    {
+      "id": "push-ups",
+      "since": "2026.12.1",
+      "categoryId": "basic-obedience",
+      "sortOrder": 2.5,
+      "manualPages": "70",
+      "name": "Doggie push-ups",
+      "summary": "Sit, down, sit, down, three or four times in a row. It helps calm the dog down and brings its focus and attention back to you.",
+      "steps": [
+        "Before you start, the dog needs to know Sit, Down, and Stay.",
+        "Say the dog's name and \"Sit\", then \"Down\", with the sit and down hand signals.",
+        "Keep going up and down, sit, down, sit, down, three or four times.",
+        "Praise and reward at the end."
+      ],
+      "successCriteria": [
+        "Changes between sit and down on each cue, three or four times in a row.",
+        "Is calmer and more focused on you afterward."
+      ],
+      "video": { "type": "none" }
+    },
+    {
+      "id": "step-over",
+      "since": "2026.12.1",
+      "categoryId": "positioning",
+      "sortOrder": 2.5,
+      "manualPages": "72-73",
+      "name": "Step over the dog",
+      "summary": "The dog holds a down-stay while you step over it.",
+      "steps": [
+        "Before you start, the dog needs to know Stay.",
+        "Put the dog in a down and tell it to stay.",
+        "Walk slowly up to the dog, remind it to stay, and step over it.",
+        "Praise and reward."
+      ],
+      "successCriteria": [
+        "Holds the down-stay while you step over it."
+      ],
+      "troubleshooting": [
+        { "problem": "You are having trouble stepping over the dog.", "fix": "Fill a Kong with peanut butter or its favorite treat and start the process over." }
+      ],
+      "video": { "type": "none" }
+    },
+    {
+      "id": "place",
+      "since": "2026.12.1",
+      "categoryId": "basic-obedience",
+      "sortOrder": 3.5,
+      "manualPages": "73",
+      "name": "Place",
+      "summary": "The dog goes to its mat or bed, lies down, and stays there until you give the release word \"okay\".",
+      "steps": [
+        "Before you start, the dog needs to know Down, Stay, and a release word like \"okay\". Always use the dog's name with commands.",
+        "Show the dog the mat or bed and reward any attention to it, such as sniffing or standing on it, or lure it onto the mat with a treat. Reward it when it puts at least one paw on the mat. Place the reward on the mat.",
+        "Keep going until it puts all four paws on the mat, rewarding it on the mat. Add the release word: say it, then lure the dog off the mat, perhaps by tossing a treat or toy. Do not reward the release.",
+        "Wait quietly to see if the dog goes back to the mat. If it does, treat. If not, repeat the step before several more times, then try again.",
+        "When the dog is on the mat, lure it or ask it into a down before you reward it. Then release it.",
+        "Add duration by waiting longer and longer before you treat. Work on only one of the three Ds (distance, duration, and distraction) at a time.",
+        "When it stays on the mat until the release word, add distance: send it to the mat from farther away, and walk away while it lies there. Then add distractions.",
+        "When the dog understands the behavior whatever the situation, add your cue, such as \"Place\"."
+      ],
+      "successCriteria": [
+        "Goes to the mat from across the room on one cue.",
+        "Lies down and stays until released.",
+        "Stays on the mat with distractions."
+      ],
+      "video": { "type": "none" }
+    },
+    {
+      "id": "turns",
+      "since": "2026.12.1",
+      "categoryId": "positioning",
+      "sortOrder": 1.5,
+      "manualPages": "75",
+      "name": "Right and left turns",
+      "summary": "The dog stays in heel position when you turn or change direction, so it learns to pay attention to you as you walk.",
+      "steps": [
+        "Before you start, the dog needs to know Heel.",
+        "Right turn: take a sharp right turn away from the dog. If it does not follow you, lure it around with a treat.",
+        "Left turn: if the dog is walking and not paying attention, make a sharp left turn into the dog at its shoulders, gently nudging it out of the way. This is not rude; it teaches the dog to pay attention to you when you walk.",
+        "Changes of direction: take two steps, then stop. Turn a quarter turn to your left or right. Treat any attempt to turn with you (lure it at first), then set off in the new direction.",
+        "When you can do this, walk little squares with two or three steps on each side."
+      ],
+      "successCriteria": [
+        "Stays in heel position through right turns, left turns, and quarter turns.",
+        "Turns with you without a lure."
+      ],
+      "video": { "type": "none" }
+    },
+    {
+      "id": "take-it",
+      "since": "2026.12.1",
+      "categoryId": "basic-obedience",
+      "sortOrder": 4.5,
+      "manualPages": "75-76",
+      "name": "Take it (permission)",
+      "summary": "\"Take it\" means \"you may eat this now\". The dog learns to wait for permission before taking food, which builds the self-control behind Leave it.",
+      "steps": [
+        "Place a treat in your fist. Let the dog try in any way to get the treat out of your hand: pawing, licking, or nosing your hand.",
+        "As soon as the dog stops trying, mark the moment with \"Yes\" or praise. Right away, open your fist, say \"okay\" or \"Take it\", and offer the treat. Not paying attention to the treat is exactly what earns it.",
+        "After several tries, the dog should start pulling back from your fist or ignoring the treat. Now wait a second or two before you give the cue and offer the treat.",
+        "Place the treat on your open palm. If the dog tries to get it, close your fist around it and wait for the dog to ignore it. When it does, give the cue and offer the treat."
+      ],
+      "successCriteria": [
+        "Ignores a treat on your open palm until you give the cue.",
+        "Takes food only when told it may."
+      ],
+      "video": { "type": "none" }
+    },
+    {
+      "id": "enough",
+      "since": "2026.12.1",
+      "categoryId": "basic-obedience",
+      "sortOrder": 5.5,
+      "manualPages": "78-79",
+      "name": "Enough (off switch)",
+      "summary": "\"Enough\" tells the dog an activity is over. Do not use the dog's name with this cue, so its name never becomes a negative experience.",
+      "steps": [
+        "Play the dog's favorite activity with it, for example fetching a ball. You can use any cue, such as \"Enough!\", \"All done!\", or \"That's all!\".",
+        "After a reasonable time, say \"Enough!\" and put the ball away out of sight, perhaps in a nearby cupboard.",
+        "Give the dog something it can do by itself, such as emptying a stuffed Kong or a bone.",
+        "Sit down and busy yourself with something, such as reading or watching TV, and ignore the dog.",
+        "Ignore any attempt to get you playing again, such as going to the cupboard, barking, or bringing another toy. Do not repeat the cue. Ask everyone nearby to ignore it too.",
+        "When it finally lies down and chews its Kong or bone, praise it quietly, so it does not get excited again.",
+        "Use the cue every time you end a play session with its favorite activity, and do not give in. The more consistent you are, the sooner it accepts that the fun is over when you say it is."
+      ],
+      "successCriteria": [
+        "Stops asking to play after one \"Enough\".",
+        "Settles by itself with a chew."
+      ],
+      "video": { "type": "none" }
+    },
+    {
+      "id": "lets-play",
+      "since": "2026.12.1",
+      "categoryId": "basic-obedience",
+      "sortOrder": 5.6,
+      "manualPages": "79",
+      "name": "Let's play",
+      "summary": "A play cue with a clear end. Once the dog knows it, \"Let's play\" becomes its favorite command and can be used as a reward for good behavior.",
+      "steps": [
+        "Before you start, the dog needs to know Enough.",
+        "Begin by telling the dog \"Let's play\", then encourage it to play in an appropriate way.",
+        "End the game by saying \"Enough\". Give the command only once.",
+        "If the dog does not respond to \"Enough\", say \"No\" and correct it until it understands what is expected.",
+        "Always praise with \"Yes\" every time it does something you want. Practice 15 minutes a day."
+      ],
+      "successCriteria": [
+        "Plays appropriately on \"Let's play\".",
+        "Stops playing on one \"Enough\"."
+      ],
+      "video": { "type": "none" }
+    },
+    {
+      "id": "touch",
+      "since": "2026.12.1",
+      "categoryId": "basic-obedience",
+      "sortOrder": 5.7,
+      "manualPages": "80-81",
+      "name": "Touch (nose target)",
+      "summary": "The dog bumps your open palm with its nose on cue. Near, Find an Exit, Excuse to leave, doors, and lights all build on it.",
+      "steps": [
+        "Hold your flat hand, palm out, an inch or two from the dog.",
+        "When the dog sniffs your hand, praise it and offer a treat right in front of your open palm, so it learns which position earns the reward.",
+        "Repeat until the dog eagerly bumps your palm with its nose. Train in different places, keeping distractions to a minimum.",
+        "When it reliably touches from a few inches away, add the cue \"Touch\". Say the cue right before you present your hand, then praise and reward when it touches your palm.",
+        "Add distance: move your hand a few inches farther away, building up to several feet. Move your hand higher, lower, closer to your body, and farther away.",
+        "Add distractions, starting with small ones like helpers in the room, and build up to larger areas.",
+        "Objects: hold a target such as a yogurt lid, a sticky note, or clear plastic over your palm and ask for a touch. Praise and reward. Slowly move it off your palm to your fingertips, then toward the ground until you are not holding it. Add distance and distractions again."
+      ],
+      "successCriteria": [
+        "Bumps your palm with its nose on one cue from several feet away.",
+        "Touches with helpers in the room.",
+        "Touches a sticky note or lid on cue."
+      ],
+      "troubleshooting": [
+        { "problem": "The dog will not put its nose on your hand.", "fix": "Rub your palm with a smelly treat for the first few tries. Reward it for bringing its nose toward your hand, then only when it comes a little closer, until it bumps your palm." },
+        { "problem": "The touches are slow or weak.", "fix": "Use exciting treats and lots of praise, and reward only the most eager nose bumps." },
+        { "problem": "The dog will not touch an object.", "fix": "Rub the object with a smelly treat and try again." }
+      ],
+      "video": { "type": "none" }
+    },
+    {
+      "id": "back-up",
+      "since": "2026.12.1",
+      "categoryId": "positioning",
+      "sortOrder": 3.5,
+      "manualPages": "81",
+      "name": "Back up",
+      "summary": "The dog walks backward in a straight line on the cue \"Back\" or \"Back up\".",
+      "steps": [
+        "Set up a narrow pathway with chairs or people forming a wall, so the dog can only back up in a straight line.",
+        "Start at the front of the pathway with the dog sitting and facing you, and you facing the pathway.",
+        "Say \"Back\" or \"Back up\" while pointing the way it should go, and take one step toward the dog.",
+        "If it backs up, praise and reward. If it does not, step into its space.",
+        "Repeat until you can get all the way down the pathway."
+      ],
+      "successCriteria": [
+        "Backs up in a straight line on one cue.",
+        "Backs all the way down the pathway."
+      ],
+      "video": { "type": "none" }
+    },
+    {
+      "id": "fetch",
+      "since": "2026.12.1",
+      "categoryId": "retrieving",
+      "sortOrder": 1.5,
+      "manualPages": "81-83",
+      "name": "Fetch",
+      "summary": "The dog goes to a toy, picks it up, and brings it back. It builds on Hold, and even dogs that are not natural retrievers can learn it.",
+      "steps": [
+        "Before you start, the dog needs a solid \"Hold\" (see Take it and hold). Have an array of toys, such as balls, plush toys, rope toys, and toys with a pocket for food, and lots of small high-value treats.",
+        "Hold the toy out in your open palm and say \"Hold\". If the dog takes it, praise and treat. If not, practice Hold a little more.",
+        "When it takes the toy from your hand, put the toy on the floor in front of it and say \"Hold\". Praise as soon as it picks it up. Now add your new cue, such as \"Get it\" or \"Fetch\".",
+        "Start with the toy right next to you, then move it just a few inches farther at a time. Break the retrieve into very small steps rather than throwing it across the yard.",
+        "Keep increasing the distance. As the dog understands the game, mix placing the toy away from you with throwing it. Vary the toys: balls, plush toys, rope toys.",
+        "Keep the rewards high value and keep rewarding the fetch with treats."
+      ],
+      "successCriteria": [
+        "Brings a thrown toy back to you on one cue.",
+        "Fetches different kinds of toys."
+      ],
+      "video": { "type": "none" }
+    },
+    {
+      "id": "pull",
+      "since": "2026.12.1",
+      "categoryId": "mobility",
+      "sortOrder": 1.5,
+      "manualPages": "83",
+      "name": "Pull",
+      "summary": "The dog takes a rope toy and pulls against it on the cue \"Pull\". Pull out of a chair builds on it.",
+      "steps": [
+        "Offer the dog a rope toy and say \"Take it\". Praise it when it moves toward the toy.",
+        "When it takes it, gently shake and tug the rope toy so it holds on and pulls against the tugs.",
+        "Treat when the dog tugs back. Use \"Pull\" as your cue.",
+        "Keep repeating until the dog tugs eagerly."
+      ],
+      "successCriteria": [
+        "Takes the rope and pulls on the cue \"Pull\"."
+      ],
+      "video": { "type": "none" }
+    },
+    {
+      "id": "cgc-1",
+      "since": "2026.12.1",
+      "categoryId": "cgc",
+      "sortOrder": 1,
+      "manualPages": "83-84",
+      "name": "CGC 1: Accepting a friendly stranger",
+      "summary": "A friendly helper walks up and greets you, ignoring the dog. The dog shows no resentment or shyness, does not break position, and does not go to the helper.",
+      "steps": [
+        "Before you start, the dog needs to know Sit and Stay. Practice with treats, but in the real test you may not give the dog treats.",
+        "Indoors, put the dog's leash on and fill your treat pouch with its favorite treats.",
+        "Put the dog in a sit-stay, with a hand signal after your verbal command. Practice sit-stays on both sides of you to see which works better.",
+        "Ask a helper to walk up calmly, offer their hand, and say something like \"It's nice to meet you.\" If the dog stays in the sit-stay while you shake hands, mark with \"Yes\" and give a treat.",
+        "If the dog gets up or moves toward the helper, say \"No\" and put it right back in a sit-stay. Try again. Aim for 2 to 3 successful sit-stays in a row, then end the session on that success.",
+        "If it cannot hold the sit-stay, do not force it. Ask for something it is great at three times, praise it, and end on a positive note.",
+        "After success over 2 or 3 sessions, have the helper greet you with more energy, like an overly friendly person. Then fade the treats: reward at random, not every time.",
+        "In every CGC exercise you may talk to the dog, repeat a command, and praise it. Do not yank, pull, or correct with the leash."
+      ],
+      "successCriteria": [
+        "Stays in position while a helper greets you and shakes your hand.",
+        "Shows no shyness or resentment and does not go to the helper."
+      ],
+      "video": { "type": "none" }
+    },
+    {
+      "id": "cgc-2",
+      "since": "2026.12.1",
+      "categoryId": "cgc",
+      "sortOrder": 2,
+      "manualPages": "84-85",
+      "name": "CGC 2: Sitting politely for petting",
+      "summary": "With the dog sitting at your side, a friendly helper pets it on the head and body. The dog shows no shyness or resentment and stays on all four paws.",
+      "steps": [
+        "Before you start, the dog needs to know Sit and Stay. Practice with treats, but in the real test you may not give the dog treats.",
+        "Ask the dog to sit and stay at your side while a helper walks by, far enough away that the dog can succeed.",
+        "When it holds a confident sit-stay as the helper passes, reduce the distance until the helper walks right past while the dog stays and keeps its focus on you.",
+        "Have the helper briefly touch the dog as they pass. Reward the dog for holding its stay.",
+        "Build up to the helper talking to and petting the dog, like a real greeting. Ask helpers to approach from the side and pet under the chin or on the chest, never a fast, direct approach with eye contact and a pat on the head.",
+        "In this item you may gently hold the collar to help the dog stay sitting and repeat \"Sit\", but you may not hold it in place with your hands on its body or pull on the leash."
+      ],
+      "successCriteria": [
+        "Stays sitting while a helper pets its head and body.",
+        "Shows no shyness or resentment."
+      ],
+      "video": { "type": "none" }
+    },
+    {
+      "id": "cgc-3",
+      "since": "2026.12.1",
+      "categoryId": "cgc",
+      "sortOrder": 3,
+      "manualPages": "85-86",
+      "name": "CGC 3: Appearance and grooming",
+      "summary": "The dog welcomes being groomed and examined by someone such as a groomer or a friend: brushed, its ears looked at, and each front foot picked up.",
+      "steps": [
+        "The helper checks that the dog is clean, groomed, and healthy, softly brushes it with your usual brush, looks at its ears, and picks up each front foot. The dog may stand, sit, or lie down, and you may talk to and praise it. Practice with treats, but in the real test you may not give the dog treats.",
+        "Gently pick up one of its paws, with lots of calm praise. You do not have to pick up all four in one session.",
+        "If it does not like its paw picked up, feed it treats while you touch one paw, then the other, and slowly work up to lifting one paw at a time. Teaching the trick \"Paw\" for both paws makes this fun.",
+        "Gently touch its ears too. If it is very sensitive about its ears, give it an ear massage. Make every touch a positive one.",
+        "Use a brush to gently mimic brushing, then brush the areas where it does not mind being touched. Work up to daily brushing and handling, with lots of praise and treats. Try different brushes to see which it prefers.",
+        "You may gently hold the collar to help the dog stay sitting, but you may not hold it in place with your hands on its body or pull on the leash."
+      ],
+      "successCriteria": [
+        "Accepts brushing, an ear check, and each front foot being picked up by a helper.",
+        "Stays calm throughout."
+      ],
+      "video": { "type": "none" }
+    },
+    {
+      "id": "cgc-4",
+      "since": "2026.12.1",
+      "categoryId": "cgc",
+      "sortOrder": 4,
+      "manualPages": "86-87",
+      "name": "CGC 4: Out for a walk (loose leash)",
+      "summary": "You walk a course with a right turn, a left turn, an about-turn, and stops. The dog pays attention to you and follows your turns on a loose leash, on either side.",
+      "steps": [
+        "Before you start, the dog needs to know Heel and Right and left turns. Practice with treats, but in the real test you may not give the dog treats.",
+        "Walk a course, or follow a helper's directions, with a right turn, a left turn, an about-turn, at least one stop in between, and one stop at the end.",
+        "Talk to the dog, praise it, and give commands in a normal tone of voice. You may ask for a sit when you stop.",
+        "Keep the leash loose the whole way. A perfect heel is not needed, but the dog must not lag badly, forge ahead, sidewind, or be out of control, and you must not have to force it to stay at your side."
+      ],
+      "successCriteria": [
+        "Walks the course on a loose leash, following your turns and stops.",
+        "Does not lag, forge ahead, or need to be held in place."
+      ],
+      "video": { "type": "none" }
+    },
+    {
+      "id": "cgc-5",
+      "since": "2026.12.1",
+      "categoryId": "cgc",
+      "sortOrder": 5,
+      "manualPages": "87",
+      "name": "CGC 5: Walking through a crowd",
+      "summary": "The dog walks politely past several people, close by. It may show some interest but keeps walking with you without over-excitement, shyness, or resentment.",
+      "steps": [
+        "Before you start, the dog needs to know Heel, Right and left turns, and Leave it. Practice with treats, but in the real test you may not give the dog treats.",
+        "Walk around and pass close to several people, at least three.",
+        "Talk to, encourage, and praise the dog throughout.",
+        "If the dog knows them, use \"Leave it\" or \"No sniff\", followed by \"Heel\" and praise, to keep it from approaching or sniffing the people."
+      ],
+      "successCriteria": [
+        "Walks past at least three people without jumping on them or straining on the leash.",
+        "Keeps walking with you, under control."
+      ],
+      "video": { "type": "none" }
+    },
+    {
+      "id": "cgc-6",
+      "since": "2026.12.1",
+      "categoryId": "cgc",
+      "sortOrder": 6,
+      "manualPages": "87-88",
+      "name": "CGC 6: Sit and down on command, staying in place",
+      "summary": "On a 20-foot line, the dog sits and lies down on command, then stays in place while you walk to the end of the line, turn, and come back.",
+      "steps": [
+        "Before you start, the dog needs to know Sit, Down, and Stay. Practice with treats, but in the real test you may not give the dog treats.",
+        "Practice with the leash replaced by a 20-foot line. You may take a reasonable time and use more than one command to get a sit and then a down. You may not force the dog into position, but you may touch it to guide it gently.",
+        "Tell the dog to stay, walk forward the length of the line, turn, and walk back at a natural pace. It must stay in the place you left it (it may change position) until you are told to release it.",
+        "If the dog knows \"sit means sit\" and \"down means down\", one command is enough. Practice sit and down at different leash lengths for control at a distance."
+      ],
+      "successCriteria": [
+        "Sits and lies down on command.",
+        "Stays in place while you walk 20 feet away and come back."
+      ],
+      "video": { "type": "none" }
+    },
+    {
+      "id": "cgc-7",
+      "since": "2026.12.1",
+      "categoryId": "cgc",
+      "sortOrder": 7,
+      "manualPages": "88",
+      "name": "CGC 7: Coming when called",
+      "summary": "You walk 10 feet from the dog, turn to face it, and call it. The dog comes to you.",
+      "steps": [
+        "Before you start, the dog needs to know Sit, Down, and Come. Practice with treats, but in the real test you may not give the dog treats.",
+        "You may tell the dog to \"Stay\" or \"Wait\", or simply walk away without a word.",
+        "Walk 10 feet away, turn to face the dog, and call it. You may encourage it to come.",
+        "This item tests only coming back to you, not the stay, so you may ask for a sit or down first if you like."
+      ],
+      "successCriteria": [
+        "Comes to you when called from 10 feet away."
+      ],
+      "video": { "type": "none" }
+    },
+    {
+      "id": "cgc-8",
+      "since": "2026.12.1",
+      "categoryId": "cgc",
+      "sortOrder": 8,
+      "manualPages": "88",
+      "name": "CGC 8: Reaction to another dog",
+      "summary": "Two handlers with their dogs walk toward each other from 20 to 30 feet, stop, shake hands, chat, and walk on about 10 feet. The dogs show no more than casual interest in each other.",
+      "steps": [
+        "Before you start, the dog needs to know Heel and Sit, and how to meet another dog properly. Practice with treats, but in the real test you may not give the dog treats.",
+        "Approach the other handler and dog with your dog in a formal \"Heel\" at your left side.",
+        "Give a formal \"Sit\" while you and the other handler greet each other.",
+        "Give \"Heel\" again to walk on after the greeting. Neither dog should go to the other dog or its handler, and handlers do not touch or pet the other dog."
+      ],
+      "successCriteria": [
+        "Shows no more than casual interest in the other dog.",
+        "Does not go to the other dog or its handler."
+      ],
+      "video": { "type": "none" }
+    },
+    {
+      "id": "cgc-9",
+      "since": "2026.12.1",
+      "categoryId": "cgc",
+      "sortOrder": 9,
+      "manualPages": "88-90",
+      "name": "CGC 9: Reaction to distraction",
+      "summary": "The dog stays confident through common distractions, such as a dropped chair, a jogger running past, or a dropped crutch or cane. It may look or startle, but must not panic, run away, show aggression, or bark.",
+      "steps": [
+        "Before you start, the dog needs to know Name recall, Sit, and Down. Practice with treats, but in the real test you may not give the dog treats.",
+        "Practice with two distractions, such as dropping a chair, rolling a cart past the dog, a jogger running in front of it, or dropping a crutch or cane.",
+        "Talk to, encourage, and praise the dog throughout. Use its name to bring its attention back to you.",
+        "If the distractions happen while you are walking (for example during Walking through a crowd), keep moving and do not ask for a sit or down. If they happen on their own, you may ask for a sit or down, whichever keeps the dog most comfortable."
+      ],
+      "successCriteria": [
+        "Stays calm and confident through two distractions.",
+        "Does not panic, run away, show aggression, or bark."
+      ],
+      "video": { "type": "none" }
+    },
+    {
+      "id": "cgc-10",
+      "since": "2026.12.1",
+      "categoryId": "cgc",
+      "sortOrder": 10,
+      "manualPages": "90",
+      "name": "CGC 10: Supervised separation",
+      "summary": "A trusted person holds the dog's leash while you go out of sight for 3 minutes. The dog does not keep barking, whining, or pacing, and shows no more than mild nervousness.",
+      "steps": [
+        "Before you start, the dog needs to know Sit, Down, and Stay. Practice with treats, but in the real test you may not give the dog treats.",
+        "A helper says something like \"Would you like me to watch your dog?\" and takes hold of the leash. You go out of sight for 3 minutes.",
+        "You may ask for a sit or down before you leave, but the dog does not have to stay in position.",
+        "The dog must not become very excited: no barking excitedly, lunging or straining on the leash, or bouncing about. It should stay well-behaved and under control with the helper."
+      ],
+      "successCriteria": [
+        "Stays well-behaved with the helper for 3 minutes while you are out of sight.",
+        "Does not keep barking, whining, or pacing."
+      ],
+      "video": { "type": "none" }
+    },
+    {
+      "id": "excuse-to-leave",
+      "since": "2026.12.1",
+      "categoryId": "interruption",
+      "sortOrder": 2.5,
+      "manualPages": "92",
+      "name": "Excuse to leave",
+      "summary": "The dog gives you an excuse to leave a stressful situation without drawing attention: it touches your thigh, and you get up and leave.",
+      "steps": [
+        "Before you start, the dog must know Touch and be body aware.",
+        "With the dog on leash and its favorite treats ready, put it in a sit at a 45-degree angle facing you.",
+        "Tap your thigh with two fingers and ask the dog to touch. When it touches your thigh, praise and reward.",
+        "When it understands, just tap your leg without a cue, and the dog should touch your thigh.",
+        "When it touches your thigh, get up and walk out of the room.",
+        "The dog may use its paw, a nose nudge, or a lick. Encourage a natural way of asking as long as it is appropriate. No barking is allowed for this exercise."
+      ],
+      "successCriteria": [
+        "Touches your thigh when you tap it, without a spoken cue.",
+        "Asks quietly, without barking."
+      ],
+      "video": { "type": "none" }
+    },
+    {
+      "id": "hugs",
+      "since": "2026.12.1",
+      "categoryId": "calming-medical",
+      "sortOrder": 1.5,
+      "manualPages": "93-94",
+      "name": "Hug (Love me)",
+      "summary": "Touch that keeps the handler in the here and now: the dog puts its head over your shoulder and around your neck and holds the hug.",
+      "steps": [
+        "Get a treat and get down to the dog's eye level, sitting or kneeling.",
+        "Hold the treat in your hand and put your hand behind your head, around your neck.",
+        "The dog will move toward the treat and try to grab it. Let it nibble at the treat a little, then give it the treat with your hand and arm still behind your neck.",
+        "Do this a few times without a name for it. When the dog repeats the action, say \"Hug\" or \"Love me\" and give the treat.",
+        "Build duration: give the treat after it holds the position for a few seconds.",
+        "When it does this reliably, say the cue without your hand behind your head, wait, and treat when it hugs. If it does not, show the hand signal again for a shorter time, and keep shortening it until the word alone works."
+      ],
+      "successCriteria": [
+        "Hugs on the cue alone.",
+        "Holds the hug for a few seconds."
+      ],
+      "video": { "type": "none" }
+    },
+    {
+      "id": "kisses",
+      "since": "2026.12.1",
+      "categoryId": "calming-medical",
+      "sortOrder": 1.6,
+      "manualPages": "94-95",
+      "name": "Kiss",
+      "summary": "Touch that keeps the handler in the here and now: the dog licks your hand or face on cue.",
+      "steps": [
+        "Keep treats with you at all times, so you are ready to mark and reward kissing whenever it happens.",
+        "When the dog licks you, praise and treat. Because you reward it, the dog will start offering kisses more often.",
+        "After several sessions, add a cue of your choice, such as \"Kiss\" or \"Smooch\", while it is licking you, then praise and treat.",
+        "Next time the dog is near you, give your cue, then praise and treat when it kisses.",
+        "If your dog licks when you make a kissing noise, make the noise and reward the lick. Add your cue along with the noise, then slowly drop the noise.",
+        "If your dog does not lick naturally, put a little dog-safe peanut butter or spray cheese on the back of your hand and say your cue as it licks. After several times, hold out your hand with no treat, give the cue, and praise and treat the lick.",
+        "When it knows the cue, offer different parts of your body, such as your hand or your face, for the dog to kiss."
+      ],
+      "successCriteria": [
+        "Kisses your hand or face on one cue.",
+        "Kisses without a treat on your hand."
+      ],
+      "video": { "type": "none" }
+    },
+    {
+      "id": "post",
+      "since": "2026.12.1",
+      "categoryId": "positioning",
+      "sortOrder": 5.5,
+      "manualPages": "95-98",
+      "name": "Post (between your legs)",
+      "summary": "The dog moves into position between your legs, shoulders against your thighs, and stays there as you pivot, walk, stop, sit, and kneel.",
+      "steps": [
+        "Before you start, the dog needs to know Sit, Down, Heel, and Come.",
+        "Assume the position: put the dog in a down and step across the front of it, feet a little more than shoulder width apart. Hold food in your palm in the space between your legs and say \"Post\". Lure the dog through your legs until its shoulders touch your thighs. Mark and reward. Repeat about 80 to 100 times over a few days.",
+        "If the dog starts coming up by itself when you step over it and you do not want that, practice stepping over it and rewarding the down, and vary when you call it up into Post.",
+        "Lure it into Post from different starting points around you: from 6 o'clock behind you, then 7 and 8 o'clock, then 5, 4, and 3 o'clock, from a down and from a sit. Give each new spot enough repetitions before you stop luring. Coming up from directly behind is the one you really need.",
+        "Pivots: with the dog in Post, hold food in your fist at its nose and pivot left, then right, marking and rewarding as it moves with you. Steer with your legs like a rider. Vary the turn: 45, 90, 180, 270, and 360 degrees, then fade the lure and reward only some pivots.",
+        "Moving forward: with food in both hands at its nose, say \"Post\" and step forward a step or two, then mark and reward. Keep your legs a little wide. Build up the steps, then vary your pace: fast, slow, and normal.",
+        "Sit and down: when you stop, lure it into a sit and say \"Sit\". Mark and reward. Then stop, go down on one knee, and lure it into a down under you.",
+        "Stay and call up from behind: go down on one knee, tell it to stay, move ahead without it, come back, and continue. When the stay is solid, call it up to you from behind, with your hand between your legs as a target. Then practice in new places and add distractions."
+      ],
+      "successCriteria": [
+        "Comes into Post from behind on one cue.",
+        "Stays in position through pivots, pace changes, stops, sits, and downs.",
+        "Holds a stay and comes up into Post when called."
+      ],
+      "troubleshooting": [
+        { "problem": "The dog finds pivoting hard.", "fix": "Do not turn too many degrees at first, and reward often as you lure it each way." },
+        { "problem": "The stay is confusing for the dog.", "fix": "Have a second person hold a long line and give a small pull back as you leave and return." }
+      ],
+      "video": { "type": "none" }
+    },
+    {
+      "id": "back-up-stairs",
+      "since": "2026.12.1",
+      "categoryId": "mobility",
+      "sortOrder": 1.7,
+      "manualPages": "98",
+      "name": "Back up stairs",
+      "summary": "The dog backs up on stairs on cue.",
+      "steps": [
+        "Before you start, the dog needs to know Back up.",
+        "Move the Back up task to stairs.",
+        "Start at the top of the stairs: have the dog take a few steps down, then ask it to back up.",
+        "Or start from the bottom of the stairs and ask the dog to back up."
+      ],
+      "successCriteria": [
+        "Backs up on stairs on one cue."
+      ],
+      "video": { "type": "none" }
+    },
+    {
+      "id": "alert-scent",
+      "since": "2026.12.1",
+      "categoryId": "calming-medical",
+      "sortOrder": 3.5,
+      "manualPages": "112-113",
+      "name": "Alert to a scent",
+      "summary": "The dog alerts you by pawing, jumping, or bumping (PJB) when it smells a change in your body, such as before a seizure, during anxiety, or with low blood sugar.",
+      "steps": [
+        "Teach the alert behavior first: pawing at you, jumping into your lap, or bumping you with its nose (PJB). Work with the way your dog naturally prefers to alert.",
+        "Capture the scent at the time you want the alert, such as during a seizure, anxiety, or low blood sugar, with clothing worn at the time or a cheek swab on a cotton swab. Store it in an airtight container or a sealed bag.",
+        "Pair the scent with the alert: give the dog a whiff of the scent, then ask for PJB with your verbal cue or hand signal.",
+        "When it does PJB reliably, ask without the verbal cue, then without the hand signal. The goal is PJB without being asked.",
+        "If it does well when asked but not without, give it a whiff, wait up to 5 seconds, then ask for PJB. After two misses in a row, practice with the request at least 3 more successful times before trying again.",
+        "Scents fade over time, so refresh the scent sample every 1 to 2 weeks, depending on how airtight your container is.",
+        "Practice in new places, even different rooms. If the dog alerts at random, reward it as if it were right until you know. In a new place, with a new sample, or with more distractions, it is fine to ask for PJB a few times again."
+      ],
+      "successCriteria": [
+        "Alerts with PJB to the scent without being asked.",
+        "Alerts in different rooms and places."
+      ],
+      "safetyNote": "Only train this when Blue Star's trainers advise it. They will need the scent of the veteran or first responder.",
+      "video": { "type": "none" }
+    },
+    {
+      "id": "alert-visual",
+      "since": "2026.12.1",
+      "categoryId": "calming-medical",
+      "sortOrder": 3.6,
+      "manualPages": "113-114",
+      "name": "Alert to a visual cue",
+      "summary": "The dog alerts you by jumping, pawing, or bumping (JPB) when it sees a sign of anxiety, such as a shaking leg or picking at your lips.",
+      "steps": [
+        "Teach the alert behavior first: jumping into your lap, pawing at you, or bumping you with its nose (JPB). Work with the way your dog naturally prefers to alert.",
+        "Pair the visual cue, such as picking at your lips or a shaking leg, with the alert: fake the behavior, then ask for JPB with your verbal cue or hand signal.",
+        "When it does JPB reliably with the visual cue, ask without the verbal cue, then without the hand signal. The goal is JPB without being asked.",
+        "If it does well when asked but not without, start your visual cue, wait up to 5 seconds, then ask for JPB. After two misses in a row, practice with the request at least 3 more successful times before trying again.",
+        "Practice in new places, even different rooms, and use the visual cue at unexpected times. In a new place or with more distractions, it is fine to ask for JPB a few times again."
+      ],
+      "successCriteria": [
+        "Alerts with JPB to the visual cue without being asked.",
+        "Alerts at unexpected times and in different places."
+      ],
+      "video": { "type": "none" }
+    },
+    {
+      "id": "pull-chair",
+      "since": "2026.12.1",
+      "categoryId": "mobility",
+      "sortOrder": 1.6,
+      "manualPages": "114",
+      "name": "Pull out of a chair",
+      "summary": "The dog grabs a leash or towel and pulls to help you up out of a chair.",
+      "steps": [
+        "Before you start, the dog needs to know Pull.",
+        "Hold on to a leash or a towel, or use a harness, so the dog has something to grab when it pulls.",
+        "Encourage the dog to grab the leash or towel and pull gently. Guide it through the motion at first. When it starts pulling, say \"Yes\" and give praise and a treat.",
+        "Practice in short sessions, and slowly reduce your guidance until it can pull you out of the chair by itself.",
+        "Reward it every time it helps you out of the chair."
+      ],
+      "successCriteria": [
+        "Grabs the leash or towel and pulls steadily on cue.",
+        "Helps you up out of the chair without straining."
+      ],
+      "safetyNote": "Make sure the dog is comfortable and not straining. Be patient: learning this can take time, depending on the dog's age and temperament.",
+      "video": { "type": "none" }
+    },
+    {
+      "id": "stay-close",
+      "since": "2026.12.1",
+      "categoryId": "public-access",
+      "sortOrder": 4.5,
+      "manualPages": "116-117",
+      "name": "Stay close (Closer)",
+      "summary": "The dog stays right by your side, close to your leg, when you tap your leg and say \"Closer\", through turns, stops, and distractions.",
+      "steps": [
+        "Before you start, the dog needs to know Heel, Luring, and basic commands like Sit, Stay, and Come.",
+        "Start indoors or somewhere quiet and familiar.",
+        "Call the dog's name to get its attention and use a treat to lure it to your side.",
+        "Tap your leg and say \"Closer\", guiding the dog to walk next to you with the treat.",
+        "As it comes close and walks by your side, say \"Yes\" and reward right away. Reward when you can feel the dog next to your leg.",
+        "Take a few steps, tapping your leg and saying \"Closer\" if it drifts. Slowly increase the steps before each reward. If it moves away, stop, tap your leg, and say \"Closer\".",
+        "Practice turns and stops with the \"Closer\" cue and a leg tap, and reward it for following correctly. Then add distractions gradually, from mild to more challenging places.",
+        "Use a short but not tight leash at first. Never pull or jerk the leash. Practice daily in different places, in short 5 to 10 minute sessions."
+      ],
+      "successCriteria": [
+        "Stays next to your leg on the cue \"Closer\".",
+        "Stays close through turns and stops.",
+        "Stays close in busier places."
       ],
       "video": { "type": "none" }
     }

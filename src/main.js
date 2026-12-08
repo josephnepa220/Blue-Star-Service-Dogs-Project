@@ -32,7 +32,7 @@ import { dogFormView } from './ui/views/dogForm.js';
 import { watchForUpdates } from './ui/install.js';
 import { isEmbedded, showEmbedded } from './ui/embedded.js';
 
-export const APP_VERSION = '1.5.0';
+export const APP_VERSION = '1.5.1';
 
 const params = new URLSearchParams(location.search);
 // ?db=<name> uses a separate database. Automated tests rely on this.

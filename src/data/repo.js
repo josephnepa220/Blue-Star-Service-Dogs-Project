@@ -618,7 +618,8 @@ export function createRepo(db) {
       await db.tx(['trainingCommands', 'videoAssets', 'commandProgress', 'trainingSessions'], 'readwrite', async (t) => {
         const cmd = await t.get('trainingCommands', id);
         if (!cmd) return;
-        wasSample = !!cmd.isSample;
+        // Built-in commands (samples and Blue Star's Handler Manual commands) stay deleted.
+        wasSample = !!cmd.isSample || cmd.source === 'blue-star';
         if (cmd.video && cmd.video.type === 'file') await t.delete('videoAssets', cmd.video.assetId);
         for (const p of await t.getAllBy('commandProgress', 'commandId', id)) await t.delete('commandProgress', p.id);
         for (const s of await t.getAllBy('trainingSessions', 'commandId', id)) await t.delete('trainingSessions', s.id);
