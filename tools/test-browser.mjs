@@ -71,6 +71,9 @@ function serve(dir, bases, { pagesCache = false, host = { down: 0, drop: new Set
         'Cache-Control': pagesCache ? 'max-age=600' : 'no-cache',
         ETag: etag,
         'X-Content-Type-Options': 'nosniff',
+        // GitHub Pages sends this on every file; a box with sandbox="allow-scripts"
+        // needs it to load the app's scripts.
+        ...(pagesCache ? { 'Access-Control-Allow-Origin': '*' } : {}),
       };
       if (req.headers['if-none-match'] === etag) { res.writeHead(304, headers).end(); return; }
       res.writeHead(200, headers).end(body);
@@ -465,6 +468,12 @@ try {
         await k.locator('[data-action="open-app"]').click();
         const said = await k.locator('.embedded-status').textContent();
         check(/could not open Blue Star/.test(said || '') && page.url().startsWith(boxUrl), `when the box allows neither, it says to type the address (${said})`);
+
+        // A locked-down box (scripts only, no allow-same-origin): the card still shows, without errors.
+        const before = boxProblems.length;
+        const z = await openBox('allow-scripts');
+        check(await z.locator('.embedded-url').textContent() === url && boxProblems.length === before,
+          `in a locked-down box, the card shows without errors (${boxProblems.slice(before).join('; ') || 'none'})`);
 
         const boxCsp = boxProblems.filter((p) => p.startsWith('CSP violation'));
         const boxOther = boxProblems.filter((p) => !p.startsWith('CSP violation') && !/Unsafe attempt to initiate navigation|does not have permission to navigate|Blocked opening|allow-popups|Failed to load resource/.test(p));

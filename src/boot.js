@@ -19,7 +19,10 @@
     var main = document.getElementById('main');
     return main && main.querySelector(selector);
   }
-  var sw = navigator.serviceWorker;
+  // A box on another site with sandbox="allow-scripts" (no allow-same-origin)
+  // refuses even to look at offline support.
+  var sw = null;
+  try { sw = navigator.serviceWorker; } catch (e) { /* not allowed here */ }
   // As in src/main.js: browsers allow offline support on https and on this
   // computer, and the tests (?db=...) run without it.
   var secure = location.protocol === 'https:' || ['localhost', '127.0.0.1', '[::1]'].indexOf(location.hostname) >= 0;
