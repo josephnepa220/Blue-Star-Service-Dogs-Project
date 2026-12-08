@@ -62,7 +62,7 @@ Tick "This content is checked by me or my trainer" to remove the Sample label.
 | Teacher: Joe Blue | `joe blue` (or `joeblue`) | password `124356` |
 | Student: Jessia Blue | `jessia blue` (or `jessiablue`) | one-time PIN `8569` |
 
-Jessia's PIN works once: the first sign-in asks her to choose a password. Joe can reset her password on the **Students** page. Both are marked **Demo**; once your own teacher account works, make them inactive.
+Jessia's PIN works once: the first sign-in asks her to choose a password. Joe can reset her password on the **Students** page. Both are marked **Demo**. Because their passwords are public, they turn off by themselves the first time your own teacher account signs in with its password (or chooses its password after its one-time PIN). Until then, Home reminds whoever uses Joe Blue to add their own teacher account. A teacher can turn the demo accounts back on under **Students**.
 
 **How signing in works**
 

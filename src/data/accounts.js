@@ -163,7 +163,26 @@ export function createAccounts(db) {
     if (await matches(password, oneTimePinOf(u))) throw new ValidationError({ password: 'Choose a password that is different from the PIN your teacher gave you.' });
   }
 
+  /**
+   * Makes the demo accounts inactive. Their sign-in details are public (they
+   * are in the app's code and guides), so they go off once a teacher's own
+   * account has a password that works. Returns how many were turned off.
+   */
+  async function turnOffDemoAccounts() {
+    let n = 0;
+    await db.tx(['users'], 'readwrite', async (t) => {
+      for (const x of await t.getAll('users')) {
+        if (x.demo === true && x.active !== false) {
+          await t.put('users', { ...x, active: false, updatedAt: nowIso() });
+          n += 1;
+        }
+      }
+    });
+    return n;
+  }
+
   const accounts = {
+    turnOffDemoAccounts,
     async countUsers() {
       return (await db.getAll('users')).length;
     },
@@ -365,7 +384,10 @@ export function createAccounts(db) {
       const ts = nowIso();
       const session = { id: SESSION_KEY, userId: u.id, role: u.role, startedAt: ts, lastActiveAt: ts };
       await db.put('authState', session);
-      return { user: publicUser(stored), session, viaPin };
+      // A teacher's own account just signed in with its password, so it works:
+      // the demo accounts, whose sign-in details are public, go off.
+      const demoTurnedOff = viaPassword && u.role === 'teacher' && u.demo !== true ? await turnOffDemoAccounts() : 0;
+      return { user: publicUser(stored), session, viaPin, demoTurnedOff };
     },
 
     /** Resets a teacher's password with their recovery code and signs nobody in. @param {string} username @param {string} code @param {string} password @param {string} [confirm] */

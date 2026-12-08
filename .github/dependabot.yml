@@ -1,0 +1,20 @@
+# Dependabot keeps the actions in .github/workflows up to date. Once a week it
+# opens one pull request with any new versions, and the tests run on it like on
+# any other change. It waits a week after a release before suggesting it, so a
+# bad release has time to be noticed. The app itself has no packages to update.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns:
+          - '*'
+    commit-message:
+      prefix: Workflows
+    open-pull-requests-limit: 5

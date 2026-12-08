@@ -940,14 +940,14 @@ describe("Library: the Handler Manual's training commands", () => {
       assert.ok(manual.some((/** @type {any} */ c) => c.id === id), id);
     }
     for (let n = 1; n <= 10; n++) assert.ok(manual.some((/** @type {any} */ c) => c.id === `cgc-${n}` && c.categoryId === 'cgc' && c.name.startsWith(`CGC ${n}:`)), `Canine Good Citizen item ${n}`);
-    assert.ok(pack.categories.some((/** @type {any} */ c) => c.id === 'cgc' && c.since === pack.version));
+    assert.ok(pack.categories.some((/** @type {any} */ c) => c.id === 'cgc' && c.since === '2026.12.1'), 'added with the 2026.12.1 pack');
     for (const c of manual) {
       assert.match(c.manualPages, /^\d{2,3}(-\d{2,3})?$/, `${c.id}: pages`);
       const [from, to = from] = c.manualPages.split('-').map(Number);
       assert.ok(from >= 67 && to <= 117 && from <= to, `${c.id}: pages ${c.manualPages} are in the commands part of the manual`);
       assert.deepEqual(manualFields(c), { manualPages: c.manualPages, source: 'blue-star' });
       assert.ok(!/Sarge|Cadet/.test(JSON.stringify(c)), `${c.id}: says "the dog", not the manual's example name`);
-      assert.ok(!c.since || c.since === pack.version || c.replaces, `${c.id}: new, or replaces the text it had`);
+      assert.ok(!c.since || c.since === '2026.12.1' || c.replaces, `${c.id}: new with the manual's commands, or replaces the text it had`);
     }
     // Nothing private: no phone numbers or e-mail addresses anywhere in the pack.
     const all = JSON.stringify(pack);
@@ -969,7 +969,7 @@ describe("Library: the Handler Manual's training commands", () => {
     await repo.logSession(dog.id, 'sit', { practicedOn: TODAY, result: 'good' });
     // And it never had the commands this pack adds.
     const pack = await fetchSeedPack();
-    for (const c of pack.commands.filter((/** @type {any} */ x) => x.since === pack.version)) await db.delete('trainingCommands', c.id);
+    for (const c of pack.commands.filter((/** @type {any} */ x) => x.since === '2026.12.1')) await db.delete('trainingCommands', c.id);
     await db.delete('trainingCategories', 'cgc');
     await repo.updateSettings({ seedVersionApplied: '2026.11.3' });
 
@@ -990,6 +990,31 @@ describe("Library: the Handler Manual's training commands", () => {
     assert.equal(p.notes, 'Holds 5 seconds');
     assert.equal((await repo.listSessions(dog.id, { commandId: 'sit' })).length, 1, 'the practice log is kept');
     assert.equal((await repo.listCommands()).length, 64);
+  }));
+
+  test("a device on the 2026.12.1 pack gets the manual's other uses of Touch, unless its Touch was edited", () => withRepo(async (repo, db) => {
+    await ensureSeed(repo);
+    const now = await db.get('trainingCommands', 'touch');
+    assert.equal(now.steps.length, 9);
+    assert.ok(now.steps.some((/** @type {string} */ s) => s.startsWith('Tricks:')) && now.steps.some((/** @type {string} */ s) => s.includes('ring') || s.includes('bell')), 'positions, manners, and tricks');
+    // As 1.5.1 shipped it: the first seven steps.
+    const before = { ...now, steps: now.steps.slice(0, 7) };
+    await db.put('trainingCommands', before);
+    const dog = await repo.saveDog({ name: 'Rex' });
+    await repo.updateProgress(dog.id, 'touch', { state: 'learning' });
+    await repo.updateSettings({ seedVersionApplied: '2026.12.1' });
+    const res = await ensureSeed(repo);
+    assert.equal(res.commandsRefreshed, 1, 'only Touch changed');
+    assert.equal(res.commandsAdded, 0);
+    const after = await db.get('trainingCommands', 'touch');
+    assert.deepEqual(after.steps, now.steps);
+    assert.equal(after.source, 'blue-star');
+    assert.equal((await repo.getProgress(dog.id, 'touch')).state, 'learning', 'progress is kept');
+    // Edited on the device: left alone.
+    await db.put('trainingCommands', { ...before, updatedAt: '2026-12-08T09:00:00' });
+    await repo.updateSettings({ seedVersionApplied: '2026.12.1' });
+    await ensureSeed(repo);
+    assert.equal((await db.get('trainingCommands', 'touch')).steps.length, 7, 'an edited Touch is never changed');
   }));
 
   test('an edited Sit keeps its text; a deleted manual command stays deleted', () => withRepo(async (repo, db) => {

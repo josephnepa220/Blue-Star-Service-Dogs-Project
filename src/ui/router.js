@@ -242,7 +242,10 @@ export async function render({ focus = true, focusSelector } = {}) {
     const h1 = /** @type {HTMLElement|null} */ (main.querySelector('h1'));
     if (h1) {
       h1.setAttribute('tabindex', '-1');
-      h1.focus({ preventScroll: true });
+      // Moving to a new screen puts focus on its heading, so screen readers
+      // announce it. Not on the first screen after the page opens: nobody has
+      // moved anywhere yet, and browsers would draw a focus ring around it.
+      if (main.dataset.renders !== '1') h1.focus({ preventScroll: true });
     }
   } else {
     window.scrollTo(0, scrollY);
