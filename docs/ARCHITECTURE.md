@@ -21,12 +21,13 @@ There are **no runtime dependencies** and no `package.json`. If the project late
 ```
 index.html               App entry
 manifest.webmanifest     PWA manifest
-sw.js                    Service worker (network-first, offline fallback)
+sw.js                    Service worker (published: opens one whole saved version; local: network-first)
 start.ps1                Local web server
 Start App.cmd            Double-click launcher for Windows
 css/app.css              All styles, theme tokens, responsive layout
 assets/                  Icons
 src/
+  boot.js                Start-up safety net: opens a fixed version while the app cannot start
   main.js                Boot: open database, seed content, start router
   lib/                   Pure helpers: dom, dates, recurrence, validation, video, ids
   data/                  db.js (IndexedDB), repo.js (domain operations), guard.js (role checks),
@@ -41,6 +42,10 @@ tests/
 tools/
   check.ps1              Static project check
   make-icons.ps1         Regenerates PNG icons
+  build-site.mjs         Publish guard, and builds the public website (GitHub Pages)
+  test-guard.mjs         Tests the publish guard on made-up private files
+  test-browser.mjs       Runs every test headless, plus the install and update checks
+  make-screenshots.mjs   Remakes the install window pictures
 docs/                    PRD, architecture, data model, plans
 ```
 
@@ -116,7 +121,7 @@ See PRD §10. Stored files are Blobs in the `videoAssets` store and played throu
 
 ## Offline
 
-`sw.js` precaches the app shell and sample content. Requests are network-first so updates appear immediately when online, with the cached copy used offline. Service workers only run on `https://` or `localhost`, so offline mode is unavailable when the app is opened over plain `http://` on a local network.
+`sw.js` precaches the app shell and sample content (the `SHELL` list). The published site (`BUILD` set by `tools/build-site.mjs`) opens from that saved copy, one whole version: a publish arrives as a new worker that downloads every file, checked against the fingerprints the build wrote into `FILES`, and open pages then say "A new version of Blue Star is ready" with Reload (`src/ui/install.js`). If the host is down, the site moved, or the device is offline, the saved copy still opens. `src/boot.js` opens a newer version at once while the app has not started ("Loading…", or "The app could not start"), so a fixed or reverted publish reaches a device stuck on a broken one; on a first visit that cannot start, it (or `showFatal` in `src/main.js`) registers the worker anyway, so Reload can open the fix. Both Reload buttons ask the host for a newer version for up to 4 seconds, then reload. `.github/workflows/pages.yml` publishes a commit only while it is still the newest on `main` (checked in its own job before the publish queue, and again in turn), and `src/ui/install.js` also announces a version that took over while the app was still starting. A local copy (`BUILD` `'dev'`, from `start.ps1`) is network-first, so edits show at once, with the cached copy used offline. Service workers only run on `https://` or `localhost`, so offline mode is unavailable when the app is opened over plain `http://` on a local network.
 
 ## Running
 
@@ -128,6 +133,6 @@ See PRD §10. Stored files are Blobs in the `videoAssets` store and played throu
 | Unit and integration tests | Start the app, open `http://localhost:5173/tests/` |
 | End-to-end tests | Start the app, open `http://localhost:5173/tests/e2e.html` |
 | Static check ("build") | `powershell -ExecutionPolicy Bypass -File tools/check.ps1` |
-| Production deploy | Copy the folder (minus `tests/`, `tools/`, `docs/`) to any static https host. Not done without the owner's permission. |
+| Production deploy | GitHub Pages, by `.github/workflows/pages.yml`: tests, then `tools/build-site.mjs --out _site` publishes only the app's files. See HOSTING.md and DECISIONS.md D24. |
 
 No services, keys, or environment variables are required.

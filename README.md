@@ -40,7 +40,7 @@ Nothing needs to be installed. The app uses only PowerShell, which comes with Wi
 See [docs/SETUP_GUIDE.md](docs/SETUP_GUIDE.md) for step-by-step instructions. In short:
 
 - **Same Wi-Fi, quick test:** double-click **`Start App for Tablet.cmd`**. The window shows an address such as `http://192.168.1.20:5173/`. Type it into the tablet's browser. The computer must stay on.
-- **Everyday use with offline support and a home-screen icon:** the app must be served over `https`. A free static host such as GitHub Pages or Netlify can do that. This has not been set up, because publishing needs your permission.
+- **Everyday use, installed like an app:** Blue Star is published as a free website on GitHub Pages (see [docs/HOSTING.md](docs/HOSTING.md)). Open its address once, tap **Install Blue Star** (or **Share → Add to Home Screen** on an iPad), and it opens from its own star icon, full screen, works offline, and updates itself. The first screen and **Settings → Install the app** show the steps for each device. Publishing needs a one-time setting by the repository owner, and the app should belong to a Blue Star GitHub organization: see [Who needs a GitHub account](docs/HOSTING.md#who-needs-a-github-account).
 
 Each device keeps its own data. A teacher can use **Settings → Export my data** and **Import a backup** to move it, accounts included.
 
@@ -117,6 +117,8 @@ From Blue Star's notes, not built yet:
 | Screen-size preview | `http://localhost:5173/tests/preview.html?w=375&h=812#/calendar` |
 | Static check (stands in for a build) | `powershell -ExecutionPolicy Bypass -File tools/check.ps1` |
 | Regenerate icons | `powershell -ExecutionPolicy Bypass -File tools/make-icons.ps1` |
+| Publish guard and file check (any computer with Node and the Git command line) | `node tools/build-site.mjs --check` |
+| All tests plus the install checks, headless (as GitHub runs them) | `node tools/test-browser.mjs` (needs Playwright, see [docs/HOSTING.md](docs/HOSTING.md#for-developers)) |
 
 Plain JavaScript modules, IndexedDB, and a service worker. No build step and no dependencies. Tests use temporary databases and made-up accounts, and never touch real data. Add `?db=<name>` to the app URL to use a separate database.
 
@@ -128,4 +130,5 @@ Project documents:
 - [Screens](docs/SCREENS.md) and [user journeys](docs/USER_JOURNEYS.md)
 - [Implementation plan](docs/IMPLEMENTATION_PLAN.md) and [test plan and results](docs/TEST_PLAN.md)
 - [Decisions for the owner](docs/DECISIONS.md)
+- [Hosting and long-term support](docs/HOSTING.md)
 - [Implementation progress for the Blue Star upgrade](IMPLEMENTATION_PROGRESS.md)

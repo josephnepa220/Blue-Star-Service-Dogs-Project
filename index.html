@@ -3,7 +3,16 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <!-- Security: the page may run scripts and load styles and fonts only from
+       Blue Star itself. Outside addresses it may use: EmailJS (password reset
+       codes), YouTube and Vimeo players, and https video links. To add a new
+       outside service, add its address here; see docs/HOSTING.md. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob: https: http://localhost:* http://127.0.0.1:*; font-src 'self'; connect-src 'self' blob: https://api.emailjs.com; frame-src https://www.youtube-nocookie.com https://player.vimeo.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
   <meta name="theme-color" content="#1b5cb8">
+  <meta name="format-detection" content="telephone=no">
+  <meta name="application-name" content="Blue Star">
+  <meta name="blue-star-build" content="dev">
   <meta name="description" content="Blue Star Service Dogs: care calendar and training library for handlers and teachers. Your data stays on this device.">
   <title>Blue Star</title>
   <link rel="manifest" href="manifest.webmanifest">
@@ -12,7 +21,10 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Blue Star">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <link rel="preload" href="assets/fonts/geist-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="css/app.css">
+  <script defer src="src/boot.js"></script>
   <script type="module" src="src/main.js"></script>
 </head>
 <body>
@@ -23,9 +35,10 @@
     <main id="main" tabindex="-1"><p class="boot">Loading…</p></main>
   </div>
   <div class="toasts">
+    <div id="update-notice" role="status" aria-live="polite"></div>
     <div id="toast-alerts" role="alert" aria-live="assertive"></div>
     <div id="toasts" role="status" aria-live="polite"></div>
   </div>
-  <noscript><p style="padding:24px;font-family:sans-serif">Blue Star needs JavaScript. Please turn it on in your browser settings.</p></noscript>
+  <noscript><p class="noscript">Blue Star needs JavaScript. Please turn it on in your browser settings.</p></noscript>
 </body>
 </html>

@@ -29,6 +29,66 @@ desktop.ini
 *.log
 npm-debug.log*
 
-# Local user data exports
+# Local user data exports and the Handler Manual file (private: names and
+# phone numbers), under any name the publish check refuses, so GitHub
+# Desktop never offers to commit them. The check also refuses them if they
+# are committed anyway.
 exports/
 *.backup.json
+*[Bb][Aa][Cc][Kk][Uu][Pp]*.json
+*[Mm][Aa][Nn][Uu][Aa][Ll]*.json
+*[Mm][Aa][Nn][Uu][Aa][Ll][-_ ][Pp][Aa][Cc][Kk]*
+*[Mm][Aa][Nn][Uu][Aa][Ll][Pp][Aa][Cc][Kk]*
+# ...but not code, styles, or icons named after it (say, src/data/manualPack.js):
+# they are part of the app. Documents under these names stay hidden: a copy of
+# the manual as Markdown, a web page, or YAML is still the manual.
+!*[Mm][Aa][Nn][Uu][Aa][Ll]*[Pp][Aa][Cc][Kk]*.js
+!*[Mm][Aa][Nn][Uu][Aa][Ll]*[Pp][Aa][Cc][Kk]*.mjs
+!*[Mm][Aa][Nn][Uu][Aa][Ll]*[Pp][Aa][Cc][Kk]*.cjs
+!*[Mm][Aa][Nn][Uu][Aa][Ll]*[Pp][Aa][Cc][Kk]*.ts
+!*[Mm][Aa][Nn][Uu][Aa][Ll]*[Pp][Aa][Cc][Kk]*.css
+!*[Mm][Aa][Nn][Uu][Aa][Ll]*[Pp][Aa][Cc][Kk]*.svg
+!*[Mm][Aa][Nn][Uu][Aa][Ll]*[Pp][Aa][Cc][Kk]*.ps1
+!*[Mm][Aa][Nn][Uu][Aa][Ll]*[Pp][Aa][Cc][Kk]*.cmd
+!*[Mm][Aa][Nn][Uu][Aa][Ll]*[Pp][Aa][Cc][Kk]*.bat
+!*[Mm][Aa][Nn][Uu][Aa][Ll]*[Pp][Aa][Cc][Kk]*.sh
+
+# Documents, spreadsheets, and archives (such as the manual's PDF), and key
+# files: the check cannot read inside them, or they are secret.
+*.[Pp][Dd][Ff]
+*.[Dd][Oo][Cc]
+*.[Dd][Oo][Cc][Xx]
+*.rtf
+*.odt
+*.pages
+*.[Xx][Ll][Ss]
+*.[Xx][Ll][Ss][Xx]
+*.ods
+*.numbers
+*.ppt
+*.pptx
+*.[Zz][Ii][Pp]
+*.gz
+*.tgz
+*.bz2
+*.xz
+*.7z
+*.rar
+*.tar
+*.sqlite
+*.db
+*.[Kk][Ee][Yy]
+*.pem
+*.p12
+*.pfx
+*.p8
+*.ppk
+*.der
+*.jks
+*.keystore
+*.gpg
+*.pgp
+id_rsa*
+id_dsa*
+id_ecdsa*
+id_ed25519*
