@@ -55,7 +55,7 @@ function bigFile(file, text, size) {
  * local: run as on a computer, not as on GitHub. setup: more steps after the
  * files are added (commits, say); what it returns is added to the guard's
  * environment. not: what the guard must not say.
- * @typedef {{name: string, files: Record<string, string|Buffer|{link: string}>, expect?: RegExp, not?: RegExp, pass?: boolean, add?: boolean, nogit?: boolean, local?: boolean,
+ * @typedef {{name: string, files: Record<string, string|Buffer|{link: string}>, expect?: RegExp, not?: RegExp, pass?: boolean, add?: boolean, nogit?: boolean, local?: boolean, rawName?: boolean,
  *   setup?: (dir: string, g: (...a: string[]) => any) => (Record<string, string>|void)}} Case
  * @type {Case[]}
  */
@@ -309,7 +309,7 @@ const CASES = [
     g('add', 'class.json');
     unlinkSync(join(dir, 'class.json'));
   }, expect: /class\.json: must not be in the repository.*\(a data backup/ },
-  { name: 'a backup whose name is not valid UTF-8', files: {}, setup: (dir, g) => {
+  { name: 'a backup whose name is not valid UTF-8', rawName: true, files: {}, setup: (dir, g) => {
     mkdirSync(join(dir, 'records'));
     writeFileSync(Buffer.concat([Buffer.from(join(dir, 'records', 'clase-se')), Buffer.from([0xf1]), Buffer.from('or.json')]), JSON.stringify(BACKUP));
     g('add', '-A');
@@ -439,7 +439,18 @@ function check(ok, msg) {
 const clean = run({ name: 'clean', files: {} });
 check(clean.status === 0, 'the app itself passes the guard');
 if (clean.status !== 0) console.log(clean.out);
+// Windows cannot store a file name that is not valid UTF-8, and makes links
+// only in Developer Mode, so the cases that need those run only where the
+// computer can make them (GitHub's always can).
+const can = (/** @type {(dir: string) => void} */ make) => {
+  const dir = mkdtempSync(join(tmpdir(), 'blue-star-can-'));
+  try { make(dir); return true; } catch { return false; } finally { rmSync(dir, { recursive: true, force: true }); }
+};
+const rawNames = can((d) => writeFileSync(Buffer.concat([Buffer.from(join(d, 'a')), Buffer.from([0xf1])]), ''));
+const links = can((d) => symlinkSync('a', join(d, 'b')));
 for (const c of CASES) {
+  const link = Object.values(c.files).some((v) => typeof v === 'object' && !Buffer.isBuffer(v));
+  if ((c.rawName && !rawNames) || (link && !links)) { console.log(`SKIP  ${c.pass ? 'accepts' : 'refuses'} ${c.name} (this computer cannot make such a file)`); continue; }
   const r = run(c);
   const ok = (c.pass ? r.status === 0 : r.status === 1 && /** @type {RegExp} */ (c.expect).test(r.out)) && !c.not?.test(r.out);
   check(ok, `${c.pass ? 'accepts' : 'refuses'} ${c.name}`);
