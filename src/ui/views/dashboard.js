@@ -234,6 +234,20 @@ export async function dashboardView(ctx) {
       )
     : null;
 
+  // The demo teacher's password is public (Blue Star's notes and this app's
+  // guides list it), so whoever uses it is reminded to make their own
+  // account. The demo accounts go off once that account signs in.
+  const demoBanner = teacher && user.demo === true
+    ? h('div', { class: 'banner', role: 'note', 'data-demo-warning': '' },
+        icon('alert'),
+        h('div', null,
+          h('p', null, h('strong', null, "You're using the demo teacher account.")),
+          h('p', null, "Its password is public. Before you add real students, add your own teacher account (Students, then Add a person), sign out, and sign in with it. The demo accounts then turn off by themselves. ",
+            h('a', { href: '#/people' }, 'Go to Students')),
+        ),
+      )
+    : null;
+
   // --- Comments card: the latest comments on this dog's tasks, from teachers
   // and students alike, each with a link to reply on its task.
   const feedbackCard = h('section', { class: 'card', 'aria-labelledby': 'fb-home-h' },
@@ -318,6 +332,7 @@ export async function dashboardView(ctx) {
         ownerLine,
       ),
     ),
+    demoBanner,
     backupBanner,
     overdueCard,
     h('div', { class: 'grid-2' },

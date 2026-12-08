@@ -4,7 +4,7 @@
 // after which open apps say "A new version is ready". A local copy (BUILD
 // 'dev') asks the network first, so edits show up at once, and keeps the
 // newest copy for offline use. Bump CACHE when the file list changes.
-const CACHE = 'sdc-v11';
+const CACHE = 'sdc-v12';
 const BUILD = 'dev';
 // The address is part of the name, so two copies of Blue Star on one web
 // address (say, a test copy next to the real one) never clear each other's.

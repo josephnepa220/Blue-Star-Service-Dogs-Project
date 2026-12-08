@@ -390,7 +390,10 @@ export function createGuardedRepo(raw, accounts, { onSessionEnded } = {}) {
       }
       await accounts.setPassword(u.id, password, confirm);
       if (email !== undefined) await accounts.updateUser(u.id, { email });
-      return accounts.getUser(u.id);
+      // A teacher's own account now has a working password: the demo
+      // accounts, whose sign-in details are public, go off.
+      const demoTurnedOff = u.role === 'teacher' && u.demo !== true ? await accounts.turnOffDemoAccounts() : 0;
+      return { ...(await accounts.getUser(u.id)), demoTurnedOff };
     },
     /** @param {string} current @param {string} password @param {string} [confirm] */
     async changeOwnPassword(current, password, confirm) {

@@ -1,6 +1,6 @@
 {
   "format": "sdc-content-pack",
-  "version": "2026.12.1",
+  "version": "2026.12.2",
   "title": "Blue Star training commands",
   "notice": "Commands marked Handler Manual follow Blue Star's Handler Manual. The others are general sample guidance: have a qualified service dog trainer review them and replace them with their instructions and videos.",
   "categories": [
@@ -1037,6 +1037,7 @@
     {
       "id": "touch",
       "since": "2026.12.1",
+      "replaces": ["042e80bdc2b6f9"],
       "categoryId": "basic-obedience",
       "sortOrder": 5.7,
       "manualPages": "80-81",
@@ -1049,7 +1050,9 @@
         "When it reliably touches from a few inches away, add the cue \"Touch\". Say the cue right before you present your hand, then praise and reward when it touches your palm.",
         "Add distance: move your hand a few inches farther away, building up to several feet. Move your hand higher, lower, closer to your body, and farther away.",
         "Add distractions, starting with small ones like helpers in the room, and build up to larger areas.",
-        "Objects: hold a target such as a yogurt lid, a sticky note, or clear plastic over your palm and ask for a touch. Praise and reward. Slowly move it off your palm to your fingertips, then toward the ground until you are not holding it. Add distance and distractions again."
+        "Objects: hold a target such as a yogurt lid, a sticky note, or clear plastic over your palm and ask for a touch. Praise and reward. Slowly move it off your palm to your fingertips, then toward the ground until you are not holding it. Add distance and distractions again.",
+        "Use it in everyday training. The dog's body follows its nose, so a touch can guide it into position: from a sit, a touch brings it up to a stand; your hand under a stool or your outstretched legs brings it down; a moving hand helps teach heel. It helps manners too: teach it to touch a bell to go outside instead of barking, and to greet guests with a nose touch to their hand instead of jumping.",
+        "Tricks: move your hand in a circle, level with the ground, while you ask for a touch, and the dog spins. A target object can also teach it to flip a light switch or close a door. Fade the target: use a clear one you can later remove, or cut it smaller and smaller until the dog no longer needs it."
       ],
       "successCriteria": [
         "Bumps your palm with its nose on one cue from several feet away.",

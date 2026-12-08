@@ -20,7 +20,7 @@ A new device already has two **demo accounts** so you can try the app straight a
 1. Choose **Teacher**, sign in as `joe blue` with `124356`.
 2. Add your dog. Type the dog's name and press **Continue**. Leave "Add a starter routine" ticked to get hand-fed meals, walks, training practice, and daily brushing to start with. Tick "Add heartworm and flea/tick prevention" to put both on the calendar, monthly from today (you can also do this later from Home). Or press **Try it with a sample dog** to explore first.
 3. Go to **Students** and press **Add a person**: your own teacher account first, then each student. For each person enter their name, tick the dogs they work with, a sign-in name (for example `jsmith`), a **one-time PIN** (numbers only, at least 4 digits for a student or 6 for a teacher), and their email address if they have one. Give them the sign-in name and PIN privately.
-4. When your own teacher account works, go back to **Students** and press **Make inactive** on Joe Blue and Jessia Blue.
+4. Sign out, then sign in with your own teacher account and choose your password. Joe Blue and Jessia Blue then turn off by themselves, because their passwords are public. (A teacher can turn them back on under **Students**.)
 
 ## 3. Signing in
 

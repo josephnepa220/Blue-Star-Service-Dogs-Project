@@ -1353,6 +1353,14 @@ describe('training program', () => {
 });
 
 describe('layout and accessibility', () => {
+  test("a page that was just opened has no focus ring on its heading; moving to another page focuses that page's heading", async () => {
+    await loadApp('/training');
+    await waitFor(() => main().dataset.path === '/training', { message: 'Library' });
+    assert.ok(doc().activeElement?.tagName !== 'H1', 'the heading is not focused right after opening');
+    await go('/settings');
+    assert.equal(doc().activeElement, $('main h1'), "Settings' heading has focus");
+  });
+
   const teacherRoutes = () => [
     '/', '/calendar', `/calendar?view=week&date=${T}`, `/calendar?view=day&date=${T}`, `/calendar?view=year&date=${T}`,
     `/task/${state.breakfastId}?d=${addDays(T, 1)}`, '/task/new', `/task/new?date=${T}`, '/training', '/training/sit', '/training/sit/edit',
@@ -3012,6 +3020,23 @@ describe("Blue Star's notes", () => {
       await app().repo.updateSettings({ textSize: 'normal' });
       await app().reload();
     }
+  });
+
+  test("Home warns the demo teacher, and the demo accounts turn off once the teacher's own account works", async () => {
+    if (!app().user || app().user.username !== 'joeblue') { if (app().user) await signOut(); await signIn(JOE); }
+    await go('/');
+    assert.ok(text($('[data-demo-warning]')).includes('Its password is public'), 'Home warns the demo teacher');
+    const OWN = { role: 'teacher', name: 'Teacher Hill', username: 'thill', pin: '246813' };
+    await app().repo.createPerson({ ...OWN, pinConfirm: OWN.pin });
+    await signOut();
+    await signIn(OWN);
+    await waitFor(() => toastText().includes('Joe Blue and Jessia Blue, are now inactive'), { message: 'says the demo accounts are off' });
+    assert.equal(main().dataset.path, '/');
+    assert.ok(!$('[data-demo-warning]'), "no warning on a teacher's own account");
+    const users = await app().db.getAll('users');
+    assert.deepEqual(users.filter((u) => u.demo).map((u) => u.active), [false, false], 'both demo accounts are inactive');
+    await signOut();
+    assert.match(await failedSignIn('teacher', JOE.username, JOE.password), /match a teacher/, 'Joe Blue no longer signs in');
   });
 });
 

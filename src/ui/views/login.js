@@ -20,6 +20,9 @@ import { safeNext } from '../router.js';
 import { MIN_PASSWORD } from '../../lib/validate.js';
 import { installPanel } from '../install.js';
 
+/** Said when a teacher's own account works and the demo accounts go off. */
+const DEMO_OFF = 'The demo accounts, Joe Blue and Jessia Blue, are now inactive, because anyone can look up their passwords. A teacher can turn them back on under Students.';
+
 /** @param {string} title @param {any[]} children */
 function authPage(title, ...children) {
   return h('section', { class: 'auth-page', dataset: { title } },
@@ -126,14 +129,15 @@ export async function loginView(ctx) {
         if (!pin.value) errors.pin = 'Enter your password, or the PIN your teacher gave you.';
         if (showErrors(form, errors)) return;
         try {
-          await app.auth.signIn(role, nameInput.value, pin.value);
+          const { demoTurnedOff } = await app.auth.signIn(role, nameInput.value, pin.value);
           pin.value = '';
           if (app.user.needsPassword) {
             toast(`Welcome, ${app.user.name}. Choose your password to finish signing in.`);
             navigate(`/set-password${query.next ? `?next=${encodeURIComponent(query.next)}` : ''}`, { replace: true });
             return;
           }
-          toast(`Signed in as ${app.user.name}`);
+          if (demoTurnedOff) toast(`Signed in as ${app.user.name}. ${DEMO_OFF}`, { timeout: 12000 });
+          else toast(`Signed in as ${app.user.name}`);
           navigate(safeNext(query.next, app.user), { replace: true });
         } catch (err) {
           pin.value = '';
@@ -381,10 +385,11 @@ export async function setPasswordView(ctx) {
       e.preventDefault();
       busy(submit, async () => {
         try {
-          await app.repo.setFirstPassword(pw.value, undefined, email.value);
+          const saved = await app.repo.setFirstPassword(pw.value, undefined, email.value);
           pw.value = '';
           await app.reload();
-          toast('Password saved. Use it next time you sign in.');
+          if (saved && saved.demoTurnedOff) toast(`Password saved. Use it next time you sign in. ${DEMO_OFF}`, { timeout: 12000 });
+          else toast('Password saved. Use it next time you sign in.');
           navigate(safeNext(query.next, app.user), { replace: true });
         } catch (err) {
           if (err && err.errors) showErrors(form, err.errors);

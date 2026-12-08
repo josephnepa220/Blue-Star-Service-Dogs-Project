@@ -8,8 +8,10 @@
 //
 // Jessia's PIN works once, like any PIN a teacher hands out: the first sign-in
 // asks her to choose a password. Joe can give her a new PIN on the Students
-// page. Both accounts are marked "Demo" there; turn them off once real
-// accounts exist.
+// page. Both accounts are marked "Demo" there. Their sign-in details are
+// public, so they turn off by themselves the first time a teacher's own
+// account signs in with its password (accounts.turnOffDemoAccounts); a
+// teacher can turn them back on under Students.
 
 export const DEMO_TEACHER = { role: 'teacher', name: 'Joe Blue', username: 'joeblue', password: '124356' };
 export const DEMO_STUDENT = { role: 'student', name: 'Jessia Blue', username: 'jessiablue', pin: '8569' };

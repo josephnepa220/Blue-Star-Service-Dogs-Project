@@ -32,7 +32,7 @@ import { dogFormView } from './ui/views/dogForm.js';
 import { watchForUpdates } from './ui/install.js';
 import { isEmbedded, showEmbedded } from './ui/embedded.js';
 
-export const APP_VERSION = '1.5.1';
+export const APP_VERSION = '1.5.2';
 
 const params = new URLSearchParams(location.search);
 // ?db=<name> uses a separate database. Automated tests rely on this.
@@ -175,9 +175,10 @@ async function boot() {
        * @param {'student'|'teacher'} role @param {string} username @param {string} secret
        */
       async signIn(role, username, secret) {
-        await accounts.authenticate(role, username, secret);
+        const { demoTurnedOff } = await accounts.authenticate(role, username, secret);
         app.pickOwnDog = true;
         await app.reload();
+        return { demoTurnedOff };
       },
       /** First teacher account. Only allowed while the device has no accounts. @param {any} input */
       async setupFirstTeacher(input) {

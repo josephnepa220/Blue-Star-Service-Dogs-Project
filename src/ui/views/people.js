@@ -262,7 +262,7 @@ export async function peopleView(ctx) {
 
   const demoNote = people.some((/** @type {any} */ p) => p.demo && p.active !== false)
     ? h('div', { class: 'banner banner-info', role: 'note' }, icon('alert'),
-        h('p', null, 'Accounts marked "Demo" (Joe Blue and Jessia Blue) are for trying the app. Once your own teacher account works, make them inactive.'))
+        h('p', null, 'Accounts marked "Demo" (Joe Blue and Jessia Blue) are for trying the app, and anyone can look up their passwords. They turn off by themselves once your own teacher account signs in with its password.'))
     : null;
 
   renderLists();

@@ -255,6 +255,45 @@ describe('notes: demo accounts', () => {
       await deleteDatabase(name);
     }
   });
+
+  test("the demo accounts turn off once a teacher's own account works, because their passwords are public", async () => {
+    const name = `sdc-notes-demo-off-${Date.now()}`;
+    const db = await openDatabase(name);
+    try {
+      const accounts = createAccounts(db);
+      const repo = createGuardedRepo(createRepo(db), accounts);
+      await seedDemoAccounts(accounts);
+      const joe = await accounts.authenticate('teacher', 'joe blue', DEMO_TEACHER.password);
+      assert.equal(joe.demoTurnedOff, 0, 'Joe signing in turns nothing off');
+      // Joe adds the real teacher with a one-time PIN.
+      const own = await repo.createPerson({ role: 'teacher', name: 'Teacher Hill', username: 'thill', pin: '246813', pinConfirm: '246813' });
+      await accounts.signOut();
+      const first = await accounts.authenticate('teacher', 'thill', '246813');
+      assert.ok(first.viaPin && first.demoTurnedOff === 0, 'the one-time PIN alone does not prove the account works');
+      assert.equal((await accounts.listUsers()).filter((u) => u.demo).length, 2, 'both demo accounts still on');
+      const saved = await repo.setFirstPassword('birch-river-52', 'birch-river-52');
+      assert.equal(saved.demoTurnedOff, 2, 'choosing a password turns both demo accounts off');
+      const all = await accounts.listUsers({ includeInactive: true });
+      assert.deepEqual(all.filter((u) => u.demo).map((u) => u.active), [false, false]);
+      assert.equal(all.find((u) => u.id === own.id).active, true);
+      await accounts.signOut();
+      await assert.rejects(() => accounts.authenticate('teacher', 'joe blue', DEMO_TEACHER.password), /match a teacher/, 'Joe Blue no longer signs in');
+      // A teacher turns Joe back on; the next sign-in with a password turns him off again.
+      const back = await accounts.authenticate('teacher', 'thill', 'birch-river-52');
+      assert.equal(back.demoTurnedOff, 0, 'nothing left to turn off');
+      await repo.updatePerson(all.find((u) => u.username === 'joeblue').id, { active: true });
+      assert.ok((await accounts.authenticate('teacher', 'joe blue', DEMO_TEACHER.password)).user, 'Joe is back on and signs in');
+      await accounts.signOut();
+      assert.equal((await accounts.authenticate('teacher', 'thill', 'birch-river-52')).demoTurnedOff, 1);
+      // Jessia went off with Joe the first time.
+      await accounts.signOut();
+      const sj = await accounts.authenticate('student', 'jessia blue', DEMO_STUDENT.pin).catch((e) => e);
+      assert.ok(sj instanceof Error, 'Jessia is off too');
+    } finally {
+      db.close();
+      await deleteDatabase(name);
+    }
+  });
 });
 
 describe('notes: profiles, then dogs', () => {
